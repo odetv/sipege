@@ -29,6 +29,9 @@ const props = defineProps({
     mingguan: { type: Object, required: true },
     bulanan: { type: Object, required: true },
     rekapPorsi: { type: Object, required: true },
+    initialTab: { type: String, default: "harian" },
+    singleSection: { type: Boolean, default: false },
+    pageTitle: { type: String, default: "Laporan Keuangan" },
 });
 
 const kopHtml = computed(() =>
@@ -41,7 +44,13 @@ const canPrint = computed(() => {
     return page.props.auth?.permissions?.laporan_penggunaan_dana?.actions?.print ?? true;
 });
 
-const activeTab = ref("harian"); // 'harian' | 'mingguan' | 'bulanan' | 'rekap_porsi'
+const activeTab = ref(props.initialTab || "harian"); // 'harian' | 'mingguan' | 'bulanan' | 'rekap_porsi'
+watch(
+    () => props.initialTab,
+    (val) => {
+        if (val) activeTab.value = val;
+    },
+);
 const isEditMode = ref(true);
 const isLoading = ref(false);
 
@@ -296,8 +305,8 @@ function formatDdMmYyyy(dateStr) {
 </script>
 
 <template>
-    <AppLayout title="Laporan Penggunaan Dana" subtitle="Template Resmi BGN TA 2026 (Lampiran IX.a, IX.b, IX.c, & X.a)">
-        <Head title="Laporan Penggunaan Dana - SIPEGE" />
+    <AppLayout :title="pageTitle" subtitle="Template Resmi BGN TA 2026">
+        <Head :title="`${pageTitle} - SIPEGE`" />
 
         <div class="space-y-4 print:space-y-0">
             <!-- ─── HEADER & KONTROL UTAMA (NON-PRINT) ─── -->
@@ -309,7 +318,7 @@ function formatDdMmYyyy(dateStr) {
                         </div>
                         <div class="min-w-0">
                             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
-                                Laporan Penggunaan Dana Program MBG (TA 2026)
+                                {{ pageTitle }}
                             </h1>
                             <p class="text-xs text-slate-600 mt-0.5">
                                 Terisi otomatis dari data SPPG, Work Order, KPM, &amp; Transaksi Keuangan. Seluruh kolom dapat disesuaikan sebelum cetak.
@@ -359,7 +368,7 @@ function formatDdMmYyyy(dateStr) {
                 </div>
 
                 <!-- Tab Pilihan Template Resmi -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
+                <div v-if="!singleSection" class="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="activeTab = 'harian'"

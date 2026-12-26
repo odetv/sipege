@@ -30,7 +30,11 @@ class PasswordResetLinkController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'email' => 'required|email',
+            'email' => ['required', 'email', 'exists:users,email'],
+        ], [
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'email.exists' => 'Alamat email tersebut tidak terdaftar pada sistem.',
         ]);
 
         // We will send the password reset link to this user. Once we have attempted
@@ -50,8 +54,14 @@ class PasswordResetLinkController extends Controller
             ]);
         }
 
-        if ($status === Password::RESET_LINK_SENT || $status === Password::INVALID_USER) {
-            return back()->with('status', 'Jika alamat email tersebut terdaftar pada sistem, tautan atur ulang kata sandi telah dikirim.');
+        if ($status === Password::RESET_LINK_SENT) {
+            return back()->with('status', 'Tautan atur ulang kata sandi telah dikirim ke alamat email Anda.');
+        }
+
+        if ($status === Password::INVALID_USER) {
+            throw ValidationException::withMessages([
+                'email' => ['Alamat email tersebut tidak terdaftar pada sistem.'],
+            ]);
         }
 
         throw ValidationException::withMessages([

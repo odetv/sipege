@@ -59,7 +59,14 @@ const props = defineProps({
     initialSelectedDates: { type: Array, default: () => [] },
     transaksiPengajuan: { type: Object, default: null },
     statusPengajuan: { type: String, default: null },
+    gajiScope: { type: String, default: "all" },
 });
+
+const gajiScopeTitle = computed(() => "Pembayaran Gaji");
+
+function getCurrentGajiRouteName() {
+    return "petugas.pembayaran-gaji";
+}
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 function formatRupiah(val) {
@@ -414,7 +421,7 @@ function applyFilterTanggal() {
     }
 
     router.get(
-        route("petugas.pembayaran-gaji"),
+        route(getCurrentGajiRouteName()),
         {
             tanggal_mulai: tanggalMulai.value,
             tanggal_selesai: tanggalSelesai.value,
@@ -442,7 +449,7 @@ function applyCustomDatesFilter() {
     }
 
     router.get(
-        route("petugas.pembayaran-gaji"),
+        route(getCurrentGajiRouteName()),
         {
             filter_mode: "custom_dates",
             selected_dates: sorted.join(","),
@@ -1119,6 +1126,58 @@ function toggleSelectAll() {
     });
 }
 
+function getPayrollRoleGroup(petugas) {
+    const j = String(petugas?.jabatan || "").toLowerCase();
+    if (j.includes("kepala sppg") || j.includes("kepala")) return "kepala_sppg";
+    if (
+        j.includes("pengawas gizi") ||
+        j.includes("pengawas keuangan") ||
+        j.includes("plog") ||
+        j.includes("plok")
+    ) {
+        return "pengawas";
+    }
+    return "relawan";
+}
+
+function isRowValidForSelection(r) {
+    const hasRek = Boolean(
+        r.petugas?.nomor_rekening && r.petugas.nomor_rekening.trim().length >= 5,
+    );
+    return r.petugas?.status === "Aktif" && hasRek && r.amount > 0;
+}
+
+const payrollTableSections = computed(() => {
+    const groups = [
+        { key: "kepala_sppg", title: "Kepala SPPG", badgeClass: "bg-indigo-100 text-indigo-800 border-indigo-200", rows: [] },
+        { key: "pengawas", title: "Pengawas (Gizi & Keuangan)", badgeClass: "bg-teal-100 text-teal-800 border-teal-200", rows: [] },
+        { key: "relawan", title: "Relawan", badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200", rows: [] },
+    ];
+    const map = Object.fromEntries(groups.map((g) => [g.key, g]));
+    filteredRows.value.forEach((r) => {
+        const grp = getPayrollRoleGroup(r.petugas);
+        map[grp].rows.push(r);
+    });
+    return groups.map((g) => {
+        const selectedInGroup = g.rows.filter((r) => r.selected);
+        const selectable = g.rows.filter(isRowValidForSelection);
+        return {
+            ...g,
+            selectedCount: selectedInGroup.length,
+            totalNominal: selectedInGroup.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+            validCount: selectable.length,
+            isAllSelected: selectable.length > 0 && selectable.every((r) => r.selected),
+        };
+    });
+});
+
+function toggleSelectSectionAll(section) {
+    const targetState = !section.isAllSelected;
+    section.rows.forEach((r) => {
+        r.selected = targetState ? isRowValidForSelection(r) : false;
+    });
+}
+
 // ─── KPI Summaries ────────────────────────────────────────────────────────────
 const selectedRows = computed(() => rows.value.filter((r) => r.selected));
 const totalSelectedCount = computed(() => selectedRows.value.length);
@@ -1768,6 +1827,7 @@ async function confirmAjukanPembayaranGaji() {
             metode_bayar: "Transfer",
             penerima_nama: penerimaNama,
             penerima_details: penerimaDetails,
+            gaji_scope: props.gajiScope || "relawan",
         });
 
         showAjukanModal.value = false;
@@ -1838,7 +1898,7 @@ function copyRowRekening(id, text) {
 </script>
 
 <template>
-    <Head title="Pembayaran Gaji - SIPEGE" />
+    <Head :title="`${gajiScopeTitle} - SIPEGE`" />
 
     <AppLayout>
         <div class="space-y-6 pb-16">
@@ -2977,8 +3037,24 @@ function copyRowRekening(id, text) {
 
                 <!-- ─── Interactive Payroll Table ─────────────────────────────── -->
                 <div
+                    v-for="section in payrollTableSections"
+                    :key="section.key"
                     class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
                 >
+                    <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-extrabold text-slate-900">{{ section.title }}</h3>
+                            <span :class="['px-2.5 py-0.5 rounded-full text-[11px] font-bold border', section.badgeClass]">
+                                {{ section.rows.length }} Personil
+                            </span>
+                        </div>
+                        <div class="text-xs font-bold text-slate-600">
+                            Terpilih: <span class="text-slate-900">{{ section.selectedCount }}</span>
+                            <span class="mx-1.5 text-slate-300">|</span>
+                            Subtotal: <span class="text-emerald-700 font-black">{{ formatRupiah(section.totalNominal) }}</span>
+                        </div>
+                    </div>
+
                     <!-- Mobile Swipe Hint -->
                     <div
                         class="sm:hidden px-3.5 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 font-medium"
@@ -2998,8 +3074,8 @@ function copyRowRekening(id, text) {
                                     <th class="px-3 py-3 w-10 text-center">
                                         <input
                                             type="checkbox"
-                                            :checked="isAllFilteredSelected"
-                                            @change="toggleSelectAll"
+                                            :checked="section.isAllSelected"
+                                            @change="toggleSelectSectionAll(section)"
                                             class="rounded text-primary focus:ring-primary border-slate-300"
                                         />
                                     </th>
@@ -3037,7 +3113,7 @@ function copyRowRekening(id, text) {
                                 class="divide-y divide-slate-100 text-slate-700"
                             >
                                 <tr
-                                    v-for="(r, idx) in filteredRows"
+                                    v-for="(r, idx) in section.rows"
                                     :key="r.petugas.id"
                                     :class="[
                                         'transition-colors group',
@@ -3427,20 +3503,15 @@ function copyRowRekening(id, text) {
                                     </td>
                                 </tr>
 
-                                <tr v-if="filteredRows.length === 0">
+                                <tr v-if="section.rows.length === 0">
                                     <td
                                         colspan="9"
-                                        class="px-4 py-12 text-center text-slate-400"
+                                        class="px-4 py-8 text-center text-slate-400"
                                     >
                                         <p
-                                            class="font-medium text-sm text-slate-600"
+                                            class="font-medium text-xs text-slate-500"
                                         >
-                                            Tidak ada petugas yang cocok dengan
-                                            filter pencarian
-                                        </p>
-                                        <p class="text-xs text-slate-400 mt-1">
-                                            Ubah kata kunci pencarian atau reset
-                                            filter.
+                                            Tidak ada personil {{ section.title }} yang cocok dengan filter pencarian.
                                         </p>
                                     </td>
                                 </tr>
@@ -3452,10 +3523,10 @@ function copyRowRekening(id, text) {
                             >
                                 <tr>
                                     <td colspan="3" class="px-4 py-3 text-left">
-                                        TOTAL PAYROLL TERPILIH ({{
-                                            totalSelectedCount
+                                        SUBTOTAL {{ section.title.toUpperCase() }} ({{
+                                            section.selectedCount
                                         }}
-                                        PERSONIL)
+                                        TERPILIH)
                                     </td>
                                     <td
                                         colspan="3"
@@ -3466,15 +3537,16 @@ function copyRowRekening(id, text) {
                                     <td
                                         class="px-4 py-3 text-right font-black text-emerald-800 text-sm font-mono"
                                     >
-                                        {{ formatRupiah(totalPayrollAmount) }}
+                                        {{ formatRupiah(section.totalNominal) }}
                                     </td>
                                     <td class="px-3.5 py-3 text-center">
                                         <span
                                             class="text-[10.5px] font-bold text-emerald-700"
                                         >
-                                            {{ readyBniCount }} Valid
+                                            {{ section.validCount }} Valid
                                         </span>
                                     </td>
+                                    <td></td>
                                 </tr>
                             </tfoot>
                         </table>

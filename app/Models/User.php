@@ -344,6 +344,23 @@ class User extends Authenticatable implements MustVerifyEmail
             return false;
         }
 
+        if ($this->isChildOfUnitOwner() && $this->unit_sppg_id && $this->email) {
+            $emailLower = strtolower(trim((string) $this->email));
+            $petugasRows = Petugas::withTrashed()
+                ->where('unit_sppg_id', $this->unit_sppg_id)
+                ->whereRaw('LOWER(email) = ?', [$emailLower])
+                ->get(['id', 'status', 'deleted_at']);
+
+            if ($petugasRows->isNotEmpty()) {
+                $hasActivePetugas = $petugasRows->contains(
+                    fn ($p) => $p->deleted_at === null && ($p->status ?? 'Aktif') === 'Aktif'
+                );
+                if (!$hasActivePetugas) {
+                    return false;
+                }
+            }
+        }
+
         return true;
     }
 

@@ -61,10 +61,76 @@ class LaporanPenggunaanDanaController extends Controller
     {
         $user = $request->user();
         if ($user && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'view')) {
-            abort(403, 'Anda tidak memiliki izin mengakses halaman Laporan Penggunaan Dana.');
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Laporan Keuangan.');
         }
 
         $payload = $this->buildReportPayload($request);
+        $payload['initialTab'] = 'harian';
+        $payload['singleSection'] = false;
+
+        return Inertia::render('Laporan/PenggunaanDana', $payload);
+    }
+
+    public function harian(Request $request): Response
+    {
+        $user = $request->user();
+        if ($user && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'menu_harian')) {
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Laporan Harian Keuangan.');
+        }
+
+        $payload = $this->buildReportPayload($request);
+        $payload['initialTab'] = 'harian';
+        $payload['singleSection'] = true;
+        $payload['pageTitle'] = 'Laporan Harian Keuangan (IX.a)';
+
+        return Inertia::render('Laporan/PenggunaanDana', $payload);
+    }
+
+    public function duaMingguan(Request $request): Response
+    {
+        $user = $request->user();
+        if ($user && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'menu_2_mingguan')) {
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Laporan 2 Mingguan Keuangan.');
+        }
+
+        $payload = $this->buildReportPayload($request);
+        $payload['initialTab'] = 'mingguan';
+        $payload['singleSection'] = true;
+        $payload['pageTitle'] = 'Laporan 2 Mingguan Keuangan (IX.b)';
+
+        return Inertia::render('Laporan/PenggunaanDana', $payload);
+    }
+
+    public function bulanan(Request $request): Response
+    {
+        $user = $request->user();
+        if ($user && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'menu_bulanan')) {
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Laporan Bulanan Keuangan.');
+        }
+
+        $payload = $this->buildReportPayload($request);
+        $payload['initialTab'] = 'bulanan';
+        $payload['singleSection'] = true;
+        $payload['pageTitle'] = 'Laporan Bulanan Keuangan (IX.c)';
+
+        return Inertia::render('Laporan/PenggunaanDana', $payload);
+    }
+
+    public function rekapitulasiPorsi(Request $request): Response
+    {
+        $user = $request->user();
+        if (
+            $user
+            && !HakAksesService::can($user, 'laporan_gizi', 'menu_rekap_porsi')
+            && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'view')
+        ) {
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Rekapitulasi Perhitungan Porsi SPPG.');
+        }
+
+        $payload = $this->buildReportPayload($request);
+        $payload['initialTab'] = 'rekap_porsi';
+        $payload['singleSection'] = true;
+        $payload['pageTitle'] = 'Rekapitulasi Perhitungan Porsi SPPG (X.a)';
 
         return Inertia::render('Laporan/PenggunaanDana', $payload);
     }
@@ -72,8 +138,12 @@ class LaporanPenggunaanDanaController extends Controller
     public function data(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'view')) {
-            abort(403, 'Anda tidak memiliki izin mengakses data Laporan Penggunaan Dana.');
+        if (
+            $user
+            && !HakAksesService::can($user, 'laporan_penggunaan_dana', 'view')
+            && !HakAksesService::can($user, 'laporan_gizi', 'menu_rekap_porsi')
+        ) {
+            abort(403, 'Anda tidak memiliki izin mengakses data Laporan Keuangan.');
         }
 
         return response()->json($this->buildReportPayload($request));

@@ -13,6 +13,8 @@ use App\Http\Controllers\KasBankController;
 use App\Http\Controllers\KeuanganController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LaporanController;
+use App\Http\Controllers\LaporanGiziController;
+use App\Http\Controllers\LaporanPenggunaanDanaController;
 use App\Http\Controllers\PeriodeController;
 use App\Http\Controllers\PersuratanController;
 use App\Http\Controllers\PenerimaanController;
@@ -131,6 +133,8 @@ Route::middleware(['auth'])->group(function () {
                 ? "Akun pengelola induk unit ({$parentLabel}) dinonaktifkan: {$parentAccount->alasan_nonaktif}"
                 : "Akun pengelola induk unit ({$parentLabel}) sedang dinonaktifkan oleh Administrator.";
             $dinonaktifkanPada = $parentAccount->dinonaktifkan_pada ?? $dinonaktifkanPada;
+        } elseif (($user->is_active ?? true) && !$user->isActiveAccount()) {
+            $alasan = $alasan ?: 'Status keaktifan petugas Anda telah dinonaktifkan oleh pengelola Unit SPPG.';
         }
 
         return Inertia::render('Auth/AccountDeactivated', [
@@ -247,15 +251,17 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::redirect('/penerima-manfaat/pembayaran-insentif', '/laporan-pm/pembayaran-insentif');
     Route::redirect('/penerima-manfaat', '/data-master/daftar-kpm');
 
-    // Laporan PM -> Rekap Distribusi & Pembayaran Insentif (/laporan-pm/...)
-    Route::prefix('laporan-pm')->name('penerima-manfaat.')->group(function () {
+    // Laporan Penyaluran -> Rekap Distribusi & Pembayaran Insentif PIC PM (/laporan-penyaluran/...)
+    Route::prefix('laporan-penyaluran')->name('penerima-manfaat.')->group(function () {
         Route::get('/rekap-distribusi', [KelompokPenerimaManfaatController::class, 'rekapDistribusi'])->middleware('module:laporan_pm,menu_rekap_distribusi')->name('rekap-distribusi');
         Route::post('/rekap-distribusi/simpan', [KelompokPenerimaManfaatController::class, 'simpanDistribusi'])->middleware('module:laporan_pm,menu_rekap_distribusi+update')->name('rekap-distribusi.simpan');
-        Route::get('/pembayaran-insentif', [KelompokPenerimaManfaatController::class, 'pembayaranInsentif'])->middleware('module:laporan_pm,menu_pembayaran_insentif')->name('pembayaran-insentif');
+        Route::get('/pembayaran-insentif-pic-pm', [KelompokPenerimaManfaatController::class, 'pembayaranInsentif'])->middleware('module:laporan_pm,menu_pembayaran_insentif')->name('pembayaran-insentif');
         Route::post('/pembayaran-insentif/generate-csv', [KelompokPenerimaManfaatController::class, 'generateInsentifCsv'])->middleware('module:laporan_pm,menu_pembayaran_insentif+export')->name('pembayaran-insentif.generate-csv');
         Route::post('/pembayaran-insentif/download-relawan-harian', [KelompokPenerimaManfaatController::class, 'downloadInsentifRelawanHarian'])->middleware('module:laporan_pm,menu_pembayaran_insentif+export')->name('pembayaran-insentif.download-relawan-harian');
         Route::post('/pembayaran-insentif/ajukan-pembayaran', [KelompokPenerimaManfaatController::class, 'ajukanPembayaranInsentif'])->middleware('module:laporan_pm,menu_pembayaran_insentif+submit_payment')->name('pembayaran-insentif.ajukan-pembayaran');
     });
+    Route::redirect('/laporan-pm/rekap-distribusi', '/laporan-penyaluran/rekap-distribusi');
+    Route::redirect('/laporan-pm/pembayaran-insentif', '/laporan-penyaluran/pembayaran-insentif-pic-pm');
 
     // Work Order SPPG (Menu Khusus Buat WO & Manajemen WO)
     Route::prefix('work-order')->middleware('module:gizi')->name('work-order.')->group(function () {
@@ -460,6 +466,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/kehadiran', [PetugasController::class, 'rekapKehadiran'])->middleware('module:laporan_petugas,menu_rekap_kehadiran')->name('petugas.kehadiran');
         Route::get('/rekap-bonus', [PetugasController::class, 'rekapBonus'])->middleware('module:laporan_petugas,menu_rekap_bonus')->name('petugas.rekap-bonus');
         Route::get('/pembayaran-gaji', [PetugasController::class, 'pembayaranGaji'])->middleware('module:laporan_petugas,menu_pembayaran_gaji')->name('petugas.pembayaran-gaji');
+        Route::redirect('/pembayaran-gaji-pengawas-gizi', '/laporan-petugas/pembayaran-gaji');
+        Route::redirect('/pembayaran-gaji-pengawas-keuangan', '/laporan-petugas/pembayaran-gaji');
+        Route::redirect('/pembayaran-gaji-relawan', '/laporan-petugas/pembayaran-gaji');
         Route::post('/pembayaran-gaji/generate-bni-csv', [PetugasController::class, 'generateBniDirectCsv'])->middleware('module:laporan_petugas,menu_pembayaran_gaji+export')->name('petugas.pembayaran-gaji.generate-csv');
         Route::post('/pembayaran-gaji/download-xls', [PetugasController::class, 'downloadBniDirectXls'])->middleware('module:laporan_petugas,menu_pembayaran_gaji+export')->name('petugas.pembayaran-gaji.download-xls');
         Route::post('/pembayaran-gaji/download-relawan-harian', [PetugasController::class, 'downloadDaftarRelawanHarian'])->middleware('module:laporan_petugas,menu_pembayaran_gaji+export')->name('petugas.pembayaran-gaji.download-relawan-harian');
@@ -564,10 +573,32 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::redirect('/laporan/mingguan', '/laporan-umum/mingguan');
     Route::redirect('/laporan', '/laporan-umum/harian');
 
-    // Laporan Penggunaan Dana BGN TA 2026 (Lampiran IX.a, IX.b, IX.c, X.a)
+    // Proposal (Bulanan & Tahunan)
+    Route::prefix('laporan/proposal')->middleware('module:proposal')->name('laporan.proposal.')->group(function () {
+        Route::get('/bulanan', fn () => Inertia::render('Laporan/Proposal', ['scope' => 'bulanan']))->middleware('module:proposal,menu_bulanan')->name('bulanan');
+        Route::get('/tahunan', fn () => Inertia::render('Laporan/Proposal', ['scope' => 'tahunan']))->middleware('module:proposal,menu_tahunan')->name('tahunan');
+    });
+
+    // Laporan Gizi (/laporan-gizi/...)
+    Route::prefix('laporan-gizi')->middleware('module:laporan_gizi')->name('laporan-gizi.')->group(function () {
+        Route::get('/checklist-pemeriksaan-bahan-pangan', [LaporanGiziController::class, 'pemeriksaanBahanPangan'])->middleware('module:laporan_gizi,menu_pemeriksaan_bahan')->name('pemeriksaan-bahan-pangan');
+        Route::get('/checklist-sample-makanan', [LaporanGiziController::class, 'sampleMakanan'])->middleware('module:laporan_gizi,menu_sample_makanan')->name('sample-makanan');
+        Route::get('/checklist-uji-organoleptik', [LaporanGiziController::class, 'ujiOrganoleptik'])->middleware('module:laporan_gizi,menu_uji_organoleptik')->name('uji-organoleptik');
+        Route::get('/rekapitulasi-perhitungan-porsi', [LaporanPenggunaanDanaController::class, 'rekapitulasiPorsi'])->middleware('module:laporan_gizi,menu_rekap_porsi')->name('rekapitulasi-porsi');
+        Route::get('/bast-distribusi', [LaporanGiziController::class, 'bastDistribusi'])->middleware('module:laporan_gizi,menu_bast_distribusi')->name('bast-distribusi');
+    });
+
+    // Laporan Keuangan (/laporan-keuangan/...)
+    Route::prefix('laporan-keuangan')->middleware('module:laporan_penggunaan_dana')->name('laporan-keuangan.')->group(function () {
+        Route::get('/laporan-harian', [LaporanPenggunaanDanaController::class, 'harian'])->middleware('module:laporan_penggunaan_dana,menu_harian')->name('harian');
+        Route::get('/laporan-2-mingguan', [LaporanPenggunaanDanaController::class, 'duaMingguan'])->middleware('module:laporan_penggunaan_dana,menu_2_mingguan')->name('2-mingguan');
+        Route::get('/laporan-bulanan', [LaporanPenggunaanDanaController::class, 'bulanan'])->middleware('module:laporan_penggunaan_dana,menu_bulanan')->name('bulanan');
+    });
+
+    // Laporan Penggunaan Dana BGN TA 2026 (Lampiran IX.a, IX.b, IX.c, X.a) - alias/data endpoint
     Route::prefix('laporan-penggunaan-dana')->middleware('module:laporan_penggunaan_dana')->name('laporan-penggunaan-dana.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\LaporanPenggunaanDanaController::class, 'index'])->name('index');
-        Route::get('/data', [\App\Http\Controllers\LaporanPenggunaanDanaController::class, 'data'])->name('data');
+        Route::get('/', fn () => redirect()->route('laporan-keuangan.harian'))->name('index');
+        Route::get('/data', [LaporanPenggunaanDanaController::class, 'data'])->name('data');
     });
 
     // Periode Operasional SPPG (/data-master/periode)

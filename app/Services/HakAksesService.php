@@ -216,6 +216,21 @@ class HakAksesService
                         'manage_token' => ['label' => 'Regenerate Token Form Mandiri & Monitoring QR', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $proPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_ADMIN]],
                     ]
                 ),
+                'proposal' => self::buildModuleDefault(
+                    key: 'proposal',
+                    label: 'Proposal',
+                    description: 'Penyusunan Proposal Bulanan dan Tahunan unit SPPG.',
+                    group: 'laporan',
+                    roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
+                    pakets: $allPakets,
+                    allJabatan: false,
+                    jabatans: [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN],
+                    superadminOnly: false,
+                    actions: [
+                        'menu_bulanan' => ['label' => 'Sub-menu: Bulanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
+                        'menu_tahunan' => ['label' => 'Sub-menu: Tahunan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
+                    ]
+                ),
                 'laporan' => self::buildModuleDefault(
                     key: 'laporan',
                     label: 'Laporan Umum',
@@ -236,8 +251,8 @@ class HakAksesService
                 ),
                 'laporan_penggunaan_dana' => self::buildModuleDefault(
                     key: 'laporan_penggunaan_dana',
-                    label: 'Laporan Penggunaan Dana',
-                    description: 'Pembuatan Laporan Harian (IX.a), 2 Mingguan (IX.b), Bulanan (IX.c), & Rekapitulasi Porsi (X.a) TA 2026.',
+                    label: 'Laporan Keuangan',
+                    description: 'Laporan Harian (IX.a), Laporan 2 Mingguan (IX.b), dan Laporan Bulanan (IX.c) TA 2026.',
                     group: 'laporan',
                     roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
                     pakets: $allPakets,
@@ -245,8 +260,30 @@ class HakAksesService
                     jabatans: $allJabatans,
                     superadminOnly: false,
                     actions: [
-                        'view' => ['label' => 'Lihat & Susun Laporan (IX.a, IX.b, IX.c, X.a)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'view' => ['label' => 'Lihat & Susun Laporan Keuangan (IX.a, IX.b, IX.c)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_harian' => ['label' => 'Sub-menu: Laporan Harian', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_2_mingguan' => ['label' => 'Sub-menu: Laporan 2 Mingguan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_bulanan' => ['label' => 'Sub-menu: Laporan Bulanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'print' => ['label' => 'Cetak / Simpan PDF Laporan Resmi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                    ]
+                ),
+                'laporan_gizi' => self::buildModuleDefault(
+                    key: 'laporan_gizi',
+                    label: 'Laporan Gizi',
+                    description: 'Checklist Pemeriksaan Bahan Pangan, Sample Makanan, Uji Organoleptik, Rekapitulasi Perhitungan Porsi SPPG, dan BAST Distribusi.',
+                    group: 'laporan',
+                    roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
+                    pakets: $allPakets,
+                    allJabatan: true,
+                    jabatans: $allJabatans,
+                    superadminOnly: false,
+                    actions: [
+                        'menu_pemeriksaan_bahan' => ['label' => 'Sub-menu: Checklist Pemeriksaan Bahan Pangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_sample_makanan' => ['label' => 'Sub-menu: Checklist Sample Makanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_uji_organoleptik' => ['label' => 'Sub-menu: Checklist Uji Organoleptik', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_rekap_porsi' => ['label' => 'Sub-menu: Rekapitulasi Perhitungan Porsi SPPG', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_bast_distribusi' => ['label' => 'Sub-menu: BAST Distribusi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'print' => ['label' => 'Cetak / Unduh PDF Laporan Gizi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                     ]
                 ),
                 'laporan_petugas' => self::buildModuleDefault(
@@ -270,8 +307,8 @@ class HakAksesService
                 ),
                 'laporan_pm' => self::buildModuleDefault(
                     key: 'laporan_pm',
-                    label: 'Laporan PM',
-                    description: 'Rekap Distribusi Penerima Manfaat, Pembayaran Insentif, ekspor CSV & pengajuan insentif.',
+                    label: 'Laporan Penyaluran',
+                    description: 'Rekap Distribusi Penerima Manfaat, Pembayaran Insentif PIC PM, ekspor CSV & pengajuan insentif.',
                     group: 'laporan',
                     roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
                     pakets: $standartUpPakets,
@@ -280,7 +317,7 @@ class HakAksesService
                     superadminOnly: false,
                     actions: [
                         'menu_rekap_distribusi' => ['label' => 'Sub-menu: Rekap Distribusi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
-                        'menu_pembayaran_insentif' => ['label' => 'Sub-menu: Pembayaran Insentif', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_ADMIN]],
+                        'menu_pembayaran_insentif' => ['label' => 'Sub-menu: Pembayaran Insentif PIC PM', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_ADMIN]],
                         'update' => ['label' => 'Simpan Data Rekap Distribusi KPM', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'export' => ['label' => 'Export CSV Insentif & Daftar Relawan Harian', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_ADMIN]],
                         'submit_payment' => ['label' => 'Ajukan Pembayaran Insentif ke Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_ADMIN]],

@@ -28,6 +28,8 @@ class Periode extends Model
     protected $fillable = [
         'unit_sppg_id',
         'nomor_periode',
+        'mulai_hari_ke',
+        'penyaluran_sebelumnya',
         'tanggal_mulai',
         'tanggal_selesai',
         'is_penyesuaian',
@@ -37,7 +39,9 @@ class Periode extends Model
 
     protected $casts = [
         'unit_sppg_id'      => 'integer',
-        'tanggal_mulai'     => 'date',
+        'mulai_hari_ke'          => 'integer',
+        'penyaluran_sebelumnya'  => 'integer',
+        'tanggal_mulai'          => 'date',
         'tanggal_selesai'   => 'date',
         'is_penyesuaian'    => 'boolean',
         'tampilkan_di_list' => 'boolean',

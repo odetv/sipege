@@ -1017,6 +1017,15 @@ class PetugasController extends Controller
                     }
                 }
             }
+
+            $this->syncLinkedUserActiveStatus(
+                $unitSppg->id,
+                [$newEmail, $oldEmail],
+                $validated['status'] === 'Aktif',
+                $validated['status'] === 'Nonaktif'
+                    ? "Status keaktifan petugas dinonaktifkan ({$alasan})."
+                    : null
+            );
         });
 
         if ($syncedEmailUser) {
@@ -1074,6 +1083,12 @@ class PetugasController extends Controller
             );
             $petugas->delete();
             $this->reorderPetugasByStatus($unitSppg->id);
+            $this->syncLinkedUserActiveStatus(
+                $unitSppg->id,
+                [(string) ($petugas->email ?? '')],
+                false,
+                'Data petugas telah diarsipkan / dinonaktifkan oleh pengelola Unit SPPG.'
+            );
         });
 
         return back()->with('success', "Data Petugas \"{$nama}\" berhasil diarsipkan (jejak presensi & gaji lama tetap terjaga).");
@@ -1103,8 +1118,9 @@ class PetugasController extends Controller
     /**
      * Halaman Pembayaran Gaji Petugas SPPG & Generator Payroll BNI Direct.
      */
-    public function pembayaranGaji(Request $request): Response
+    public function pembayaranGaji(Request $request, ?string $gajiScope = null): Response
     {
+        $gajiScope = $gajiScope ?: $request->input('gaji_scope', 'all');
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
@@ -1359,6 +1375,7 @@ class PetugasController extends Controller
         return Inertia::render('Petugas/PembayaranGaji', [
             'petugas' => $petugas,
             'summary' => $summary,
+            'gajiScope' => $gajiScope,
             'daftarJabatan' => $daftarJabatan,
             'periodes' => $periodes,
             'unitSppg' => $unitSppg,
@@ -1987,6 +2004,7 @@ class PetugasController extends Controller
             'metode_bayar' => ['nullable', 'string', 'max:50'],
             'penerima_nama' => ['nullable', 'string', 'max:255'],
             'penerima_details' => ['nullable', 'array'],
+            'gaji_scope' => ['nullable', 'string', 'in:all,pengawas_gizi,pengawas_keuangan,relawan'],
         ]);
 
         $user = $request->user();
@@ -2004,7 +2022,19 @@ class PetugasController extends Controller
             ? "{$validated['periode_label']} ({$tglRangeStr})"
             : $tglRangeStr;
 
-        $namaTransaksi = "Pembayaran Gaji Petugas SPPG - " . $label;
+        $gajiScope = $validated['gaji_scope'] ?? 'relawan';
+        $trxKategori = match ($gajiScope) {
+            'pengawas_gizi' => 'Gaji Pengawas Gizi',
+            'pengawas_keuangan' => 'Gaji Pengawas Keuangan',
+            default => 'Gaji Relawan',
+        };
+        $trxTitlePrefix = match ($gajiScope) {
+            'pengawas_gizi' => 'Pembayaran Gaji Pengawas Gizi',
+            'pengawas_keuangan' => 'Pembayaran Gaji Pengawas Keuangan',
+            'relawan' => 'Pembayaran Gaji Relawan SPPG',
+            default => 'Pembayaran Gaji Petugas SPPG',
+        };
+        $namaTransaksi = $trxTitlePrefix . " - " . $label;
         $refTag = "[REF:GAJI-PETUGAS:{$tglMulai}_{$tglSelesai}]";
 
         // Cek apakah penerima yang dipilih sudah pernah diajukan pada rentang tanggal ini (yang belum dibatalkan)
@@ -2094,7 +2124,7 @@ class PetugasController extends Controller
             'nomor_transaksi' => $nomorTrx,
             'tanggal' => $tglTransaksi,
             'tanggal_pesanan' => $tglTransaksi,
-            'kategori' => 'Gaji Relawan',
+            'kategori' => $trxKategori,
             'arus' => 'Keluar',
             'nama_transaksi' => $namaTransaksi,
             'volume' => $personilCount > 0 ? $personilCount : 1,
@@ -2135,7 +2165,7 @@ class PetugasController extends Controller
         }
 
         if (! self::isEligibleForStaffAccount($petuga->jabatan)) {
-            return back()->with('error', 'Pembuatan akun petugas saat ini hanya tersedia untuk Pengawas Gizi dan Pengawas Keuangan.');
+            return back()->with('error', 'Petugas belum memiliki jabatan. Lengkapi data jabatan terlebih dahulu sebelum membuat akun.');
         }
 
         $email = strtolower(trim((string) $petuga->email));
@@ -2243,7 +2273,7 @@ class PetugasController extends Controller
         }
 
         if (($petuga->status ?? 'Aktif') !== 'Aktif' || ! self::isEligibleForStaffAccount($petuga->jabatan)) {
-            return back()->with('error', 'Pengiriman ulang email hanya berlaku untuk Pengawas Gizi dan Pengawas Keuangan yang aktif.');
+            return back()->with('error', 'Pengiriman ulang email hanya berlaku untuk petugas berstatus Aktif.');
         }
 
         $email = strtolower(trim((string) $petuga->email));
@@ -2361,37 +2391,43 @@ class PetugasController extends Controller
     }
 
     /**
-     * Cek apakah jabatan petugas termasuk Pengawas Gizi atau Pengawas Keuangan
-     * (tidak termasuk Relawan).
+     * Cek apakah petugas memiliki jabatan yang valid untuk dibuatkan akun login
+     * (seluruh jabatan aktif dapat dibuatkan akun).
      */
     private static function isEligibleForStaffAccount(?string $jabatan): bool
     {
-        if (! is_string($jabatan) || trim($jabatan) === '') {
-            return false;
+        return is_string($jabatan) && trim($jabatan) !== '';
+    }
+
+    /**
+     * Sinkronkan status aktif akun login staf (User) ketika status Petugas
+     * diubah menjadi Nonaktif / Aktif atau diarsipkan.
+     */
+    private function syncLinkedUserActiveStatus(int $unitSppgId, array $emails, bool $isActive, ?string $alasan = null): void
+    {
+        $cleanEmails = array_values(array_unique(array_filter(array_map(
+            fn ($e) => strtolower(trim((string) $e)),
+            $emails
+        ))));
+
+        if (empty($cleanEmails)) {
+            return;
         }
 
-        $parts = array_filter(array_map(
-            fn ($item) => strtolower(trim((string) $item)),
-            preg_split('/[,;|]/', $jabatan) ?: []
-        ));
+        $users = User::where('unit_sppg_id', $unitSppgId)
+            ->whereIn(DB::raw('LOWER(email)'), $cleanEmails)
+            ->get();
 
-        foreach ($parts as $part) {
-            $norm = trim((string) preg_replace('/\s+/', ' ', str_replace('_', ' ', strtolower($part))));
-            if ($norm === '') {
+        foreach ($users as $linkedUser) {
+            if ($linkedUser->isSuperAdmin() || ! $linkedUser->isChildOfUnitOwner()) {
                 continue;
             }
-            if (
-                str_contains($norm, 'pengawas gizi')
-                || str_contains($norm, 'pengawas keuangan')
-                || str_contains($norm, 'koordinator lapangan')
-                || preg_match('/\badmin\b/i', $norm) === 1
-                || preg_match('/\bkoordinator\b/i', $norm) === 1
-            ) {
-                return true;
-            }
+            $linkedUser->forceFill([
+                'is_active' => $isActive,
+                'alasan_nonaktif' => $isActive ? null : ($alasan ?: 'Status keaktifan petugas dinonaktifkan oleh pengelola Unit SPPG.'),
+                'dinonaktifkan_pada' => $isActive ? null : now(),
+            ])->save();
         }
-
-        return false;
     }
 
     /**

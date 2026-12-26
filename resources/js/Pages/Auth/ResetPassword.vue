@@ -6,11 +6,19 @@ import { Lock, Mail, Eye, EyeOff, ArrowLeft, KeyRound, AlertCircle, CheckCircle2
 const props = defineProps({
     email: {
         type: String,
-        required: true,
+        default: "",
     },
     token: {
         type: String,
-        required: true,
+        default: "",
+    },
+    isValid: {
+        type: Boolean,
+        default: true,
+    },
+    invalidMessage: {
+        type: String,
+        default: null,
     },
 });
 
@@ -59,6 +67,27 @@ const submit = () => {
                     </p>
                 </div>
 
+                <div v-if="!isValid" class="space-y-4">
+                    <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+                        <AlertCircle class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+                        <div class="space-y-1">
+                            <p class="font-bold">Tautan Tidak Berlaku</p>
+                            <p class="leading-relaxed">
+                                {{ invalidMessage || 'Tautan atur ulang kata sandi tidak valid, sudah kedaluwarsa, atau sudah pernah digunakan.' }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <Link
+                        :href="route('password.request', undefined, false)"
+                        class="w-full h-11 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <KeyRound class="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Minta Tautan Reset Baru</span>
+                    </Link>
+                </div>
+
+                <template v-else>
                 <div
                     v-if="Object.keys(form.errors).length > 0"
                     class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
@@ -175,6 +204,7 @@ const submit = () => {
                         <span>{{ form.processing ? 'Menyimpan Sandi...' : 'Simpan Kata Sandi Baru' }}</span>
                     </button>
                 </form>
+                </template>
 
                 <div class="mt-6 pt-5 border-t border-slate-100 text-center">
                     <Link

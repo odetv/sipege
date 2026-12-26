@@ -150,7 +150,7 @@ const isLaporanPetugasActive = computed(() => {
             route().current("petugas.rekap-kehadiran") ||
             route().current("petugas.kehadiran") ||
             route().current("petugas.rekap-bonus") ||
-            route().current("petugas.pembayaran-gaji")
+            route().current("petugas.pembayaran-gaji*")
         );
     } catch {
         return false;
@@ -460,9 +460,33 @@ const isPlatformBackupActive = computed(() => {
     }
 });
 
+const isProposalActive = computed(() => {
+    try {
+        return route().current("laporan.proposal.*");
+    } catch {
+        return false;
+    }
+});
+
 const isLaporanSppgActive = computed(() => {
     try {
-        return route().current("laporan.*");
+        return route().current("laporan.*") && !isProposalActive.value;
+    } catch {
+        return false;
+    }
+});
+
+const isLaporanGiziActive = computed(() => {
+    try {
+        return route().current("laporan-gizi.*");
+    } catch {
+        return false;
+    }
+});
+
+const isLaporanKeuanganActive = computed(() => {
+    try {
+        return route().current("laporan-keuangan.*") || route().current("laporan-penggunaan-dana.*");
     } catch {
         return false;
     }
@@ -472,9 +496,12 @@ function getInitialMenu() {
     if (isDataMasterActive.value) return "data-master";
     if (isGiziActive.value) return "gizi";
     if (isKeuanganActive.value) return "keuangan";
+    if (isProposalActive.value) return "proposal";
     if (isLaporanSppgActive.value) return "laporan-umum";
     if (isLaporanPetugasActive.value) return "laporan-petugas";
     if (isLaporanPmActive.value) return "laporan-pm";
+    if (isLaporanGiziActive.value) return "laporan-gizi";
+    if (isLaporanKeuanganActive.value) return "laporan-keuangan";
     return null;
 }
 
@@ -496,6 +523,9 @@ const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKeuanganExpanded = computed(
     () => activeExpandedMenu.value === "keuangan",
 );
+const isProposalExpanded = computed(
+    () => activeExpandedMenu.value === "proposal",
+);
 const isLaporanSppgExpanded = computed(
     () => activeExpandedMenu.value === "laporan-umum",
 );
@@ -504,6 +534,12 @@ const isLaporanPetugasExpanded = computed(
 );
 const isLaporanPmExpanded = computed(
     () => activeExpandedMenu.value === "laporan-pm",
+);
+const isLaporanGiziExpanded = computed(
+    () => activeExpandedMenu.value === "laporan-gizi",
+);
+const isLaporanKeuanganExpanded = computed(
+    () => activeExpandedMenu.value === "laporan-keuangan",
 );
 
 const isSpjExpanded = computed(() => activeKeuanganSubMenu.value === "spj");
@@ -523,12 +559,18 @@ watch(
             activeExpandedMenu.value = "gizi";
         } else if (isKeuanganActive.value) {
             activeExpandedMenu.value = "keuangan";
+        } else if (isProposalActive.value) {
+            activeExpandedMenu.value = "proposal";
         } else if (isLaporanSppgActive.value) {
             activeExpandedMenu.value = "laporan-umum";
         } else if (isLaporanPetugasActive.value) {
             activeExpandedMenu.value = "laporan-petugas";
         } else if (isLaporanPmActive.value) {
             activeExpandedMenu.value = "laporan-pm";
+        } else if (isLaporanGiziActive.value) {
+            activeExpandedMenu.value = "laporan-gizi";
+        } else if (isLaporanKeuanganActive.value) {
+            activeExpandedMenu.value = "laporan-keuangan";
         } else {
             activeExpandedMenu.value = null;
         }
@@ -610,6 +652,30 @@ function toggleLaporanPmMenu() {
     }
     activeExpandedMenu.value =
         activeExpandedMenu.value === "laporan-pm" ? null : "laporan-pm";
+}
+
+function toggleProposalMenu() {
+    if (props.isCollapsed) {
+        emit("update:isCollapsed", false);
+    }
+    activeExpandedMenu.value =
+        activeExpandedMenu.value === "proposal" ? null : "proposal";
+}
+
+function toggleLaporanGiziMenu() {
+    if (props.isCollapsed) {
+        emit("update:isCollapsed", false);
+    }
+    activeExpandedMenu.value =
+        activeExpandedMenu.value === "laporan-gizi" ? null : "laporan-gizi";
+}
+
+function toggleLaporanKeuanganMenu() {
+    if (props.isCollapsed) {
+        emit("update:isCollapsed", false);
+    }
+    activeExpandedMenu.value =
+        activeExpandedMenu.value === "laporan-keuangan" ? null : "laporan-keuangan";
 }
 
 const currentUser = computed(() => {
@@ -1369,9 +1435,9 @@ function closeMobile() {
                                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                 ]"
                             >
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <BookOpen class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Buku Bantu Transaksi</span>
+                                <div class="flex items-start gap-2 min-w-0">
+                                    <BookOpen class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                                    <span class="whitespace-normal leading-snug">Buku Bantu Transaksi</span>
                                 </div>
                                 <ChevronDown
                                     :class="[
@@ -1399,15 +1465,15 @@ function closeMobile() {
                                     :key="bb.route"
                                     :href="route(bb.route)"
                                     :class="[
-                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer',
                                         route().current(bb.route) ||
                                         (route().current('keuangan.*') && page.props.activeTab === bb.tab)
                                             ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                     ]"
                                 >
-                                    <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="route().current(bb.route) || (route().current('keuangan.*') && page.props.activeTab === bb.tab) ? 'bg-primary' : 'bg-slate-300'"></span>
-                                    <span class="truncate">{{ bb.label }}</span>
+                                    <span class="h-1.5 w-1.5 rounded-full shrink-0 mt-1.5" :class="route().current(bb.route) || (route().current('keuangan.*') && page.props.activeTab === bb.tab) ? 'bg-primary' : 'bg-slate-300'"></span>
+                                    <span class="whitespace-normal leading-snug">{{ bb.label }}</span>
                                 </Link>
                             </div>
                         </div>
@@ -1484,7 +1550,7 @@ function closeMobile() {
 
                 <!-- SECTION: LAPORAN -->
                 <div
-                    v-if="!isSuperAdmin && (canModule('laporan') || canModule('laporan_petugas') || canModule('laporan_pm') || canModule('residu'))"
+                    v-if="!isSuperAdmin && (canModule('proposal') || canModule('laporan') || canModule('laporan_petugas') || canModule('laporan_pm') || canModule('laporan_gizi') || canModule('laporan_penggunaan_dana') || canModule('residu'))"
                     :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
                 >
                     <div
@@ -1499,6 +1565,73 @@ function closeMobile() {
                     >
                         Laporan
                     </p>
+                </div>
+
+                <!-- 0. Proposal (Accordion: Bulanan, Tahunan) -->
+                <div v-if="!isSuperAdmin && canModule('proposal')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleProposalMenu"
+                        :title="isCollapsed ? 'Proposal' : ''"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isProposalActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <BookOpen class="h-4 w-4 shrink-0" />
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Proposal</span
+                        >
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isProposalExpanded ? 'rotate-180 text-primary' : '',
+                            ]"
+                        />
+                    </button>
+
+                    <div
+                        v-if="!isCollapsed && isProposalExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('proposal', 'menu_bulanan')"
+                            :href="route('laporan.proposal.bulanan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan.proposal.bulanan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Calendar class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Bulanan</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('proposal', 'menu_tahunan')"
+                            :href="route('laporan.proposal.tahunan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan.proposal.tahunan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Tahunan</span>
+                        </Link>
+                    </div>
                 </div>
 
                 <!-- 1. Laporan Umum (Accordion: Harian, Mingguan) -->
@@ -1676,7 +1809,7 @@ function closeMobile() {
                             :href="route('petugas.pembayaran-gaji')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petugas.pembayaran-gaji')
+                                route().current('petugas.pembayaran-gaji*')
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
@@ -1687,12 +1820,12 @@ function closeMobile() {
                     </div>
                 </div>
 
-                <!-- 3. Laporan PM (Accordion: Rekap Distribusi, Pembayaran Insentif) -->
+                <!-- 3. Laporan Penyaluran (Accordion: Rekap Distribusi, Pembayaran Insentif PIC PM) -->
                 <div v-if="!isSuperAdmin && canModule('laporan_pm')" class="space-y-0.5">
                     <button
                         type="button"
                         @click="toggleLaporanPmMenu"
-                        :title="isCollapsed ? 'Laporan PM' : ''"
+                        :title="isCollapsed ? 'Laporan Penyaluran' : ''"
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
                             isLaporanPmActive
@@ -1709,7 +1842,7 @@ function closeMobile() {
                                 'flex-1 truncate',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
-                            >Laporan PM</span
+                            >Laporan Penyaluran</span
                         >
                         <ChevronDown
                             :class="[
@@ -1742,19 +1875,209 @@ function closeMobile() {
                             v-if="canModule('laporan_pm', 'menu_pembayaran_insentif')"
                             :href="route('penerima-manfaat.pembayaran-insentif')"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 route().current('penerima-manfaat.pembayaran-insentif*')
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <Coins class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pembayaran Insentif</span>
+                            <Coins class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">Pembayaran Insentif PIC PM</span>
                         </Link>
                     </div>
                 </div>
 
-                <!-- 4. Laporan Residu -->
+                <!-- 4. Laporan Gizi (Accordion) -->
+                <div v-if="!isSuperAdmin && canModule('laporan_gizi')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleLaporanGiziMenu"
+                        :title="isCollapsed ? 'Laporan Gizi' : ''"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isLaporanGiziActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <Utensils class="h-4 w-4 shrink-0" />
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Laporan Gizi</span
+                        >
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isLaporanGiziExpanded ? 'rotate-180 text-primary' : '',
+                            ]"
+                        />
+                    </button>
+
+                    <div
+                        v-if="!isCollapsed && isLaporanGiziExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('laporan_gizi', 'menu_pemeriksaan_bahan')"
+                            :href="route('laporan-gizi.pemeriksaan-bahan-pangan')"
+                            :class="[
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-gizi.pemeriksaan-bahan-pangan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <ClipboardList class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">Cheklist Pemeriksaan Bahan Pangan</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_gizi', 'menu_sample_makanan')"
+                            :href="route('laporan-gizi.sample-makanan')"
+                            :class="[
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-gizi.sample-makanan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <ClipboardList class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">Checklist Sample Makanan</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_gizi', 'menu_uji_organoleptik')"
+                            :href="route('laporan-gizi.uji-organoleptik')"
+                            :class="[
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-gizi.uji-organoleptik')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <ClipboardList class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">Checklist Uji Organoleptik</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_gizi', 'menu_rekap_porsi')"
+                            :href="route('laporan-gizi.rekapitulasi-porsi')"
+                            :class="[
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-gizi.rekapitulasi-porsi')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Calculator class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">Rekapitulasi Perhitungan Porsi SPPG</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_gizi', 'menu_bast_distribusi')"
+                            :href="route('laporan-gizi.bast-distribusi')"
+                            :class="[
+                                'flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-gizi.bast-distribusi')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <FileText class="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                            <span class="whitespace-normal leading-snug">BAST Distribusi</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- 5. Laporan Keuangan (Accordion: Laporan Harian, Laporan 2 Mingguan, Laporan Bulanan) -->
+                <div v-if="!isSuperAdmin && canModule('laporan_penggunaan_dana')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleLaporanKeuanganMenu"
+                        :title="isCollapsed ? 'Laporan Keuangan' : ''"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isLaporanKeuanganActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <FileSpreadsheet class="h-4 w-4 shrink-0" />
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Laporan Keuangan</span
+                        >
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isLaporanKeuanganExpanded ? 'rotate-180 text-primary' : '',
+                            ]"
+                        />
+                    </button>
+
+                    <div
+                        v-if="!isCollapsed && isLaporanKeuanganExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('laporan_penggunaan_dana', 'menu_harian')"
+                            :href="route('laporan-keuangan.harian')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-keuangan.harian')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Calendar class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Laporan Harian</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_penggunaan_dana', 'menu_2_mingguan')"
+                            :href="route('laporan-keuangan.2-mingguan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-keuangan.2-mingguan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Laporan 2 Mingguan</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_penggunaan_dana', 'menu_bulanan')"
+                            :href="route('laporan-keuangan.bulanan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan-keuangan.bulanan')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Calendar class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Laporan Bulanan</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- 6. Laporan Residu -->
                 <Link
                     v-if="!isSuperAdmin && canModule('residu')"
                     :href="route('residu.index')"
@@ -1779,40 +2102,6 @@ function closeMobile() {
                     >
                     <div
                         v-if="route().current('residu.*')"
-                        :class="[
-                            'h-2 w-2 rounded-full bg-primary shrink-0',
-                            isCollapsed
-                                ? 'inline-block lg:hidden'
-                                : 'inline-block',
-                        ]"
-                    ></div>
-                </Link>
-
-                <!-- 5. Laporan Penggunaan Dana -->
-                <Link
-                    v-if="!isSuperAdmin && canModule('laporan_penggunaan_dana')"
-                    :href="route('laporan-penggunaan-dana.index')"
-                    :title="isCollapsed ? 'Laporan Penggunaan Dana' : ''"
-                    :class="[
-                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        route().current('laporan-penggunaan-dana.*')
-                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        isCollapsed
-                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                            : 'px-3.5 py-2.5 gap-3',
-                    ]"
-                >
-                    <FileSpreadsheet class="h-4 w-4 shrink-0" />
-                    <span
-                        :class="[
-                            'flex-1 truncate',
-                            isCollapsed ? 'inline lg:hidden' : 'inline',
-                        ]"
-                        >Laporan Penggunaan Dana</span
-                    >
-                    <div
-                        v-if="route().current('laporan-penggunaan-dana.*')"
                         :class="[
                             'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed

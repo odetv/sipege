@@ -268,15 +268,39 @@ class LaporanController extends Controller
                 ->orderBy('id', 'asc')
                 ->get();
 
-            // Hitung nomor Hari Ke- awal berdasarkan jumlah WO sebelum startDate (+1)
+            // Hitung nomor Hari Ke- awal berdasarkan penyesuaian periode + jumlah hari distribusi riil (WO aktif dengan porsi > 0, termasuk Sabtu/Minggu bila ada distribusi) sebelum startDate
             $priorQuery = WorkOrder::query();
             if ($unitId || !$user->isSuperAdmin()) {
                 $priorQuery->where('unit_sppg_id', $unitId ?: -1);
             }
             $priorWoCount = $priorQuery->whereDate('tanggal_distribusi', '<', $startDate)
+                ->where(function ($q) {
+                    $q->whereRaw('(COALESCE(total_pm, 0) > 0 OR (COALESCE(total_pk, 0) + COALESCE(total_pb, 0)) > 0)')
+                      ->orWhereHas('kelompoks', fn ($kq) => $kq->where('is_menerima', true));
+                })
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhereNotIn('status', ['Dibatalkan', 'Ditolak']);
+                })
                 ->distinct('tanggal_distribusi')
                 ->count('tanggal_distribusi');
-            $baseHariKe = (int) $priorWoCount + 1;
+
+            $mulaiHariOffset = 0;
+            if ($unitId) {
+                $penyesuaianPeriode = \App\Models\Periode::where('unit_sppg_id', $unitId)
+                    ->where('is_penyesuaian', true)
+                    ->orderBy('nomor_periode', 'asc')
+                    ->first()
+                    ?? \App\Models\Periode::where('unit_sppg_id', $unitId)
+                        ->orderBy('nomor_periode', 'asc')
+                        ->first();
+                if ($penyesuaianPeriode) {
+                    $prev = (int) ($penyesuaianPeriode->penyaluran_sebelumnya ?? 0);
+                    $mulaiHariOffset = $prev > 0
+                        ? $prev
+                        : max(0, ((int) ($penyesuaianPeriode->mulai_hari_ke ?? 1)) - 1);
+                }
+            }
+            $baseHariKe = max(1, $mulaiHariOffset + (int) $priorWoCount + 1);
 
             $workOrdersFormatted = $workOrdersInRange->map(
                 fn (WorkOrder $wo) => $this->formatWorkOrderForWeekly($wo)

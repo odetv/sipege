@@ -138,6 +138,7 @@ const filteredPeriodes = computed(() => {
 const showPenyesuaian = ref(false);
 const formPenyesuaian = useForm({
     nomor_periode: 1,
+    penyaluran_sebelumnya: 0,
     tanggal_mulai: "",
     tanggal_selesai: "",
     tampilkan_di_list: true,
@@ -149,6 +150,9 @@ function openPenyesuaian() {
     const existingPenyesuaian = props.periodes.find(p => p.is_penyesuaian);
     if (existingPenyesuaian) {
         formPenyesuaian.nomor_periode = existingPenyesuaian.nomor_periode;
+        formPenyesuaian.penyaluran_sebelumnya = Number(
+            existingPenyesuaian.penyaluran_sebelumnya ?? Math.max(0, Number(existingPenyesuaian.mulai_hari_ke || 1) - 1)
+        );
         formPenyesuaian.tanggal_mulai = existingPenyesuaian.tanggal_mulai;
         formPenyesuaian.tanggal_selesai = existingPenyesuaian.tanggal_selesai;
         formPenyesuaian.tampilkan_di_list = Boolean(existingPenyesuaian.tampilkan_di_list);
@@ -156,6 +160,7 @@ function openPenyesuaian() {
     } else {
         const defaultStart = props.summary.tgl_awal_program || props.unitSppg?.tanggal_operasional || "2026-05-04";
         formPenyesuaian.nomor_periode = 1;
+        formPenyesuaian.penyaluran_sebelumnya = 0;
         formPenyesuaian.tanggal_mulai = defaultStart;
         try {
             const d = new Date(defaultStart);
@@ -328,7 +333,7 @@ function doDelete() {
         <Head title="Periode - SIPEGE" />
 
         <!-- ═══════════════════ SUMMARY CARDS ═══════════════════ -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
             <!-- Card 1: Periode Berlalu -->
             <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
                 <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
@@ -383,6 +388,22 @@ function doDelete() {
                     </p>
                     <p class="text-[11px] sm:text-xs text-slate-600 mt-1">
                         {{ formatDurasi(summary.hari_sejak_awal) }}
+                    </p>
+                </div>
+            </div>
+
+            <!-- Card 5: Total Penyaluran MBG -->
+            <div class="col-span-2 sm:col-span-1 rounded-2xl border border-teal-200 bg-teal-50/40 shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
+                <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                    <CheckCircle2 class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+                </div>
+                <div class="min-w-0 w-full">
+                    <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-teal-800 mb-1 break-words">Penyaluran MBG</p>
+                    <p class="text-xl sm:text-3xl font-extrabold text-teal-900 leading-none">
+                        {{ summary.total_penyaluran_mbg ?? 0 }} <span class="text-xs sm:text-sm font-bold text-teal-700">Kali</span>
+                    </p>
+                    <p class="text-[11px] text-teal-800/80 mt-1 leading-snug">
+                        {{ summary.penyaluran_sebelumnya ?? 0 }} sblm web + {{ summary.penyaluran_di_aplikasi ?? 0 }} di web
                     </p>
                 </div>
             </div>
@@ -692,26 +713,58 @@ function doDelete() {
                             </div>
                         </div>
 
-                        <!-- 1. Urutan Periode ke Berapa untuk di Awal -->
-                        <div class="space-y-1.5">
-                            <label class="block font-bold text-slate-800 text-xs sm:text-sm">
-                                Urutan Periode Awal (Periode Ke-) <span class="text-rose-500">*</span>
-                            </label>
-                            <div class="flex items-center gap-2.5 max-w-xs">
-                                <span class="text-xs sm:text-sm font-bold text-slate-600 shrink-0">Periode</span>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="999"
-                                    v-model="formPenyesuaian.nomor_periode"
-                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-black text-slate-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 shadow-2xs"
-                                    placeholder="Contoh: 1"
-                                    required
-                                />
+                        <!-- 1. Urutan Periode & Mulai Hari Ke- di Awal -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="space-y-1.5">
+                                <label class="block font-bold text-slate-800 text-xs sm:text-sm">
+                                    Urutan Periode Awal (Periode Ke-) <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="flex items-center gap-2.5">
+                                    <span class="text-xs sm:text-sm font-bold text-slate-600 shrink-0">Periode</span>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="999"
+                                        step="1"
+                                        v-model.number="formPenyesuaian.nomor_periode"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-black text-slate-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 shadow-2xs"
+                                        placeholder="Contoh: 1"
+                                        required
+                                    />
+                                </div>
+                                <p v-if="formPenyesuaian.errors.nomor_periode" class="text-[11px] font-semibold text-rose-600">
+                                    {{ formPenyesuaian.errors.nomor_periode }}
+                                </p>
+                                <p class="text-[11px] text-slate-600">
+                                    Tentukan nomor urutan periode awal yang disesuaikan.
+                                </p>
                             </div>
-                            <p class="text-[11px] text-slate-600">
-                                Tentukan nomor urutan periode awal yang disesuaikan.
-                            </p>
+
+                            <div class="space-y-1.5">
+                                <label for="penyesuaian-penyaluran-sebelumnya" class="block font-bold text-slate-800 text-xs sm:text-sm">
+                                    Penyaluran MBG Sebelum Pakai Web <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="flex items-center gap-2.5">
+                                    <input
+                                        id="penyesuaian-penyaluran-sebelumnya"
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        v-model.number="formPenyesuaian.penyaluran_sebelumnya"
+                                        @input="formPenyesuaian.penyaluran_sebelumnya = formPenyesuaian.penyaluran_sebelumnya === '' ? '' : Math.max(0, parseInt(String(formPenyesuaian.penyaluran_sebelumnya).replace(/\\D/g, ''), 10) || 0)"
+                                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-black text-slate-900 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 shadow-2xs"
+                                        placeholder="Contoh: 43"
+                                        required
+                                    />
+                                    <span class="text-xs sm:text-sm font-bold text-slate-600 shrink-0">Kali</span>
+                                </div>
+                                <p v-if="formPenyesuaian.errors.penyaluran_sebelumnya" class="text-[11px] font-semibold text-rose-600">
+                                    {{ formPenyesuaian.errors.penyaluran_sebelumnya }}
+                                </p>
+                                <p class="text-[11px] text-slate-600">
+                                    Isi <strong>0</strong> jika baru mulai dari awal, atau isi hitungan penyaluran terakhir sebelum pakai web (misal: <strong>43</strong> → di web lanjut ke <strong>Hari Ke-44</strong>).
+                                </p>
+                            </div>
                         </div>
 
                         <!-- 2. Rentang Tanggal dari Tanggal Berapa - Berapa untuk di Awal -->

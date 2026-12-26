@@ -265,9 +265,24 @@ const giziFields = [
 ];
 
 const parsedWoEntries = computed(() => {
-    return (localWorkOrders.value || []).map((wo, idx) => {
+    const startNum = Number(mulaiHariKe.value || 1);
+    let operationalCounter = 0;
+    const dateToDayNum = new Map();
+
+    return (localWorkOrders.value || []).map((wo) => {
         const parsed = parseWorkOrderForWeekly(wo);
-        const hariKe = Number(mulaiHariKe.value || 1) + idx;
+        const tglKey = String(wo.tanggal_distribusi || wo.id || "");
+        const hasRealDist = Number(parsed?.totalPorsi || 0) > 0;
+
+        let hariKe = null;
+        if (hasRealDist) {
+            if (!dateToDayNum.has(tglKey)) {
+                dateToDayNum.set(tglKey, startNum + operationalCounter);
+                operationalCounter++;
+            }
+            hariKe = dateToDayNum.get(tglKey);
+        }
+
         return {
             wo,
             parsed,

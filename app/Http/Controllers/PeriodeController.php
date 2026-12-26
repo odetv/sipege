@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Periode;
 use App\Models\UnitSppg;
+use App\Models\WorkOrder;
 use App\Services\PeriodeExcelService;
 use App\Support\MasterExcelHelper;
 use Illuminate\Http\RedirectResponse;
@@ -36,9 +37,11 @@ class PeriodeController extends Controller
 
         $periodes = $periodesQuery->orderBy('nomor_periode')->get()->map(function ($p) {
             return [
-                'id'                => $p->id,
-                'nomor_periode'     => $p->nomor_periode,
-                'tanggal_mulai'     => $p->tanggal_mulai?->format('Y-m-d'),
+                'id'                    => $p->id,
+                'nomor_periode'         => $p->nomor_periode,
+                'mulai_hari_ke'         => (int) ($p->mulai_hari_ke ?? 1),
+                'penyaluran_sebelumnya' => (int) ($p->penyaluran_sebelumnya ?? 0),
+                'tanggal_mulai'         => $p->tanggal_mulai?->format('Y-m-d'),
                 'tanggal_selesai'   => $p->tanggal_selesai?->format('Y-m-d'),
                 'is_penyesuaian'    => (bool) $p->is_penyesuaian,
                 'tampilkan_di_list' => (bool) $p->tampilkan_di_list,
@@ -63,6 +66,29 @@ class PeriodeController extends Controller
         // Cari periode aplikasi pertama (periode pertama yang bukan penyesuaian lampau)
         $periodeMulaiAplikasi = $periodes->firstWhere('is_penyesuaian', false) ?? $periodeAwal;
 
+        // Hitung total penyaluran MBG: riwayat sebelum pakai web + jumlah hari distribusi riil di web
+        $penyesuaianAwal = $periodes->firstWhere('is_penyesuaian', true) ?? $periodeAwal;
+        $penyaluranSebelumnya = $penyesuaianAwal
+            ? ((int) ($penyesuaianAwal['penyaluran_sebelumnya'] ?? 0) > 0
+                ? (int) $penyesuaianAwal['penyaluran_sebelumnya']
+                : max(0, ((int) ($penyesuaianAwal['mulai_hari_ke'] ?? 1)) - 1))
+            : 0;
+
+        $penyaluranDiAplikasi = 0;
+        if ($unitId) {
+            $penyaluranDiAplikasi = (int) WorkOrder::where('unit_sppg_id', $unitId)
+                ->whereDate('tanggal_distribusi', '<=', $today->toDateString())
+                ->where(function ($q) {
+                    $q->whereRaw('(COALESCE(total_pm, 0) > 0 OR (COALESCE(total_pk, 0) + COALESCE(total_pb, 0)) > 0)')
+                      ->orWhereHas('kelompoks', fn ($kq) => $kq->where('is_menerima', true));
+                })
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhereNotIn('status', ['Dibatalkan', 'Ditolak']);
+                })
+                ->distinct('tanggal_distribusi')
+                ->count('tanggal_distribusi');
+        }
+
         $summary = [
             'periode_berlalu'        => $periodes->where('status', 'selesai')->count(),
             'periode_aktif'          => $aktif ? "Periode {$aktif['nomor_periode']}" : '—',
@@ -73,6 +99,9 @@ class PeriodeController extends Controller
             'total_tampil_list'      => $periodes->where('tampilkan_di_list', true)->count(),
             'nomor_periode_aplikasi' => $periodeMulaiAplikasi ? $periodeMulaiAplikasi['nomor_periode'] : 1,
             'lampau_tampil_count'    => $periodes->where('is_penyesuaian', true)->where('tampilkan_di_list', true)->count(),
+            'penyaluran_sebelumnya'  => $penyaluranSebelumnya,
+            'penyaluran_di_aplikasi' => $penyaluranDiAplikasi,
+            'total_penyaluran_mbg'   => $penyaluranSebelumnya + $penyaluranDiAplikasi,
         ];
 
         return Inertia::render('Periode/Index', [
@@ -201,14 +230,18 @@ class PeriodeController extends Controller
     public function penyesuaian(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'nomor_periode'     => 'required|integer|min:1',
-            'tanggal_mulai'     => 'required|date',
-            'tanggal_selesai'   => 'required|date|after_or_equal:tanggal_mulai',
-            'tampilkan_di_list' => 'required|boolean',
-            'keterangan'        => 'nullable|string|max:255',
+            'nomor_periode'         => 'required|integer|min:1',
+            'penyaluran_sebelumnya' => 'required|integer|min:0',
+            'tanggal_mulai'         => 'required|date',
+            'tanggal_selesai'       => 'required|date|after_or_equal:tanggal_mulai',
+            'tampilkan_di_list'     => 'required|boolean',
+            'keterangan'            => 'nullable|string|max:255',
         ], [
             'nomor_periode.required'         => 'Urutan nomor periode awal wajib diisi.',
             'nomor_periode.min'              => 'Urutan nomor periode minimal 1.',
+            'penyaluran_sebelumnya.required' => 'Total penyaluran MBG sebelum pakai web wajib diisi.',
+            'penyaluran_sebelumnya.integer'  => 'Total penyaluran MBG harus berupa angka.',
+            'penyaluran_sebelumnya.min'      => 'Total penyaluran MBG minimal 0.',
             'tanggal_mulai.required'         => 'Tanggal mulai periode awal wajib diisi.',
             'tanggal_selesai.required'       => 'Tanggal selesai periode awal wajib diisi.',
             'tanggal_selesai.after_or_equal' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
@@ -223,6 +256,8 @@ class PeriodeController extends Controller
         }
 
         $nomorPeriode = (int) $validated['nomor_periode'];
+        $penyaluranSebelumnya = (int) $validated['penyaluran_sebelumnya'];
+        $mulaiHariKe = $penyaluranSebelumnya + 1;
         $tglMulai = Carbon::parse($validated['tanggal_mulai']);
         $tglSelesai = Carbon::parse($validated['tanggal_selesai']);
         $tampilkanDiList = (bool) $validated['tampilkan_di_list'];
@@ -255,21 +290,25 @@ class PeriodeController extends Controller
         // Buat atau perbarui periode penyesuaian khusus ini saja
         if ($existingPeriode) {
             $existingPeriode->update([
-                'tanggal_mulai'     => $tglMulai->toDateString(),
-                'tanggal_selesai'   => $tglSelesai->toDateString(),
-                'is_penyesuaian'    => true,
-                'tampilkan_di_list' => $tampilkanDiList,
-                'keterangan'        => $keterangan,
+                'mulai_hari_ke'         => $mulaiHariKe,
+                'penyaluran_sebelumnya' => $penyaluranSebelumnya,
+                'tanggal_mulai'         => $tglMulai->toDateString(),
+                'tanggal_selesai'       => $tglSelesai->toDateString(),
+                'is_penyesuaian'        => true,
+                'tampilkan_di_list'     => $tampilkanDiList,
+                'keterangan'            => $keterangan,
             ]);
         } else {
             Periode::create([
-                'unit_sppg_id'      => $unitId,
-                'nomor_periode'     => $nomorPeriode,
-                'tanggal_mulai'     => $tglMulai->toDateString(),
-                'tanggal_selesai'   => $tglSelesai->toDateString(),
-                'is_penyesuaian'    => true,
-                'tampilkan_di_list' => $tampilkanDiList,
-                'keterangan'        => $keterangan,
+                'unit_sppg_id'          => $unitId,
+                'nomor_periode'         => $nomorPeriode,
+                'mulai_hari_ke'         => $mulaiHariKe,
+                'penyaluran_sebelumnya' => $penyaluranSebelumnya,
+                'tanggal_mulai'         => $tglMulai->toDateString(),
+                'tanggal_selesai'       => $tglSelesai->toDateString(),
+                'is_penyesuaian'        => true,
+                'tampilkan_di_list'     => $tampilkanDiList,
+                'keterangan'            => $keterangan,
             ]);
         }
 

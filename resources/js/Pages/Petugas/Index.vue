@@ -1191,25 +1191,12 @@ function isEligibleStaffAccount(p) {
     if (typeof p.is_account_eligible_role === "boolean") {
         return p.is_account_eligible_role;
     }
-    return parseJabatanList(p.jabatan).some((j) => {
-        const low = String(j || "")
-            .replace(/_/g, " ")
-            .replace(/\s+/g, " ")
-            .toLowerCase()
-            .trim();
-        return (
-            low.includes("pengawas gizi") ||
-            low.includes("pengawas keuangan") ||
-            low.includes("koordinator lapangan") ||
-            /\badmin\b/.test(low) ||
-            /\bkoordinator\b/.test(low)
-        );
-    });
+    return parseJabatanList(p.jabatan).length > 0;
 }
 
 function openCreateAccountModal(p) {
     if (!p || !isEligibleStaffAccount(p)) {
-        toast.warning("Pembuatan akun login tersedia untuk Pengawas Gizi, Pengawas Keuangan, Admin, Koordinator, dan Koordinator Lapangan.");
+        toast.warning("Lengkapi jabatan petugas terlebih dahulu untuk membuat akun login.");
         return;
     }
     if ((p.status || "Aktif") !== "Aktif") {

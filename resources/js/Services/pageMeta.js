@@ -5,15 +5,18 @@ const EXACT_ROUTE_META = [
     // Data Master & Laporan Petugas
     { match: ["petugas.rekap-kehadiran", "petugas.kehadiran"], trail: ["Laporan Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", description: "Rekap presensi dan kehadiran harian petugas SPPG." },
     { match: "petugas.rekap-bonus", trail: ["Laporan Petugas", "Rekap Bonus"], title: "Rekap Bonus", description: "Perhitungan dan rekapitulasi bonus kinerja petugas SPPG." },
+    { match: "petugas.pembayaran-gaji-pengawas-gizi", trail: ["Laporan Petugas", "Pembayaran Gaji Pengawas Gizi"], title: "Pembayaran Gaji Pengawas Gizi", description: "Pengelolaan pembayaran gaji Pengawas Gizi SPPG." },
+    { match: "petugas.pembayaran-gaji-pengawas-keuangan", trail: ["Laporan Petugas", "Pembayaran Gaji Pengawas Keuangan"], title: "Pembayaran Gaji Pengawas Keuangan", description: "Pengelolaan pembayaran gaji Pengawas Keuangan SPPG." },
+    { match: "petugas.pembayaran-gaji-relawan", trail: ["Laporan Petugas", "Pembayaran Gaji Relawan"], title: "Pembayaran Gaji Relawan", description: "Pengelolaan pembayaran gaji Relawan SPPG." },
     { match: "petugas.pembayaran-gaji", trail: ["Laporan Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", description: "Pengelolaan pembayaran gaji petugas SPPG." },
     { match: "petugas.*", trail: ["Data Master", "Petugas"], title: "Petugas", description: "Manajemen data personil dan petugas operasional SPPG." },
 
-    // Data Master & Laporan PM
+    // Data Master & Laporan Penyaluran
     { match: "penerima-manfaat.create", trail: ["Data Master", "Daftar KPM", "Tambah KPM"], title: "Tambah KPM", description: "Formulir penambahan Kelompok Penerima Manfaat SPPG." },
     { match: "penerima-manfaat.edit", trail: ["Data Master", "Daftar KPM", "Edit KPM"], title: "Edit KPM", description: "Pembaruan data Kelompok Penerima Manfaat SPPG." },
     { match: ["penerima-manfaat.kategori-kpm.*", "pengaturan.kategori-kpm.*"], trail: ["Data Master", "Kategori KPM"], title: "Kategori KPM", description: "Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat." },
-    { match: "penerima-manfaat.rekap-distribusi", trail: ["Laporan PM", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
-    { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Laporan PM", "Pembayaran Insentif"], title: "Pembayaran Insentif", description: "Pengelolaan pembayaran insentif penerima manfaat." },
+    { match: "penerima-manfaat.rekap-distribusi", trail: ["Laporan Penyaluran", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
+    { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Laporan Penyaluran", "Pembayaran Insentif PIC PM"], title: "Pembayaran Insentif PIC PM", description: "Pengelolaan pembayaran insentif Penanggung Jawab (PIC) Penerima Manfaat." },
     { match: "penerima-manfaat.*", trail: ["Data Master", "Daftar KPM"], title: "Daftar KPM", description: "Daftar lengkap Kelompok Penerima Manfaat (KPM) SPPG." },
 
     // Data Master lainnya
@@ -26,10 +29,20 @@ const EXACT_ROUTE_META = [
     // Operasional -> Menu Utama
     { match: "penerimaan.*", trail: ["Penerimaan"], title: "Penerimaan", description: "Pencatatan penerimaan bahan baku dan barang operasional SPPG." },
 
-    // Laporan Umum & Penggunaan Dana
+    // Proposal, Laporan Umum, Laporan Gizi & Laporan Keuangan
+    { match: "laporan.proposal.bulanan", trail: ["Proposal", "Bulanan"], title: "Proposal Bulanan", description: "Penyusunan dokumen proposal bulanan unit SPPG." },
+    { match: "laporan.proposal.tahunan", trail: ["Proposal", "Tahunan"], title: "Proposal Tahunan", description: "Penyusunan dokumen proposal tahunan unit SPPG." },
     { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan Umum", "Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
     { match: "laporan.*", trail: ["Laporan Umum", "Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
-    { match: "laporan-penggunaan-dana.*", trail: ["Laporan", "Laporan Penggunaan Dana"], title: "Laporan Penggunaan Dana", description: "Pembuatan Laporan Harian (IX.a), 2 Mingguan (IX.b), Bulanan (IX.c), & Rekap Porsi (X.a) TA 2026." },
+    { match: "laporan-gizi.pemeriksaan-bahan-pangan", trail: ["Laporan Gizi", "Cheklist Pemeriksaan Bahan Pangan"], title: "Cheklist Pemeriksaan Bahan Pangan", description: "Verifikasi mutu dan kelayakan bahan pangan yang diterima SPPG." },
+    { match: "laporan-gizi.sample-makanan", trail: ["Laporan Gizi", "Checklist Sample Makanan"], title: "Checklist Sample Makanan", description: "Pencatatan pengambilan dan penyimpanan food sample SPPG." },
+    { match: "laporan-gizi.uji-organoleptik", trail: ["Laporan Gizi", "Checklist Uji Organoleptik"], title: "Checklist Uji Organoleptik", description: "Penilaian sensori rasa, aroma, warna, dan tekstur sebelum distribusi." },
+    { match: "laporan-gizi.rekapitulasi-porsi", trail: ["Laporan Gizi", "Rekapitulasi Perhitungan Porsi SPPG"], title: "Rekapitulasi Perhitungan Porsi SPPG", description: "Rekapitulasi perhitungan porsi harian dan periodik SPPG (Lampiran X.a)." },
+    { match: "laporan-gizi.bast-distribusi", trail: ["Laporan Gizi", "BAST Distribusi"], title: "BAST Distribusi", description: "Berita Acara Serah Terima distribusi makanan bergizi gratis ke KPM." },
+    { match: "laporan-keuangan.harian", trail: ["Laporan Keuangan", "Laporan Harian"], title: "Laporan Harian", description: "Laporan Penggunaan Dana Harian (Lampiran IX.a)." },
+    { match: "laporan-keuangan.2-mingguan", trail: ["Laporan Keuangan", "Laporan 2 Mingguan"], title: "Laporan 2 Mingguan", description: "Laporan Penggunaan Dana 2 Mingguan (Lampiran IX.b)." },
+    { match: "laporan-keuangan.bulanan", trail: ["Laporan Keuangan", "Laporan Bulanan"], title: "Laporan Bulanan", description: "Laporan Penggunaan Dana Bulanan (Lampiran IX.c)." },
+    { match: "laporan-penggunaan-dana.*", trail: ["Laporan Keuangan", "Laporan Harian"], title: "Laporan Keuangan", description: "Laporan Penggunaan Dana Program MBG (TA 2026)." },
 
     // Operasional, Laporan Residu & Arsip Surat
     { match: "label.buat", trail: ["Label Kemasan", "Buat Label"], title: "Buat Label Kemasan", description: "Pembuatan label kemasan dan distribusi makanan SPPG." },

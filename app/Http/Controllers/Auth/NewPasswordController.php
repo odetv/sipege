@@ -21,9 +21,18 @@ class NewPasswordController extends Controller
      */
     public function create(Request $request): Response
     {
+        $email = (string) $request->query('email', '');
+        $token = (string) $request->route('token', '');
+        $user = $email !== '' ? Password::getUser(['email' => $email]) : null;
+        $isValid = $user !== null && $token !== '' && Password::tokenExists($user, $token);
+
         return Inertia::render('Auth/ResetPassword', [
-            'email' => $request->email,
-            'token' => $request->route('token'),
+            'email' => $isValid ? $email : '',
+            'token' => $isValid ? $token : '',
+            'isValid' => $isValid,
+            'invalidMessage' => $isValid
+                ? null
+                : 'Tautan atur ulang kata sandi tidak valid, sudah kedaluwarsa, atau sudah pernah digunakan.',
         ]);
     }
 
