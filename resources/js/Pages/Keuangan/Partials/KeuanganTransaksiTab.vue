@@ -783,8 +783,7 @@ function isInternalPettyTransferItem(item, isAdjustment = false) {
     if (isAdjustment) {
         return item?.jenis === "Petty Cash" && !isPettyCashMethodVal(item?.metode_bayar);
     }
-    const isPettyKat = item?.kategori === "Petty Cash" || (item?.kategori === "Operasional" && item?.jenis_transaksi === "Petty Cash");
-    return isPettyKat && !isPettyCashMethodVal(item?.metode_bayar);
+    return false;
 }
 
 const currentSaldos = computed(() => {

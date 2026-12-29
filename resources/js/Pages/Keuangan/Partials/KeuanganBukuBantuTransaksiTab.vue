@@ -363,9 +363,8 @@ const isLedgerBook = computed(
 // Mutasi internal antar Kas Bank & Petty Cash (Kategori/Jenis Petty Cash dengan Metode Kas Bank):
 // Arus Keluar dari Kas Bank = Masuk ke Petty Cash; Arus Masuk ke Kas Bank = Keluar dari Petty Cash; net Total Saldo = 0
 function isInternalPettyTransfer(item, isPenyesuaian = false) {
-    if (!item) return false;
-    const cat = isPenyesuaian ? item.jenis : item.kategori;
-    if (cat !== "Petty Cash") return false;
+    if (!item || !isPenyesuaian) return false;
+    if (item.jenis !== "Petty Cash") return false;
     const rawMethod = String(item.metode_bayar || "").trim();
     if (!rawMethod) return false;
     return !isPettyCashMethod(rawMethod);

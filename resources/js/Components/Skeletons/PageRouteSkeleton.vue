@@ -69,10 +69,20 @@ const resolvedSpec = computed(() => {
     ) {
         return { kind: "master", variant: "penerima-manfaat-form" };
     }
-    if (path.startsWith("/laporan-pm/rekap-distribusi") || path.startsWith("/penerima-manfaat/rekap-distribusi") || comp === "PenerimaManfaat/RekapDistribusi") {
+    if (
+        path.startsWith("/laporan-pm/rekap-distribusi") ||
+        path.startsWith("/laporan-penyaluran/rekap-distribusi") ||
+        path.startsWith("/penerima-manfaat/rekap-distribusi") ||
+        comp === "PenerimaManfaat/RekapDistribusi"
+    ) {
         return { kind: "master", variant: "rekap-matrix" };
     }
-    if (path.startsWith("/laporan-pm/pembayaran-insentif") || path.startsWith("/penerima-manfaat/pembayaran-insentif") || comp === "PenerimaManfaat/PembayaranInsentif") {
+    if (
+        path.startsWith("/laporan-pm/pembayaran-insentif") ||
+        path.startsWith("/laporan-penyaluran/pembayaran-insentif") ||
+        path.startsWith("/penerima-manfaat/pembayaran-insentif") ||
+        comp === "PenerimaManfaat/PembayaranInsentif"
+    ) {
         return { kind: "master", variant: "pembayaran-gaji" };
     }
     if (path.startsWith("/data-master/kategori-kpm") || path.startsWith("/penerima-manfaat/kategori-kpm") || comp === "Pengaturan/KategoriKpm") {
@@ -96,12 +106,22 @@ const resolvedSpec = computed(() => {
         return { kind: "gizi", activeTab: sub };
     }
 
-    // 6. Kas & Bank
+    // 6. Kas & Bank, Proposal, Persuratan
     if (path.startsWith("/data-master/kas-bank") || path.startsWith("/kas-bank") || comp.startsWith("KasBank/")) {
         return { kind: "master", variant: "kas-bank" };
     }
+    if (path.startsWith("/data-master/proposal") || path.startsWith("/proposal") || comp.startsWith("Proposal/")) {
+        return { kind: "keuangan", activeTab: "rab" };
+    }
+    if (path.startsWith("/persuratan") || comp.startsWith("Persuratan/")) {
+        return { kind: "master", variant: "table-standard" };
+    }
 
-    // 7. Keuangan
+    // 7. Keuangan & Laporan Keuangan
+    if (path.startsWith("/laporan-keuangan") || comp.startsWith("LaporanPenggunaanDana/")) {
+        const sub = path.includes("harian") ? "laporan-harian" : "laporan-periodik";
+        return { kind: "keuangan", activeTab: sub };
+    }
     if (path.startsWith("/keuangan") || comp.startsWith("Keuangan/")) {
         const parts = path.split("/").filter(Boolean);
         let sub = searchTab.value || "transaksi";
@@ -109,6 +129,10 @@ const resolvedSpec = computed(() => {
             if (parts[2] === "bahan-baku") sub = "bp-bahan-baku";
             else if (parts[2] === "operasional") sub = "bp-operasional";
             else if (parts[2] === "insentif-fasilitas") sub = "bp-fasilitas";
+        } else if (parts[1] === "pencatatan-transaksi") {
+            sub = "transaksi";
+        } else if (parts[1] === "penyesuaian-kas") {
+            sub = "penyesuaian";
         } else if (parts[1]) {
             sub = parts[1];
         }
@@ -163,6 +187,9 @@ const resolvedSpec = computed(() => {
     if (path.startsWith("/keamanan") || comp.startsWith("Keamanan/")) {
         return { kind: "operational", variant: "keamanan" };
     }
+    if (path.startsWith("/laporan-gizi") || comp.startsWith("LaporanGizi/")) {
+        return { kind: "master", variant: "table-standard" };
+    }
     if (
         path.startsWith("/laporan-umum/mingguan") ||
         path.startsWith("/laporan/mingguan") ||
@@ -171,7 +198,7 @@ const resolvedSpec = computed(() => {
     ) {
         return { kind: "operational", variant: "laporan-mingguan" };
     }
-    if (path.startsWith("/laporan-umum") || path.startsWith("/laporan") || comp.startsWith("Laporan/")) {
+    if (path.startsWith("/laporan-umum") || path.startsWith("/laporan/") || path === "/laporan" || comp.startsWith("Laporan/")) {
         return { kind: "operational", variant: "laporan-harian" };
     }
     if (path.startsWith("/data-master/periode") || path.startsWith("/periode") || comp.startsWith("Periode/")) {
@@ -182,8 +209,11 @@ const resolvedSpec = computed(() => {
     }
 
     // 10. Admin & Pengaturan
-    if (path.startsWith("/admin/pengguna") || comp.startsWith("Admin/Pengguna")) {
+    if (path.startsWith("/admin/pengguna") || path.startsWith("/admin/sppg") || comp.startsWith("Admin/Pengguna") || comp.startsWith("Admin/Sppg")) {
         return { kind: "master", variant: "admin-pengguna" };
+    }
+    if (path.startsWith("/admin/pengaturan/hak-akses") || comp === "Admin/Pengaturan/HakAkses") {
+        return { kind: "master", variant: "table-standard" };
     }
     if (path.startsWith("/admin/paket-langganan") || path.startsWith("/admin/pengaturan/paket-langganan") || comp === "Admin/Pengaturan/PaketLangganan") {
         return { kind: "operational", variant: "layanan" };

@@ -455,7 +455,56 @@ class KeuanganController extends Controller
             $trx->update(['bukti_dokumen' => $buktiDokumen]);
         }
 
+        $this->createPairedPettyCashMasukIfNeeded($trx);
+
         return back()->with('success', 'Transaksi berhasil ditambahkan.');
+    }
+
+    private function createPairedPettyCashMasukIfNeeded(TransaksiKeuangan $trx): void
+    {
+        $isPettyKat = $trx->kategori === 'Petty Cash';
+        $metodeLower = strtolower((string) ($trx->metode_bayar ?? ''));
+        $isFromPetty = str_contains($metodeLower, 'petty') || str_contains($metodeLower, 'kecil');
+
+        if (!$isPettyKat || $trx->arus !== 'Keluar' || $isFromPetty) {
+            return;
+        }
+
+        $marker = 'Otomatis dari ' . $trx->nomor_transaksi;
+        $alreadyExists = TransaksiKeuangan::where('unit_sppg_id', $trx->unit_sppg_id)
+            ->where('arus', 'Masuk')
+            ->where('keterangan', $marker)
+            ->exists();
+        if ($alreadyExists) {
+            return;
+        }
+
+        $tglStr = $trx->tanggal ? $trx->tanggal->format('Y-m-d') : now()->toDateString();
+        TransaksiKeuangan::create([
+            'unit_sppg_id' => $trx->unit_sppg_id,
+            'user_id' => $trx->user_id,
+            'nomor_transaksi' => TransaksiKeuangan::generateNextNomor($trx->unit_sppg_id, $tglStr),
+            'batch_uuid' => null,
+            'jenis_input' => 'tunggal',
+            'tanggal' => $tglStr,
+            'tanggal_pesanan' => $trx->tanggal_pesanan ? $trx->tanggal_pesanan->format('Y-m-d') : $tglStr,
+            'tanggal_kedatangan' => $trx->tanggal_kedatangan ? $trx->tanggal_kedatangan->format('Y-m-d') : null,
+            'kategori' => 'Petty Cash',
+            'arus' => 'Masuk',
+            'nama_transaksi' => 'Masuk Petty Cash — ' . $trx->nama_transaksi,
+            'volume' => $trx->volume,
+            'satuan' => $trx->satuan,
+            'nominal' => $trx->nominal,
+            'status' => $trx->status,
+            'perlu_npo' => false,
+            'supplier_id' => null,
+            'work_order_id' => $trx->work_order_id,
+            'vendor' => '-',
+            'snapshot_supplier' => null,
+            'bukti_dokumen' => $trx->bukti_dokumen,
+            'keterangan' => $marker,
+            'metode_bayar' => 'Petty Cash',
+        ]);
     }
 
     /**
@@ -849,6 +898,14 @@ class KeuanganController extends Controller
                     'status' => 'Berhasil',
                 ]);
         }
+
+        TransaksiKeuangan::where('unit_sppg_id', $trx->unit_sppg_id)
+            ->where('arus', 'Masuk')
+            ->where('keterangan', 'Otomatis dari ' . $trx->nomor_transaksi)
+            ->update([
+                'bukti_dokumen' => $buktiDokumen ?: null,
+                'status' => 'Berhasil',
+            ]);
 
         return back()->with('success', "Bukti transaksi {$trx->nomor_transaksi} berhasil disimpan. Status transaksi kini Berhasil.");
     }
