@@ -53,9 +53,26 @@ const bnbaWarningTooltip = computed(() => {
     return `${bnbaWarningCount.value} KPM data BNBA perlu dilengkapi (${parts.join(", ")})`;
 });
 const isPeriodeEmpty = computed(() => Boolean(setupMandatoryWarning.value?.missing_periode));
-const periodeWarningTooltip = computed(() =>
-    isPeriodeEmpty.value ? "Data Periode masih kosong, tambahkan minimal 1 periode" : "",
-);
+const periodeAlert = computed(() => sidebarPage.props?.periodeAlert || null);
+const hasPeriodeAlert = computed(() => Boolean(periodeAlert.value?.should_show));
+const hasPeriodeWarning = computed(() => isPeriodeEmpty.value || hasPeriodeAlert.value);
+const periodeAlertBadgeText = computed(() => {
+    if (!hasPeriodeAlert.value) return "";
+    if (periodeAlert.value?.is_expired) return "Berakhir";
+    if (periodeAlert.value?.is_last_day) return "H-0";
+    return "H-1";
+});
+const periodeWarningTooltip = computed(() => {
+    if (isPeriodeEmpty.value) return "Data Periode masih kosong, tambahkan minimal 1 periode";
+    if (hasPeriodeAlert.value) {
+        const p = periodeAlert.value;
+        if (p.is_expired) {
+            return `Periode ${p.nomor_periode} telah berakhir (${p.tanggal_selesai_indo}), Periode ${p.next_nomor_periode} belum dibuat`;
+        }
+        return `Periode ${p.nomor_periode} segera berakhir (${p.tanggal_selesai_indo}), Periode ${p.next_nomor_periode} belum dibuat`;
+    }
+    return "";
+});
 const isRekeningBankMissing = computed(() =>
     Boolean(sidebarPage.props?.kasBankStatus?.missing_rekening),
 );
@@ -90,7 +107,7 @@ const dataMasterWarningCount = computed(
         (hasKpmWarning.value ? 1 : 0) +
         (hasBnbaWarning.value ? 1 : 0) +
         (hasSupplierWarning.value ? 1 : 0) +
-        (isPeriodeEmpty.value ? 1 : 0) +
+        (hasPeriodeWarning.value ? 1 : 0) +
         (hasKasBankWarning.value ? 1 : 0) +
         (isProposalMissing.value ? 1 : 0),
 );
@@ -598,6 +615,32 @@ const activeKeuanganSubMenu = ref(getInitialKeuanganSubMenu());
 const isDataMasterExpanded = computed(
     () => activeExpandedMenu.value === "data-master",
 );
+const isPenerimaManfaatActive = computed(
+    () =>
+        isKategoriKpmActive.value ||
+        isDaftarKpmActive.value ||
+        isDaftarBnbaActive.value,
+);
+const isPenerimaManfaatManuallyOpen = ref(null);
+const isPenerimaManfaatExpanded = computed(() =>
+    isPenerimaManfaatManuallyOpen.value !== null
+        ? isPenerimaManfaatManuallyOpen.value
+        : isPenerimaManfaatActive.value,
+);
+const canPenerimaManfaatMenu = computed(
+    () =>
+        canModule("data_master", "menu_kategori_kpm") ||
+        canModule("data_master", "menu_daftar_kpm") ||
+        canModule("data_master", "menu_daftar_bnba"),
+);
+const penerimaManfaatWarningCount = computed(
+    () => (hasKpmWarning.value ? 1 : 0) + (hasBnbaWarning.value ? 1 : 0),
+);
+const penerimaManfaatWarningTooltip = computed(() =>
+    [kpmWarningTooltip.value, bnbaWarningTooltip.value]
+        .filter(Boolean)
+        .join(" • "),
+);
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKeuanganExpanded = computed(
     () => activeExpandedMenu.value === "keuangan",
@@ -1004,80 +1047,121 @@ function closeMobile() {
                             </span>
                         </Link>
 
-                        <!-- 2. Kategori KPM -->
-                        <Link
-                            v-if="canModule('data_master', 'menu_kategori_kpm')"
-                            :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                isKategoriKpmActive
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Tag class="h-3.5 w-3.5 shrink-0" />
-                            <span class="whitespace-normal leading-snug break-words">Kategori KPM</span>
-                        </Link>
+                        <!-- 2. Sub-menu Penerima Manfaat (Kategori KPM, Daftar KPM, Daftar BNBA) -->
+                        <div v-if="canPenerimaManfaatMenu" class="space-y-1">
+                            <button
+                                type="button"
+                                @click="isPenerimaManfaatManuallyOpen = !isPenerimaManfaatExpanded"
+                                :title="penerimaManfaatWarningTooltip || 'Penerima Manfaat'"
+                                :class="[
+                                    'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                    isPenerimaManfaatActive
+                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                ]"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <Users class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="whitespace-normal leading-snug break-words text-left">Penerima Manfaat</span>
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <span
+                                        v-if="penerimaManfaatWarningCount > 0 && !isPenerimaManfaatExpanded"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200"
+                                        :title="penerimaManfaatWarningTooltip"
+                                    >
+                                        <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                        <span>{{ penerimaManfaatWarningCount }}</span>
+                                    </span>
+                                    <ChevronDown
+                                        :class="[
+                                            'h-3 w-3 transition-transform duration-200 text-slate-500',
+                                            isPenerimaManfaatExpanded ? 'rotate-180 text-primary' : '',
+                                        ]"
+                                    />
+                                </div>
+                            </button>
 
-                        <!-- 3. Daftar KPM -->
-                        <Link
-                            v-if="canModule('data_master', 'menu_daftar_kpm')"
-                            :href="route('penerima-manfaat.daftar-kpm')"
-                            :title="kpmWarningTooltip || 'Daftar KPM'"
-                            :class="[
-                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                isDaftarKpmActive
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <Users class="h-3.5 w-3.5 shrink-0" />
-                                <span class="whitespace-normal leading-snug break-words">Daftar KPM</span>
-                            </div>
-                            <span
-                                v-if="isKpmEmpty"
-                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
-                                :title="kpmWarningTooltip"
+                            <div
+                                v-if="isPenerimaManfaatExpanded"
+                                class="pl-2.5 pr-0.5 py-0.5 space-y-1 border-l-2 border-slate-100 ml-3"
                             >
-                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                                <span>Kosong</span>
-                            </span>
-                            <span
-                                v-else-if="kpmMissingSpkCount > 0"
-                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
-                                :title="kpmWarningTooltip"
-                            >
-                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                                <span>SPK</span>
-                            </span>
-                        </Link>
+                                <!-- 2a. Kategori KPM -->
+                                <Link
+                                    v-if="canModule('data_master', 'menu_kategori_kpm')"
+                                    :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        isKategoriKpmActive
+                                            ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Tag class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="whitespace-normal leading-snug break-words">Kategori KPM</span>
+                                </Link>
 
-                        <!-- 3b. Daftar BNBA -->
-                        <Link
-                            v-if="canModule('data_master', 'menu_daftar_kpm')"
-                            :href="route('penerima-manfaat.bnba.index')"
-                            :title="bnbaWarningTooltip || 'Daftar BNBA'"
-                            :class="[
-                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                isDaftarBnbaActive
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                                <span class="whitespace-normal leading-snug break-words">Daftar BNBA</span>
+                                <!-- 2b. Daftar KPM -->
+                                <Link
+                                    v-if="canModule('data_master', 'menu_daftar_kpm')"
+                                    :href="route('penerima-manfaat.daftar-kpm')"
+                                    :title="kpmWarningTooltip || 'Daftar KPM'"
+                                    :class="[
+                                        'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        isDaftarKpmActive
+                                            ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <Users class="h-3.5 w-3.5 shrink-0" />
+                                        <span class="whitespace-normal leading-snug break-words">Daftar KPM</span>
+                                    </div>
+                                    <span
+                                        v-if="isKpmEmpty"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                        :title="kpmWarningTooltip"
+                                    >
+                                        <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                        <span>Kosong</span>
+                                    </span>
+                                    <span
+                                        v-else-if="kpmMissingSpkCount > 0"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                        :title="kpmWarningTooltip"
+                                    >
+                                        <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                        <span>SPK</span>
+                                    </span>
+                                </Link>
+
+                                <!-- 2c. Daftar BNBA -->
+                                <Link
+                                    v-if="canModule('data_master', 'menu_daftar_bnba')"
+                                    :href="route('penerima-manfaat.bnba.index')"
+                                    :title="bnbaWarningTooltip || 'Daftar BNBA'"
+                                    :class="[
+                                        'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        isDaftarBnbaActive
+                                            ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
+                                        <span class="whitespace-normal leading-snug break-words">Daftar BNBA</span>
+                                    </div>
+                                    <span
+                                        v-if="bnbaWarningCount > 0"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                                        :title="bnbaWarningTooltip"
+                                    >
+                                        <AlertTriangle class="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                        <span>{{ bnbaWarningCount }}</span>
+                                    </span>
+                                </Link>
                             </div>
-                            <span
-                                v-if="bnbaWarningCount > 0"
-                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
-                                :title="bnbaWarningTooltip"
-                            >
-                                <AlertTriangle class="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                                <span>{{ bnbaWarningCount }}</span>
-                            </span>
-                        </Link>
+                        </div>
 
                         <!-- 4. Supplier -->
                         <Link
@@ -1136,6 +1220,22 @@ function closeMobile() {
                             >
                                 <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
                                 <span>Kosong</span>
+                            </span>
+                            <span
+                                v-else-if="hasPeriodeAlert"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0"
+                                :class="
+                                    periodeAlert?.is_expired
+                                        ? 'bg-rose-100 text-rose-700 border-rose-200'
+                                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                                "
+                                :title="periodeWarningTooltip"
+                            >
+                                <AlertTriangle
+                                    class="w-2.5 h-2.5 shrink-0"
+                                    :class="periodeAlert?.is_expired ? 'text-rose-600' : 'text-amber-600'"
+                                />
+                                <span>{{ periodeAlertBadgeText }}</span>
                             </span>
                         </Link>
 

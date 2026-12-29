@@ -232,31 +232,40 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
 
     // Data Master -> Daftar KPM, Kategori KPM (/data-master/...)
     Route::middleware('module:data_master')->prefix('data-master')->group(function () {
-        Route::get('/daftar-kpm', [KelompokPenerimaManfaatController::class, 'index'])->middleware('module:data_master,menu_daftar_kpm')->name('penerima-manfaat.daftar-kpm');
-        Route::prefix('daftar-bnba')->middleware('module:data_master,menu_daftar_kpm')->name('penerima-manfaat.bnba.')->group(function () {
-            Route::get('/', [BnbaPenerimaManfaatController::class, 'index'])->name('index');
-            Route::post('/hub-link/toggle', [BnbaPenerimaManfaatController::class, 'toggleHubLink'])->name('hub-link.toggle');
-            Route::post('/hub-link/regenerate', [BnbaPenerimaManfaatController::class, 'regenerateHubToken'])->name('hub-link.regenerate');
-            Route::post('/bulk-share-links', [BnbaPenerimaManfaatController::class, 'bulkShareLinks'])->name('bulk-share-links');
-            Route::get('/{penerima_manfaat}', [BnbaPenerimaManfaatController::class, 'show'])->name('show');
-            Route::get('/{penerima_manfaat}/export-data', [BnbaPenerimaManfaatController::class, 'exportData'])->name('export-data');
-            Route::post('/{penerima_manfaat}/bulk-upsert', [BnbaPenerimaManfaatController::class, 'bulkUpsert'])->name('bulk-upsert');
-            Route::delete('/{penerima_manfaat}/rows', [BnbaPenerimaManfaatController::class, 'destroyRows'])->name('destroy-rows');
-            Route::get('/{penerima_manfaat}/changes', [BnbaPenerimaManfaatController::class, 'changes'])->name('changes');
-            Route::post('/{penerima_manfaat}/share-links', [BnbaPenerimaManfaatController::class, 'storeShareLink'])->name('share-links.store');
-            Route::patch('/{penerima_manfaat}/share-links/{shareLink}', [BnbaPenerimaManfaatController::class, 'updateShareLink'])->name('share-links.update');
-            Route::post('/{penerima_manfaat}/share-links/{shareLink}/regenerate', [BnbaPenerimaManfaatController::class, 'regenerateShareLink'])->name('share-links.regenerate');
-            Route::delete('/{penerima_manfaat}/share-links/{shareLink}', [BnbaPenerimaManfaatController::class, 'destroyShareLink'])->name('share-links.destroy');
-        });
-        Route::get('/kategori-kpm', [KategoriKpmController::class, 'index'])->middleware('module:data_master,menu_kategori_kpm')->name('penerima-manfaat.kategori-kpm.index');
-        Route::prefix('kategori-kpm')->name('penerima-manfaat.kategori-kpm.')->group(function () {
-            Route::get('/template-excel', [KategoriKpmController::class, 'downloadTemplate'])->middleware('module:data_master,menu_kategori_kpm+export')->name('template-excel');
-            Route::get('/export-excel', [KategoriKpmController::class, 'exportExcel'])->middleware('module:data_master,menu_kategori_kpm+export')->name('export-excel');
-            Route::post('/import-excel', [KategoriKpmController::class, 'importExcel'])->middleware('module:data_master,menu_kategori_kpm+import')->name('import-excel');
-            Route::post('/', [KategoriKpmController::class, 'store'])->middleware('module:data_master,menu_kategori_kpm+create')->name('store');
-            Route::put('/{id}', [KategoriKpmController::class, 'update'])->middleware('module:data_master,menu_kategori_kpm+update')->name('update');
-            Route::delete('/{id}', [KategoriKpmController::class, 'destroy'])->middleware('module:data_master,menu_kategori_kpm+delete')->name('destroy');
-            Route::post('/reset', [KategoriKpmController::class, 'resetDefaults'])->middleware('module:data_master,menu_kategori_kpm+update')->name('reset');
+        // Redirect kompatibilitas URL lama ke /data-master/penerima-manfaat/*
+        Route::redirect('/daftar-kpm', '/data-master/penerima-manfaat/daftar-kpm');
+        Route::redirect('/daftar-bnba', '/data-master/penerima-manfaat/daftar-bnba');
+        Route::redirect('/kategori-kpm', '/data-master/penerima-manfaat/kategori-kpm');
+
+        Route::prefix('penerima-manfaat')->group(function () {
+            Route::get('/daftar-kpm', [KelompokPenerimaManfaatController::class, 'index'])->middleware('module:data_master,menu_daftar_kpm')->name('penerima-manfaat.daftar-kpm');
+
+            Route::prefix('daftar-bnba')->middleware('module:data_master,menu_daftar_bnba')->name('penerima-manfaat.bnba.')->group(function () {
+                Route::get('/', [BnbaPenerimaManfaatController::class, 'index'])->name('index');
+                Route::post('/hub-link/toggle', [BnbaPenerimaManfaatController::class, 'toggleHubLink'])->name('hub-link.toggle');
+                Route::post('/hub-link/regenerate', [BnbaPenerimaManfaatController::class, 'regenerateHubToken'])->name('hub-link.regenerate');
+                Route::post('/bulk-share-links', [BnbaPenerimaManfaatController::class, 'bulkShareLinks'])->name('bulk-share-links');
+                Route::get('/{penerima_manfaat}', [BnbaPenerimaManfaatController::class, 'show'])->name('show');
+                Route::get('/{penerima_manfaat}/export-data', [BnbaPenerimaManfaatController::class, 'exportData'])->name('export-data');
+                Route::post('/{penerima_manfaat}/bulk-upsert', [BnbaPenerimaManfaatController::class, 'bulkUpsert'])->name('bulk-upsert');
+                Route::delete('/{penerima_manfaat}/rows', [BnbaPenerimaManfaatController::class, 'destroyRows'])->name('destroy-rows');
+                Route::get('/{penerima_manfaat}/changes', [BnbaPenerimaManfaatController::class, 'changes'])->name('changes');
+                Route::post('/{penerima_manfaat}/share-links', [BnbaPenerimaManfaatController::class, 'storeShareLink'])->name('share-links.store');
+                Route::patch('/{penerima_manfaat}/share-links/{shareLink}', [BnbaPenerimaManfaatController::class, 'updateShareLink'])->name('share-links.update');
+                Route::post('/{penerima_manfaat}/share-links/{shareLink}/regenerate', [BnbaPenerimaManfaatController::class, 'regenerateShareLink'])->name('share-links.regenerate');
+                Route::delete('/{penerima_manfaat}/share-links/{shareLink}', [BnbaPenerimaManfaatController::class, 'destroyShareLink'])->name('share-links.destroy');
+            });
+
+            Route::get('/kategori-kpm', [KategoriKpmController::class, 'index'])->middleware('module:data_master,menu_kategori_kpm')->name('penerima-manfaat.kategori-kpm.index');
+            Route::prefix('kategori-kpm')->name('penerima-manfaat.kategori-kpm.')->group(function () {
+                Route::get('/template-excel', [KategoriKpmController::class, 'downloadTemplate'])->middleware('module:data_master,menu_kategori_kpm+export')->name('template-excel');
+                Route::get('/export-excel', [KategoriKpmController::class, 'exportExcel'])->middleware('module:data_master,menu_kategori_kpm+export')->name('export-excel');
+                Route::post('/import-excel', [KategoriKpmController::class, 'importExcel'])->middleware('module:data_master,menu_kategori_kpm+import')->name('import-excel');
+                Route::post('/', [KategoriKpmController::class, 'store'])->middleware('module:data_master,menu_kategori_kpm+create')->name('store');
+                Route::put('/{id}', [KategoriKpmController::class, 'update'])->middleware('module:data_master,menu_kategori_kpm+update')->name('update');
+                Route::delete('/{id}', [KategoriKpmController::class, 'destroy'])->middleware('module:data_master,menu_kategori_kpm+delete')->name('destroy');
+                Route::post('/reset', [KategoriKpmController::class, 'resetDefaults'])->middleware('module:data_master,menu_kategori_kpm+update')->name('reset');
+            });
         });
 
         Route::prefix('penerima-manfaat')->name('penerima-manfaat.')->group(function () {

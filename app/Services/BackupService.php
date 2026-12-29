@@ -42,6 +42,11 @@ class BackupService
             'parent' => 'kelompok_penerima_manfaat',
             'parent_pk' => 'id',
         ],
+        'kpm_bnba_share_access_logs' => [
+            'fk' => 'share_link_id',
+            'parent' => 'kpm_bnba_share_links',
+            'parent_pk' => 'id',
+        ],
         'work_order_kelompoks' => [
             'fk' => 'work_order_id',
             'parent' => 'work_orders',

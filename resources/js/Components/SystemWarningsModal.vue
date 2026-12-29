@@ -355,7 +355,7 @@ const warningItems = computed(() => {
             tone: emptyCount > 0 ? "rose" : "amber",
             description: `${detailParts.join(" dan ")}${previewBnba}.`,
             actionLabel: "Lengkapi Daftar BNBA",
-            href: can("data_master", "menu_daftar_kpm")
+            href: can("data_master", "menu_daftar_bnba")
                 ? resolveRouteHref("penerima-manfaat.bnba.index")
                 : null,
         });
