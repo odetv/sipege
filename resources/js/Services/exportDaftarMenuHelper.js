@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+import { formatSppgTitleCase } from "@/Services/keuanganBuktiConfig";
 import {
     appendWorkOrderToExcelSheet,
     appendWorkOrderToPdfDoc,
@@ -66,7 +67,7 @@ function buildDaftarMenuFileBase(sortedMenus, periodInfo, activeKop) {
         activeKop?.nama_instansi_1 ||
         activeKop?.nama_unit ||
         "SPPG";
-    const safeSppg = String(rawSppg).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
+    const safeSppg = formatSppgTitleCase(String(rawSppg).replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG");
 
     const todayStr = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Makassar",
@@ -90,7 +91,7 @@ function buildDaftarMenuFileBase(sortedMenus, periodInfo, activeKop) {
     if (!dateSuffix) {
         dateSuffix = formatDdMmYyyy(todayStr);
     }
-    return `Daftar Menu ${safeSppg} ${dateSuffix}`;
+    return `Daftar Menu MBG ${safeSppg} ${dateSuffix}`;
 }
 
 /**
@@ -138,7 +139,9 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
         const sheet = workbook.addWorksheet(sheetName, {
             views: [{ showGridLines: true }],
         });
-        appendWorkOrderToExcelSheet(workbook, sheet, menu, logoBgnId, logoYayasanId);
+        appendWorkOrderToExcelSheet(workbook, sheet, menu, logoBgnId, logoYayasanId, {
+            pejabatSppg: periodInfo.pejabatSppg || null,
+        });
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
@@ -180,7 +183,9 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
     });
 
     sortedMenus.forEach((menu, idx) => {
-        appendWorkOrderToPdfDoc(doc, menu, kopLogos, idx === 0);
+        appendWorkOrderToPdfDoc(doc, menu, kopLogos, idx === 0, {
+            pejabatSppg: periodInfo.pejabatSppg || null,
+        });
     });
 
     doc.save(`${fileBase}.pdf`);

@@ -125,7 +125,25 @@ const props = defineProps({
                 maximumFractionDigits: 0,
             }).format(val || 0),
     },
+    storeRouteName: {
+        type: String,
+        default: "keuangan.rab.store",
+    },
+    yearRouteName: {
+        type: String,
+        default: "keuangan.rab",
+    },
+    yearRouteParams: {
+        type: Object,
+        default: () => ({}),
+    },
+    tahunanMode: {
+        type: String,
+        default: "rata2",
+    },
 });
+
+const emit = defineEmits(["update:tahunanMode"]);
 
 const page = usePage();
 
@@ -142,6 +160,19 @@ function formatRupiah(val) {
 
 // Mode tampilan: 'bulanan' | 'tahunan'
 const activeMode = ref("bulanan");
+const localTahunanMode = ref(props.tahunanMode || "rata2");
+watch(
+    () => props.tahunanMode,
+    (val) => {
+        if (val === "rata2" || val === "terakhir") {
+            localTahunanMode.value = val;
+        }
+    },
+);
+function setTahunanMode(mode) {
+    localTahunanMode.value = mode;
+    emit("update:tahunanMode", mode);
+}
 const selectedYear = ref(props.selectedYear || new Date().getFullYear());
 const selectedMonth = ref(new Date().getMonth() + 1); // 1-12
 const isSaving = ref(false);
@@ -497,11 +528,12 @@ const tahunanSummary = computed(() => {
         porsi.forEach((p, idx) => {
             if (idx < 5) {
                 const cost =
+                    Number(p.biaya_per_bulan) ||
                     (Number(p.jumlah_paket) || 0) *
-                    (Number(p.harga_satuan) || 0) *
-                    hEff;
-                itemTotals[idx] += cost;
-                grandTotal += cost;
+                        (Number(p.harga_satuan) || 0) *
+                        hEff;
+                itemTotals[idx] += Math.round(cost);
+                grandTotal += Math.round(cost);
             }
         });
     });
@@ -512,6 +544,60 @@ const tahunanSummary = computed(() => {
         itemTotals,
         grandTotal,
     };
+});
+
+const tahunanDisplayRows = computed(() => {
+    const base = calculatedItems.value || [];
+    const list = props.rabList || [];
+    if (localTahunanMode.value !== "rata2" || list.length === 0) {
+        return base;
+    }
+
+    const acc = base.map(() => ({ paket: 0, harga: 0, hari: 0, duaMinggu: 0, bulan: 0, count: 0 }));
+    list.forEach((rab) => {
+        const porsi = rab.rincian_porsi || [];
+        const hEff = Number(rab.hari_efektif || 20);
+        porsi.forEach((p, idx) => {
+            if (idx < acc.length) {
+                const paket = Number(p.jumlah_paket || 0);
+                const harga = Number(p.harga_satuan || base[idx]?.harga_satuan || 0);
+                const hari = Number(p.biaya_per_hari || paket * harga);
+                const duaMinggu = Number(p.biaya_per_2_minggu || hari * 12);
+                const bulan = Number(p.biaya_per_bulan) || paket * harga * hEff;
+                acc[idx].paket += paket;
+                acc[idx].harga += harga;
+                acc[idx].hari += hari;
+                acc[idx].duaMinggu += duaMinggu;
+                acc[idx].bulan += bulan;
+                acc[idx].count += 1;
+            }
+        });
+    });
+
+    return base.map((item, idx) => {
+        const a = acc[idx];
+        const div = Math.max(1, a.count);
+        return {
+            ...item,
+            jumlah_paket: Math.round(a.paket / div),
+            harga_satuan: a.count > 0 ? Math.round(a.harga / div) : item.harga_satuan,
+            biaya_per_hari: Math.round(a.hari / div),
+            biaya_2mingguan: Math.round(a.duaMinggu / div),
+            biaya_per_bulan: Math.round(a.bulan / div),
+        };
+    });
+});
+
+const tahunanDisplayTotals = computed(() => {
+    return tahunanDisplayRows.value.reduce(
+        (s, it) => {
+            s.hari += Number(it.biaya_per_hari || 0);
+            s.duaMinggu += Number(it.biaya_2mingguan || 0);
+            s.bulan += Number(it.biaya_per_bulan || 0);
+            return s;
+        },
+        { hari: 0, duaMinggu: 0, bulan: 0 },
+    );
 });
 
 function normalizeTabelBantuItems(items) {
@@ -2103,7 +2189,7 @@ function setSemuaAktif() {
 function submitRab() {
     isSaving.value = true;
     router.post(
-        route("keuangan.rab.store"),
+        route(props.storeRouteName),
         {
             tahun: selectedYear.value,
             bulan: selectedMonth.value,
@@ -2179,8 +2265,8 @@ function selectYear(yr) {
     if (selectedYear.value !== yr) {
         selectedYear.value = yr;
         router.get(
-            route("keuangan.rab"),
-            { tahun: yr },
+            route(props.yearRouteName),
+            { ...props.yearRouteParams, tahun: yr },
             { preserveState: true },
         );
     }
@@ -3387,7 +3473,7 @@ watch(
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-700">
                             <tr
-                                v-for="(item, idx) in calculatedItems"
+                                v-for="(item, idx) in tahunanDisplayRows"
                                 :key="idx"
                                 class="hover:bg-slate-50/80 transition-colors"
                             >
@@ -4819,14 +4905,43 @@ watch(
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        @click="handleDownloadTahunan"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
-                    >
-                        <Download class="h-3.5 w-3.5" />
-                        <span>Download Excel Sheet Tahunan (.xlsx)</span>
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
+                            <button
+                                type="button"
+                                @click="setTahunanMode('rata2')"
+                                :class="[
+                                    'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                                    localTahunanMode === 'rata2'
+                                        ? 'bg-white text-slate-900 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900',
+                                ]"
+                            >
+                                Rata-rata
+                            </button>
+                            <button
+                                type="button"
+                                @click="setTahunanMode('terakhir')"
+                                :class="[
+                                    'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                                    localTahunanMode === 'terakhir'
+                                        ? 'bg-white text-slate-900 shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900',
+                                ]"
+                            >
+                                Bulan Terakhir
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="handleDownloadTahunan"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
+                        >
+                            <Download class="h-3.5 w-3.5" />
+                            <span>Download Excel Sheet Tahunan (.xlsx)</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- TABEL BAB VI -->
@@ -4885,7 +5000,7 @@ watch(
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-700">
                             <tr
-                                v-for="(item, idx) in calculatedItems"
+                                v-for="(item, idx) in tahunanDisplayRows"
                                 :key="idx"
                                 class="hover:bg-slate-50/80 transition-colors"
                             >
@@ -4975,17 +5090,17 @@ watch(
                                 <td
                                     class="py-2.5 px-3 text-right font-bold text-slate-900"
                                 >
-                                    {{ formatRupiah(totalBiayaHari) }}
+                                    {{ formatRupiah(tahunanDisplayTotals.hari) }}
                                 </td>
                                 <td
                                     class="py-2.5 px-3 text-right font-semibold text-slate-800"
                                 >
-                                    {{ formatRupiah(totalBiaya2Mingguan) }}
+                                    {{ formatRupiah(tahunanDisplayTotals.duaMinggu) }}
                                 </td>
                                 <td
                                     class="py-2.5 px-3.5 text-right font-semibold text-slate-800"
                                 >
-                                    {{ formatRupiah(totalBiayaBulan) }}
+                                    {{ formatRupiah(tahunanDisplayTotals.bulan) }}
                                 </td>
                                 <td
                                     class="py-2.5 px-3.5 text-right font-bold text-emerald-800 text-xs sm:text-sm"

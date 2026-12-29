@@ -1,5 +1,7 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
+import axios from "axios";
+import * as pdfjsLib from "pdfjs-dist";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
@@ -22,12 +24,18 @@ import {
     exportDaftarMenuTablePdf,
 } from "@/Services/exportDaftarMenuHelper";
 import {
+    compressPdfToMaxBytes,
+    formatBytesReadable,
+    isPdfFile,
+} from "@/Services/fileCompressionHelper";
+import {
     FileSpreadsheet,
     Users,
     Activity,
     Coins,
     Search,
     Plus,
+    Sparkles,
     CheckCircle2,
     Clock,
     FileText,
@@ -49,12 +57,20 @@ import {
     ChevronLeft,
     ChevronRight,
     AlertTriangle,
+    ArrowRight,
+    MessageSquareText,
+    Upload,
+    Loader2,
 } from "lucide-vue-next";
 
 const props = defineProps({
     workOrdersList: {
         type: Array,
         default: () => [],
+    },
+    pejabatSppg: {
+        type: Object,
+        default: () => ({}),
     },
     formatRupiah: {
         type: Function,
@@ -157,6 +173,7 @@ function handleExportRekapExcel() {
         isAllTime: isFilterAllTime.value,
         unitSppg,
         sppgName: unitSppg?.nama || "",
+        pejabatSppg: props.pejabatSppg,
     });
 }
 
@@ -178,6 +195,7 @@ function handleExportRekapPdf() {
         isAllTime: isFilterAllTime.value,
         unitSppg,
         sppgName: unitSppg?.nama || "",
+        pejabatSppg: props.pejabatSppg,
     });
 }
 
@@ -335,6 +353,89 @@ function getAlergiRingkasan(menu) {
         .filter(([, jumlah]) => jumlah > 0)
         .map(([jenis, jumlah]) => ({ jenis, jumlah }));
 }
+
+function getPorsiBreakdown(menu) {
+    const totalPm = Number(menu?.total_porsi || 0);
+    const totalPk = Number(menu?.porsi_pk || 0);
+    const totalPb = Number(menu?.porsi_pb || 0);
+
+    const alergiList = getAlergiRingkasan(menu);
+    const totalAlergi = alergiList.reduce(
+        (sum, al) => sum + (Number(al.jumlah) || 0),
+        0,
+    );
+    const normalPm = Math.max(0, totalPm - totalAlergi);
+
+    let pt = menu?.porsi_tambahan ?? menu?.raw?.porsi_tambahan ?? null;
+    if (typeof pt === "string") {
+        try {
+            pt = JSON.parse(pt);
+        } catch {
+            pt = null;
+        }
+    }
+
+    const tambahanDefs = [
+        { key: "organoleptik", label: "Organoleptik" },
+        { key: "sampel", label: "Sampel" },
+        { key: "buffer", label: "Buffer" },
+    ];
+    const tambahanItems = [];
+    for (const def of tambahanDefs) {
+        const pk = Number(pt?.[def.key]?.pk || 0);
+        const pb = Number(pt?.[def.key]?.pb || 0);
+        const total = pk + pb;
+        if (total > 0) {
+            tambahanItems.push({
+                key: def.key,
+                label: def.label,
+                pk,
+                pb,
+                total,
+            });
+        }
+    }
+
+    const tambahanTotal = tambahanItems.reduce(
+        (sum, item) => sum + item.total,
+        0,
+    );
+
+    return {
+        totalPm,
+        totalPk,
+        totalPb,
+        normalPm,
+        totalAlergi,
+        alergiList,
+        tambahanItems,
+        tambahanTotal,
+        totalProduksi: totalPm + tambahanTotal,
+    };
+}
+
+const totalPorsiSummary = computed(() => {
+    let totalPm = 0;
+    let totalNormal = 0;
+    let totalAlergi = 0;
+    let totalTambahan = 0;
+
+    for (const m of daftarMenuList.value || []) {
+        const pb = getPorsiBreakdown(m);
+        totalPm += pb.totalPm;
+        totalNormal += pb.normalPm;
+        totalAlergi += pb.totalAlergi;
+        totalTambahan += pb.tambahanTotal;
+    }
+
+    return {
+        totalPm,
+        totalNormal,
+        totalAlergi,
+        totalTambahan,
+        totalProduksi: totalPm + totalTambahan,
+    };
+});
 
 // Helper hitung berat bersih total item
 function getItemNetKg(it, menu) {
@@ -528,6 +629,8 @@ const daftarMenuList = computed(() => {
                 total_anggaran: wo.total_anggaran_master || 0,
                 status_akg: "memenuhi",
                 status_wo: wo.status || "Draft",
+                metode_wo: wo.metode_wo || "sistem",
+                manual_dokumen: wo.manual_dokumen || {},
                 catatan_keuangan: wo.catatan_keuangan || "",
                 created_at: wo.created_at,
                 updated_at: wo.updated_at,
@@ -587,9 +690,621 @@ const filteredDaftarMenu = computed(() => {
     });
 });
 
-function handleNewRancangMenu() {
-    router.visit("/gizi/rancang-menu/otomatis");
+const showRancangDropdown = ref(false);
+
+function handleNewRancangMenu(mode = "otomatis") {
+    showRancangDropdown.value = false;
+    if (mode === "manual") {
+        router.visit(route("gizi.rancang-menu-manual"));
+    } else {
+        router.visit(route("gizi.rancang-menu-otomatis"));
+    }
     emit("openRancangMenu");
+}
+
+function isDraftComplete(m) {
+    if (!m) return false;
+    const hasName = Boolean(String(m.nama || "").trim());
+    const hasSubMenus = Array.isArray(m.sub_menus) && m.sub_menus.length > 0;
+    const hasPm = Number(m.total_porsi || 0) > 0;
+    const isManual = m.metode_wo === "manual" || m.raw?.metode_wo === "manual";
+    const hasItems = isManual ? true : Array.isArray(m.items) && m.items.length > 0;
+    return hasName && hasSubMenus && hasPm && hasItems;
+}
+
+const showAjukanModal = ref(false);
+const menuToAjukan = ref(null);
+const isSubmittingAjukan = ref(false);
+
+function openAjukanConfirmModal(m) {
+    menuToAjukan.value = m;
+    showAjukanModal.value = true;
+}
+
+function closeAjukanModal() {
+    if (isSubmittingAjukan.value) return;
+    showAjukanModal.value = false;
+    menuToAjukan.value = null;
+}
+
+const showCatatanModal = ref(false);
+const menuCatatanTarget = ref(null);
+
+function openCatatanPenolakanModal(m) {
+    menuCatatanTarget.value = m;
+    showCatatanModal.value = true;
+}
+
+function closeCatatanModal() {
+    showCatatanModal.value = false;
+    menuCatatanTarget.value = null;
+}
+
+const MANUAL_DOKUMEN_SLOTS = [
+    { key: "po_bahan", label: "PO Bahan Pangan" },
+    { key: "food_cost", label: "Food Cost" },
+    { key: "kandungan_gizi", label: "Kandungan Gizi" },
+    { key: "catatan_kerja", label: "Catatan Kerja" },
+];
+const ALLOWED_MANUAL_EXTS = ["xls", "xlsx", "doc", "docx", "pdf"];
+const MAX_MANUAL_FILE_BYTES = 100 * 1024; // 100 KB
+
+const showManualDokumenModal = ref(false);
+const manualDokumenMenu = ref(null);
+const uploadingSlot = ref("");
+
+function getManualDokumenStatus(menu) {
+    const metode = menu?.metode_wo || menu?.raw?.metode_wo || "sistem";
+    const isManual = metode === "manual";
+    const docs = menu?.manual_dokumen || menu?.raw?.manual_dokumen || {};
+    let filledCount = 0;
+    const missingLabels = [];
+    for (const s of MANUAL_DOKUMEN_SLOTS) {
+        if (docs?.[s.key]?.path) {
+            filledCount++;
+        } else {
+            missingLabels.push(s.label);
+        }
+    }
+    return {
+        isManual,
+        filledCount,
+        totalCount: MANUAL_DOKUMEN_SLOTS.length,
+        isComplete: filledCount === MANUAL_DOKUMEN_SLOTS.length,
+        missingLabels,
+        docs,
+    };
+}
+
+const manualDokumenDraft = ref({});
+const showConfirmSaveManualDokumenModal = ref(false);
+const isSavingManualDokumenBatch = ref(false);
+
+function initManualDokumenDraft(menu) {
+    const docs = menu?.manual_dokumen || menu?.raw?.manual_dokumen || {};
+    const draft = {};
+    for (const s of MANUAL_DOKUMEN_SLOTS) {
+        draft[s.key] = {
+            file: null,
+            existing: docs?.[s.key]?.path ? docs[s.key] : null,
+            remove: false,
+            previewUrl: "",
+        };
+    }
+    manualDokumenDraft.value = draft;
+}
+
+function revokeDraftPreviewUrls() {
+    for (const s of MANUAL_DOKUMEN_SLOTS) {
+        const u = manualDokumenDraft.value?.[s.key]?.previewUrl;
+        if (u && u.startsWith("blob:")) {
+            URL.revokeObjectURL(u);
+        }
+    }
+}
+
+function getManualSlotDraft(slotKey) {
+    return manualDokumenDraft.value?.[slotKey] || { file: null, existing: null, remove: false, previewUrl: "" };
+}
+
+function getManualSlotDisplayDoc(slotKey) {
+    const d = getManualSlotDraft(slotKey);
+    if (d.file) {
+        return {
+            isLocal: true,
+            name: d.file.name,
+            size: d.file.size,
+            ext: String(d.file.name.split(".").pop() || "").toLowerCase(),
+            file: d.file,
+            previewUrl: d.previewUrl,
+        };
+    }
+    if (d.existing && !d.remove) {
+        return {
+            isLocal: false,
+            ...d.existing,
+        };
+    }
+    return null;
+}
+
+const isManualDokumenDraftComplete = computed(() => {
+    return MANUAL_DOKUMEN_SLOTS.every((s) => Boolean(getManualSlotDisplayDoc(s.key)));
+});
+
+function openManualDokumenModal(menu) {
+    revokeDraftPreviewUrls();
+    manualDokumenMenu.value = menu;
+    initManualDokumenDraft(menu);
+    showManualDokumenModal.value = true;
+}
+
+function closeManualDokumenModal() {
+    if (uploadingSlot.value || isSavingManualDokumenBatch.value) return;
+    revokeDraftPreviewUrls();
+    manualDokumenDraft.value = {};
+    showConfirmSaveManualDokumenModal.value = false;
+    showManualDokumenModal.value = false;
+    manualDokumenMenu.value = null;
+}
+
+function getManualDokumenDownloadUrl(menu, slotKey) {
+    const woUuid = menu?.raw?.uuid || menu?.uuid;
+    if (!woUuid) return "#";
+    try {
+        return route("work-order.manual-dokumen.download", [woUuid, slotKey]);
+    } catch {
+        return "#";
+    }
+}
+
+const showManualPdfPreviewModal = ref(false);
+const manualPdfPreviewUrl = ref("");
+const manualPdfPreviewPages = ref([]);
+const manualPdfPreviewTitle = ref("");
+
+function isManualDokumenPdf(doc) {
+    if (!doc) return false;
+    const ext = String(doc.ext || "").toLowerCase();
+    if (ext === "pdf") return true;
+    const name = String(doc.name || doc.path || "").toLowerCase();
+    return name.endsWith(".pdf");
+}
+
+async function openManualPdfPreview(menu, slot) {
+    const displayDoc = getManualSlotDisplayDoc(slot.key);
+    if (!displayDoc) return;
+    if (displayDoc.isLocal && displayDoc.file) {
+        manualPdfPreviewTitle.value = `${slot.label} — ${displayDoc.name || "Preview PDF"}`;
+        manualPdfPreviewUrl.value = "";
+        manualPdfPreviewPages.value = await renderPdfFileToPreviewImages(displayDoc.file);
+        showManualPdfPreviewModal.value = true;
+        return;
+    }
+    const baseUrl = getManualDokumenDownloadUrl(menu, slot.key);
+    if (!baseUrl || baseUrl === "#") return;
+    manualPdfPreviewTitle.value = `${slot.label} — ${displayDoc.name || "Preview PDF"}`;
+    manualPdfPreviewPages.value = [];
+    manualPdfPreviewUrl.value = `${baseUrl}?preview=1`;
+    showManualPdfPreviewModal.value = true;
+}
+
+function closeManualPdfPreview() {
+    showManualPdfPreviewModal.value = false;
+    manualPdfPreviewUrl.value = "";
+    manualPdfPreviewPages.value = [];
+    manualPdfPreviewTitle.value = "";
+}
+
+function syncManualDokumenInPlace(woUuid, docs) {
+    const nextDocs = docs && typeof docs === "object" ? docs : {};
+    if (Array.isArray(props.workOrdersList)) {
+        const targetWo = props.workOrdersList.find((w) => w.uuid === woUuid);
+        if (targetWo) {
+            targetWo.manual_dokumen = nextDocs;
+        }
+    }
+    if (manualDokumenMenu.value && (manualDokumenMenu.value.raw?.uuid || manualDokumenMenu.value.uuid) === woUuid) {
+        manualDokumenMenu.value = {
+            ...manualDokumenMenu.value,
+            raw: {
+                ...(manualDokumenMenu.value.raw || {}),
+                manual_dokumen: nextDocs,
+            },
+        };
+    }
+}
+
+const showCompressedConfirmModal = ref(false);
+const compressedConfirmState = ref({
+    woUuid: "",
+    slotKey: "",
+    slotLabel: "",
+    file: null,
+    previewPages: [],
+    originalSize: 0,
+    finalSize: 0,
+});
+const isUploadingCompressed = ref(false);
+
+async function renderPdfFileToPreviewImages(file) {
+    const buffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const pages = [];
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        pages.push({
+            pageNum,
+            dataUrl: canvas.toDataURL("image/png"),
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+    return pages;
+}
+
+function closeCompressedConfirmModal() {
+    showCompressedConfirmModal.value = false;
+    compressedConfirmState.value = {
+        woUuid: "",
+        slotKey: "",
+        slotLabel: "",
+        file: null,
+        previewPages: [],
+        originalSize: 0,
+        finalSize: 0,
+    };
+}
+
+function stageManualDokumenSlot(slotKey, fileObj) {
+    const prev = getManualSlotDraft(slotKey);
+    if (prev.previewUrl && prev.previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(prev.previewUrl);
+    }
+    manualDokumenDraft.value = {
+        ...manualDokumenDraft.value,
+        [slotKey]: {
+            file: fileObj,
+            existing: prev.existing || null,
+            remove: false,
+            previewUrl: URL.createObjectURL(fileObj),
+        },
+    };
+}
+
+function submitSaveManualDokumenModal() {
+    if (!isManualDokumenDraftComplete.value) {
+        const missing = MANUAL_DOKUMEN_SLOTS.filter((s) => !getManualSlotDisplayDoc(s.key)).map((s) => s.label);
+        toast.error(`Harap lengkapi semua 4 dokumen wajib sebelum menyimpan (${missing.join(", ")} belum diisi).`);
+        return;
+    }
+    showConfirmSaveManualDokumenModal.value = true;
+}
+
+async function executeSaveManualDokumenBatch() {
+    if (!manualDokumenMenu.value || isSavingManualDokumenBatch.value) return;
+    const woUuid = manualDokumenMenu.value.raw?.uuid || manualDokumenMenu.value.uuid;
+    if (!woUuid) return;
+
+    const formData = new FormData();
+    let hasChanges = false;
+    for (const s of MANUAL_DOKUMEN_SLOTS) {
+        const d = getManualSlotDraft(s.key);
+        if (d.file) {
+            formData.append(`files[${s.key}]`, d.file);
+            hasChanges = true;
+        } else if (d.remove && d.existing) {
+            formData.append("remove_slots[]", s.key);
+            hasChanges = true;
+        }
+    }
+
+    if (!hasChanges) {
+        showConfirmSaveManualDokumenModal.value = false;
+        closeManualDokumenModal();
+        toast.success("Seluruh dokumen wajib sudah lengkap tersimpan.");
+        return;
+    }
+
+    isSavingManualDokumenBatch.value = true;
+    try {
+        const res = await axios.post(route("work-order.manual-dokumen.upload", woUuid), formData, {
+            headers: {
+                "Content-Type": "multipart/form-data",
+                Accept: "application/json",
+            },
+        });
+        syncManualDokumenInPlace(woUuid, res.data?.manual_dokumen || {});
+        showConfirmSaveManualDokumenModal.value = false;
+        closeManualDokumenModal();
+        toast.success(res.data?.message || "Seluruh dokumen wajib berhasil disimpan.");
+    } catch (err) {
+        const errors = err?.response?.data?.errors;
+        const firstErr = errors ? Object.values(errors).flat()[0] : null;
+        toast.error(firstErr || err?.response?.data?.message || err?.message || "Gagal menyimpan dokumen.");
+    } finally {
+        isSavingManualDokumenBatch.value = false;
+    }
+}
+
+async function confirmCompressedUpload() {
+    const state = compressedConfirmState.value;
+    if (!state?.file || !state?.slotKey || isUploadingCompressed.value) return;
+
+    stageManualDokumenSlot(state.slotKey, state.file);
+    closeCompressedConfirmModal();
+    toast.info(`File ${state.slotLabel} siap disimpan (${formatBytesReadable(state.finalSize)}).`);
+}
+
+async function handleManualDokumenFileChange(slotKey, event) {
+    const rawFile = event?.target?.files?.[0];
+    if (event?.target) event.target.value = "";
+    if (!rawFile || !manualDokumenMenu.value) return;
+
+    const ext = String(rawFile.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_MANUAL_EXTS.includes(ext)) {
+        toast.error("Format file harus Excel (.xls/.xlsx), Word (.doc/.docx), atau PDF (.pdf).");
+        return;
+    }
+
+    const woUuid = manualDokumenMenu.value.raw?.uuid || manualDokumenMenu.value.uuid;
+    if (!woUuid) return;
+
+    uploadingSlot.value = slotKey;
+    try {
+        if (rawFile.size > MAX_MANUAL_FILE_BYTES) {
+            if (isPdfFile(rawFile)) {
+                const compressed = await compressPdfToMaxBytes(rawFile, MAX_MANUAL_FILE_BYTES);
+                const compressedFile = compressed?.file || compressed;
+                if (!compressedFile || compressedFile.size > MAX_MANUAL_FILE_BYTES) {
+                    toast.error(
+                        `Ukuran file masih melebihi batas maksimal 100 KB (${formatBytesReadable(compressedFile?.size || 0)}).`,
+                    );
+                    return;
+                }
+
+                const slotInfo = MANUAL_DOKUMEN_SLOTS.find((s) => s.key === slotKey);
+                const previewPages = await renderPdfFileToPreviewImages(compressedFile);
+                compressedConfirmState.value = {
+                    woUuid,
+                    slotKey,
+                    slotLabel: slotInfo?.label || slotKey,
+                    file: compressedFile,
+                    previewPages,
+                    originalSize: rawFile.size,
+                    finalSize: compressedFile.size,
+                };
+                showCompressedConfirmModal.value = true;
+                return;
+            }
+
+            if (["xlsx", "docx"].includes(ext)) {
+                stageManualDokumenSlot(slotKey, rawFile);
+                toast.info(`File ${ext.toUpperCase()} dipilih; akan otomatis dikompres ≤ 100 KB saat disimpan.`);
+                return;
+            }
+
+            toast.error(
+                `File ${ext.toUpperCase()} "${rawFile.name}" (${formatBytesReadable(rawFile.size)}) melebihi batas 100 KB. Simpan sebagai .xlsx, .docx, atau .pdf agar dapat dikompres otomatis.`,
+            );
+            return;
+        }
+
+        stageManualDokumenSlot(slotKey, rawFile);
+    } catch (err) {
+        const errors = err?.response?.data?.errors;
+        const firstErr = errors ? Object.values(errors).flat()[0] : null;
+        toast.error(firstErr || err?.response?.data?.message || err?.message || "Gagal memproses dokumen.");
+    } finally {
+        uploadingSlot.value = "";
+    }
+}
+
+const showDeleteManualDokumenModal = ref(false);
+const deleteManualDokumenTarget = ref({ slotKey: "", slotLabel: "", fileName: "" });
+
+function openDeleteManualDokumenConfirm(slot) {
+    if (!manualDokumenMenu.value || uploadingSlot.value || isSavingManualDokumenBatch.value) return;
+    const displayDoc = getManualSlotDisplayDoc(slot.key);
+    deleteManualDokumenTarget.value = {
+        slotKey: slot.key,
+        slotLabel: slot.label,
+        fileName: displayDoc?.name || slot.label,
+    };
+    showDeleteManualDokumenModal.value = true;
+}
+
+function closeDeleteManualDokumenConfirm() {
+    if (uploadingSlot.value || isSavingManualDokumenBatch.value) return;
+    showDeleteManualDokumenModal.value = false;
+    deleteManualDokumenTarget.value = { slotKey: "", slotLabel: "", fileName: "" };
+}
+
+function confirmDeleteManualDokumen() {
+    const slotKey = deleteManualDokumenTarget.value?.slotKey;
+    if (!slotKey) return;
+    const prev = getManualSlotDraft(slotKey);
+    if (prev.previewUrl && prev.previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(prev.previewUrl);
+    }
+    manualDokumenDraft.value = {
+        ...manualDokumenDraft.value,
+        [slotKey]: {
+            file: null,
+            existing: prev.existing || null,
+            remove: Boolean(prev.existing),
+            previewUrl: "",
+        },
+    };
+    showDeleteManualDokumenModal.value = false;
+    deleteManualDokumenTarget.value = { slotKey: "", slotLabel: "", fileName: "" };
+}
+
+async function deleteManualDokumenSlot(slotKey) {
+    if (!manualDokumenMenu.value || uploadingSlot.value) return;
+    const woUuid = manualDokumenMenu.value.raw?.uuid || manualDokumenMenu.value.uuid;
+    if (!woUuid) return;
+
+    uploadingSlot.value = slotKey;
+    try {
+        const res = await axios.delete(route("work-order.manual-dokumen.delete", [woUuid, slotKey]), {
+            headers: {
+                Accept: "application/json",
+            },
+        });
+
+        syncManualDokumenInPlace(woUuid, res.data?.manual_dokumen || {});
+        if (res.data?.message) {
+            toast.success(res.data.message);
+        }
+    } catch (err) {
+        toast.error(err?.response?.data?.message || err?.message || "Gagal menghapus dokumen.");
+    } finally {
+        uploadingSlot.value = "";
+    }
+}
+
+watch(
+    daftarMenuList,
+    (list) => {
+        if (!showManualDokumenModal.value || !manualDokumenMenu.value) return;
+        const woUuid = manualDokumenMenu.value.raw?.uuid || manualDokumenMenu.value.uuid;
+        if (!woUuid) return;
+        const refreshed = (list || []).find(
+            (m) => (m.raw?.uuid || m.uuid) === woUuid,
+        );
+        if (refreshed) {
+            manualDokumenMenu.value = refreshed;
+        }
+    },
+    { deep: true },
+);
+
+function hasPreviousRejection(menu) {
+    if (!menu) return false;
+    if (menu.status_wo === "Ditolak" || menu.status_wo === "Ditolak Keuangan") {
+        return true;
+    }
+    if (menu.status_wo === "Draft") {
+        if (menu.ditolak_pada || menu.catatan_keuangan) return true;
+        const logs = Array.isArray(menu.riwayat_verifikasi)
+            ? menu.riwayat_verifikasi
+            : [];
+        return logs.some((l) =>
+            String(l?.status || "")
+                .toLowerCase()
+                .includes("ditolak"),
+        );
+    }
+    return false;
+}
+
+function hasKeuanganRevision(menu) {
+    if (!menu) return false;
+    if (hasPreviousRejection(menu)) return true;
+
+    const po = menu.raw?.purchase_order || menu.purchase_order || null;
+    if (po) {
+        const nomMaster = Number(po.total_nominal_master || 0);
+        const nomAktual = Number(po.total_nominal_aktual || 0);
+        if (nomMaster > 0 && nomAktual > 0 && Math.abs(nomAktual - nomMaster) > 0.5) {
+            return true;
+        }
+        const poItems = Array.isArray(po.items) ? po.items : [];
+        for (const p of poItems) {
+            if (Number(p.stok_digunakan_kg || 0) > 0) return true;
+            const hm = Number(p.harga_master || 0);
+            const ha = Number(p.harga_aktual ?? hm);
+            if (Math.abs(ha - hm) > 0.01) return true;
+            if (
+                p.qty_beli_po_kg !== null &&
+                p.qty_beli_po_kg !== undefined &&
+                Math.abs(Number(p.qty_beli_po_kg) - Number(p.gross_kg || 0)) > 0.001
+            ) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function getKeuanganRevisionCount(menu) {
+    if (!menu) return 0;
+    const logs = Array.isArray(menu.riwayat_verifikasi) ? menu.riwayat_verifikasi : [];
+    const reviewEvents = logs.filter((l) => {
+        const st = String(l?.status || "").toLowerCase();
+        return st.includes("ditolak") || st === "draft verifikasi";
+    }).length;
+
+    const po = menu.raw?.purchase_order || menu.purchase_order || null;
+    let hasPoDelta = false;
+    if (po) {
+        const nomMaster = Number(po.total_nominal_master || 0);
+        const nomAktual = Number(po.total_nominal_aktual || 0);
+        if (nomMaster > 0 && nomAktual > 0 && Math.abs(nomAktual - nomMaster) > 0.5) {
+            hasPoDelta = true;
+        }
+        if (!hasPoDelta) {
+            const poItems = Array.isArray(po.items) ? po.items : [];
+            for (const p of poItems) {
+                if (Number(p.stok_digunakan_kg || 0) > 0) {
+                    hasPoDelta = true;
+                    break;
+                }
+                const hm = Number(p.harga_master || 0);
+                const ha = Number(p.harga_aktual ?? hm);
+                if (Math.abs(ha - hm) > 0.01) {
+                    hasPoDelta = true;
+                    break;
+                }
+                if (
+                    p.qty_beli_po_kg !== null &&
+                    p.qty_beli_po_kg !== undefined &&
+                    Math.abs(Number(p.qty_beli_po_kg) - Number(p.gross_kg || 0)) > 0.001
+                ) {
+                    hasPoDelta = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (reviewEvents > 0) return reviewEvents;
+    if (hasPoDelta || menu.ditolak_pada || menu.catatan_keuangan) return 1;
+    return 0;
+}
+
+function executeAjukanWo() {
+    if (!menuToAjukan.value) return;
+    const targetId = menuToAjukan.value.db_id || menuToAjukan.value.raw?.id;
+    if (!targetId) return;
+
+    isSubmittingAjukan.value = true;
+    router.post(
+        route("work-order.ajukan", targetId),
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showAjukanModal.value = false;
+                menuToAjukan.value = null;
+            },
+            onError: () => {
+                toast.error("Gagal mengajukan Work Order ke Keuangan.");
+            },
+            onFinish: () => {
+                isSubmittingAjukan.value = false;
+            },
+        },
+    );
 }
 
 function openDetailModal(m) {
@@ -983,19 +1698,35 @@ function executeDuplicateWo() {
                             Total Porsi
                         </p>
                         <h3
-                            class="text-lg sm:text-xl font-extrabold text-emerald-900 mt-0.5"
+                            class="text-lg sm:text-xl font-extrabold text-emerald-900 mt-0.5 tabular-nums"
                         >
                             {{
-                                daftarMenuList
-                                    .reduce(
-                                        (acc, m) =>
-                                            acc + (Number(m.total_porsi) || 0),
-                                        0,
-                                    )
-                                    .toLocaleString("id-ID")
+                                totalPorsiSummary.totalPm.toLocaleString(
+                                    "id-ID",
+                                )
                             }}
                             Porsi
                         </h3>
+                        <div
+                            class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 tabular-nums"
+                        >
+                            <span>
+                                Normal:
+                                <strong class="font-semibold text-slate-800">{{
+                                    totalPorsiSummary.totalPm.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}</strong>
+                            </span>
+                            <span>
+                                · Tambahan:
+                                <strong class="font-semibold text-slate-800">{{
+                                    totalPorsiSummary.totalTambahan.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}</strong>
+                            </span>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
@@ -1156,14 +1887,45 @@ function executeDuplicateWo() {
                     ></div>
                 </div>
 
-                <Button
-                    type="button"
-                    @click="handleNewRancangMenu"
-                    className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                    <Plus class="h-4 w-4" />
-                    <span>Rancang Menu</span>
-                </Button>
+                <div class="relative flex-1 sm:flex-initial text-left">
+                    <Button
+                        type="button"
+                        @click.stop="showRancangDropdown = !showRancangDropdown; showRekapDropdown = false"
+                        className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <Plus class="h-4 w-4" />
+                        <span>Rancang Menu</span>
+                        <ChevronDown class="h-3.5 w-3.5 opacity-80" />
+                    </Button>
+
+                    <div
+                        v-if="showRancangDropdown"
+                        class="origin-top-right absolute right-0 mt-1.5 w-48 rounded-xl shadow-lg bg-white border border-slate-200 py-1.5 z-50 text-xs"
+                    >
+                        <button
+                            type="button"
+                            @click="handleNewRancangMenu('otomatis')"
+                            class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                            <Sparkles class="h-4 w-4 text-blue-600 shrink-0" />
+                            <span>Otomatis</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="handleNewRancangMenu('manual')"
+                            class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                            <Edit3 class="h-4 w-4 text-amber-600 shrink-0" />
+                            <span>Manual</span>
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="showRancangDropdown"
+                        class="fixed inset-0 z-40"
+                        @click="showRancangDropdown = false"
+                    ></div>
+                </div>
             </div>
         </div>
 
@@ -1194,6 +1956,9 @@ function executeDuplicateWo() {
                             </th>
                             <th class="py-3.5 px-4 text-center min-w-[130px]">
                                 Status WO
+                            </th>
+                            <th class="py-3.5 px-4 text-center min-w-[110px]">
+                                Perubahan
                             </th>
                             <th class="py-3.5 px-4 text-center min-w-[170px]">
                                 Aksi
@@ -1305,40 +2070,81 @@ function executeDuplicateWo() {
                             </td>
 
                             <!-- 4. Total PM -->
-                            <td class="py-4 px-4 text-center">
-                                <div
-                                    class="font-black text-slate-900 text-xs sm:text-sm"
+                            <td class="py-3.5 px-4 text-left align-top min-w-[220px]">
+                                <template
+                                    v-for="pb in [getPorsiBreakdown(menu)]"
+                                    :key="'pb-' + menu.id"
                                 >
-                                    {{
-                                        Number(
-                                            menu.total_porsi || 0,
-                                        ).toLocaleString("id-ID")
-                                    }}
-                                    <span
-                                        class="text-[11px] font-bold text-slate-500"
-                                        >PM</span
+                                    <div class="flex items-baseline justify-between gap-2">
+                                        <span class="font-bold text-slate-900 text-xs sm:text-sm tabular-nums">
+                                            {{ pb.totalPm.toLocaleString("id-ID") }}
+                                            <span class="text-[11px] font-semibold text-slate-500">PM</span>
+                                        </span>
+                                        <span class="text-[11px] font-medium text-slate-600 tabular-nums">
+                                            {{ pb.totalPk.toLocaleString("id-ID") }} PK /
+                                            {{ pb.totalPb.toLocaleString("id-ID") }} PB
+                                        </span>
+                                    </div>
+
+                                    <!-- Rincian Normal & Alergi -->
+                                    <div class="mt-1.5 pt-1.5 border-t border-slate-100 space-y-1">
+                                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                                            <span class="text-slate-600 font-medium">Porsi Normal</span>
+                                            <span class="font-semibold text-slate-800 tabular-nums">
+                                                {{ pb.normalPm.toLocaleString("id-ID") }} PM
+                                            </span>
+                                        </div>
+
+                                        <div v-if="pb.alergiList.length > 0" class="space-y-0.5">
+                                            <div class="flex items-center justify-between gap-2 text-[11px]">
+                                                <span class="inline-flex items-center gap-1 text-amber-800 font-medium">
+                                                    <AlertTriangle class="h-3 w-3 text-amber-600 shrink-0" aria-hidden="true" />
+                                                    Alergi
+                                                </span>
+                                                <span class="font-semibold text-amber-800 tabular-nums">
+                                                    {{ pb.totalAlergi.toLocaleString("id-ID") }} PM
+                                                </span>
+                                            </div>
+                                            <div class="text-[10.5px] text-slate-600 pl-4 leading-snug">
+                                                {{
+                                                    pb.alergiList
+                                                        .map((a) => `${a.jenis} (${Number(a.jumlah).toLocaleString("id-ID")})`)
+                                                        .join(", ")
+                                                }}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Rincian Porsi Tambahan -->
+                                    <div
+                                        v-if="pb.tambahanItems.length > 0"
+                                        class="mt-1.5 pt-1.5 border-t border-slate-100 space-y-0.5"
                                     >
-                                </div>
-                                <div
-                                    class="text-[10.5px] text-slate-500 font-medium mt-0.5"
-                                >
-                                    {{ menu.porsi_pk }} PK /
-                                    {{ menu.porsi_pb }} PB
-                                </div>
-                                <!-- Ringkasan Alergi per Jenis (Hanya yang terdampak di menu ini) -->
-                                <div
-                                    v-if="getAlergiRingkasan(menu).length > 0"
-                                    class="mt-1 flex flex-wrap gap-1 justify-center"
-                                >
-                                    <span
-                                        v-for="(al, alIdx) in getAlergiRingkasan(menu)"
-                                        :key="alIdx"
-                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"
-                                    >
-                                        <AlertTriangle class="h-3 w-3 text-amber-700" aria-hidden="true" />
-                                        {{ al.jenis }}: {{ al.jumlah }} PM
-                                    </span>
-                                </div>
+                                        <div class="flex items-center justify-between gap-2 text-[10.5px] font-semibold text-slate-500">
+                                            <span>Porsi Tambahan</span>
+                                            <span class="tabular-nums">+{{ pb.tambahanTotal.toLocaleString("id-ID") }}</span>
+                                        </div>
+                                        <div
+                                            v-for="item in pb.tambahanItems"
+                                            :key="item.key"
+                                            class="flex items-center justify-between gap-2 text-[11px]"
+                                        >
+                                            <span class="text-slate-600">{{ item.label }}</span>
+                                            <span class="font-medium text-slate-800 tabular-nums">
+                                                {{ item.total.toLocaleString("id-ID") }}
+                                                <span class="text-[10px] text-slate-500 font-normal">
+                                                    ({{ item.pk }} PK / {{ item.pb }} PB)
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <div class="flex items-center justify-between gap-2 text-[11px] pt-1 mt-1 border-t border-dashed border-slate-200">
+                                            <span class="font-semibold text-slate-700">Total Produksi</span>
+                                            <span class="font-bold text-slate-900 tabular-nums">
+                                                {{ pb.totalProduksi.toLocaleString("id-ID") }} porsi
+                                            </span>
+                                        </div>
+                                    </div>
+                                </template>
                             </td>
 
                             <!-- 5. Riwayat Waktu -->
@@ -1382,7 +2188,9 @@ function executeDuplicateWo() {
                                 <div
                                     v-if="
                                         menu.ditolak_pada &&
-                                        menu.status_wo === 'Ditolak'
+                                        (menu.status_wo === 'Ditolak' ||
+                                            menu.status_wo === 'Ditolak Keuangan' ||
+                                            menu.status_wo === 'Draft')
                                     "
                                     class="text-rose-700 font-semibold mt-0.5"
                                 >
@@ -1393,29 +2201,151 @@ function executeDuplicateWo() {
 
                             <!-- 6. Status WO -->
                             <td class="py-4 px-4 text-center">
-                                <span
-                                    :class="[
-                                        'px-2.5 py-1 text-[10.5px] font-bold rounded-lg border inline-block whitespace-nowrap',
-                                        menu.status_wo === 'Siap Produksi' ||
-                                        menu.status_wo === 'Terverifikasi'
-                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                                            : menu.status_wo ===
-                                                'Diajukan ke Keuangan'
-                                              ? 'bg-blue-50 text-blue-700 border-blue-300'
-                                              : menu.status_wo === 'Ditolak'
-                                                ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                                : 'bg-amber-50 text-amber-700 border-amber-300',
-                                    ]"
+                                <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                    <span
+                                        :class="[
+                                            'px-2.5 py-1 text-[10.5px] font-bold rounded-lg border inline-block whitespace-nowrap',
+                                            menu.status_wo === 'Siap Produksi' ||
+                                            menu.status_wo === 'Terverifikasi'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                                : menu.status_wo ===
+                                                    'Diajukan ke Keuangan'
+                                                  ? 'bg-blue-50 text-blue-700 border-blue-300'
+                                                  : menu.status_wo === 'Ditolak' ||
+                                                      menu.status_wo === 'Ditolak Keuangan'
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                                    : 'bg-amber-50 text-amber-700 border-amber-300',
+                                        ]"
+                                    >
+                                        {{ menu.status_wo }}
+                                    </span>
+                                    <span
+                                        v-if="menu.status_wo === 'Draft' && hasPreviousRejection(menu)"
+                                        class="px-2.5 py-1 text-[10.5px] font-bold rounded-lg border inline-block whitespace-nowrap bg-rose-50 text-rose-700 border-rose-300"
+                                    >
+                                        Ditolak Keuangan
+                                    </span>
+                                    <span
+                                        v-if="menu.status_wo === 'Siap Produksi' || menu.status_wo === 'Terverifikasi'"
+                                        :class="[
+                                            'px-2 py-0.5 text-[10px] font-bold rounded-md border inline-block whitespace-nowrap',
+                                            hasKeuanganRevision(menu)
+                                                ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                                : 'bg-slate-100 text-slate-600 border-slate-200',
+                                        ]"
+                                    >
+                                        {{ hasKeuanganRevision(menu) ? "Diperbaiki" : "Tidak Ada Perbaikan" }}
+                                    </span>
+                                    <span
+                                        v-if="getManualDokumenStatus(menu).isManual"
+                                        :class="[
+                                            'px-2 py-0.5 text-[10px] font-bold rounded-md border inline-block whitespace-nowrap tabular-nums',
+                                            getManualDokumenStatus(menu).isComplete
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-300',
+                                        ]"
+                                    >
+                                        {{
+                                            getManualDokumenStatus(menu).isComplete
+                                                ? "Dokumen 4/4"
+                                                : `Wajib Dokumen: ${getManualDokumenStatus(menu).filledCount}/4`
+                                        }}
+                                    </span>
+                                </div>
+                                <div
+                                    v-if="hasPreviousRejection(menu)"
+                                    class="mt-1.5 flex justify-center"
                                 >
-                                    {{ menu.status_wo }}
+                                    <button
+                                        type="button"
+                                        @click.stop="openCatatanPenolakanModal(menu)"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px] font-semibold transition-colors cursor-pointer"
+                                        title="Lihat catatan penolakan dari Keuangan"
+                                    >
+                                        <MessageSquareText class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span>Lihat Catatan</span>
+                                    </button>
+                                </div>
+                            </td>
+
+                            <!-- 7. Perubahan -->
+                            <td class="py-4 px-4 text-center whitespace-nowrap">
+                                <span
+                                    v-if="getKeuanganRevisionCount(menu) > 0"
+                                    class="inline-flex items-center px-2.5 py-1 rounded-lg border bg-amber-50 text-amber-800 border-amber-200 text-[11px] font-bold tabular-nums"
+                                >
+                                    {{ getKeuanganRevisionCount(menu) }} Kali
+                                </span>
+                                <span
+                                    v-else
+                                    class="text-[11px] font-medium text-slate-400 tabular-nums"
+                                >
+                                    0 Kali
                                 </span>
                             </td>
 
-                            <!-- 7. Aksi -->
+                            <!-- 8. Aksi -->
                             <td class="py-4 px-4 text-center whitespace-nowrap min-w-[170px]">
                                 <div
                                     class="flex items-center justify-center gap-1.5 flex-nowrap whitespace-nowrap"
                                 >
+                                    <!-- Tombol Lanjutkan / Ajukan khusus status Draft -->
+                                    <template v-if="menu.status_wo === 'Draft'">
+                                        <button
+                                            v-if="isDraftComplete(menu)"
+                                            type="button"
+                                            @click.stop="openAjukanConfirmModal(menu)"
+                                            class="h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0 font-bold text-[11px]"
+                                            :title="hasPreviousRejection(menu) ? 'Ajukan kembali Work Order yang telah diperbaiki ke Keuangan' : 'Seluruh data sudah terisi. Ajukan Work Order ke Keuangan'"
+                                        >
+                                            <Send class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            <span>{{ hasPreviousRejection(menu) ? "Ajukan Kembali" : "Ajukan" }}</span>
+                                        </button>
+                                        <button
+                                            v-else
+                                            type="button"
+                                            @click.stop="handleEditWo(menu)"
+                                            class="h-8 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0 font-bold text-[11px]"
+                                            title="Lanjutkan melengkapi rancangan menu yang masih belum selesai"
+                                        >
+                                            <span>Lanjutkan</span>
+                                            <ArrowRight class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        </button>
+                                    </template>
+
+                                    <!-- Tombol Perbaiki khusus status Ditolak / Ditolak Keuangan -->
+                                    <button
+                                        v-if="menu.status_wo === 'Ditolak' || menu.status_wo === 'Ditolak Keuangan'"
+                                        type="button"
+                                        @click.stop="handleEditWo(menu)"
+                                        class="h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0 font-bold text-[11px]"
+                                        title="Perbaiki rancangan menu yang ditolak Keuangan"
+                                    >
+                                        <Edit3 class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span>Perbaiki</span>
+                                    </button>
+
+                                    <!-- Tombol Dokumen Wajib khusus Menu Manual -->
+                                    <button
+                                        v-if="getManualDokumenStatus(menu).isManual"
+                                        type="button"
+                                        @click.stop="openManualDokumenModal(menu)"
+                                        :class="[
+                                            'h-8 px-2.5 rounded-lg border flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0 font-bold text-[11px] tabular-nums',
+                                            getManualDokumenStatus(menu).isComplete
+                                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
+                                                : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300',
+                                        ]"
+                                        :title="
+                                            getManualDokumenStatus(menu).isComplete
+                                                ? 'Kelengkapan dokumen manual (4/4)'
+                                                : `Wajib lengkapi dokumen: ${getManualDokumenStatus(menu).missingLabels.join(', ')}`
+                                        "
+                                    >
+                                        <FileText class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span>Dokumen ({{ getManualDokumenStatus(menu).filledCount }}/4)</span>
+                                    </button>
+
                                     <!-- Tombol Dropdown Aksi (Lihat, Edit, Duplikat, Hapus) -->
                                     <div class="relative shrink-0">
                                         <button
@@ -1453,7 +2383,7 @@ function executeDuplicateWo() {
                         </tr>
                         <tr v-if="filteredDaftarMenu.length === 0">
                             <td
-                                colspan="7"
+                                colspan="8"
                                 class="p-10 text-center text-slate-400 font-semibold"
                             >
                                 <div
@@ -1853,7 +2783,7 @@ function executeDuplicateWo() {
                 >
                     <button
                         type="button"
-                        @click="exportWorkOrderExcel(activeMenuForDownload); closeDownloadMenu()"
+                        @click="exportWorkOrderExcel(activeMenuForDownload, { pejabatSppg: props.pejabatSppg }); closeDownloadMenu()"
                         class="w-full flex items-center gap-2.5 px-3 py-2.5 text-[11.5px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
                     >
                         <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
@@ -1861,7 +2791,7 @@ function executeDuplicateWo() {
                     </button>
                     <button
                         type="button"
-                        @click="exportWorkOrderPdf(activeMenuForDownload); closeDownloadMenu()"
+                        @click="exportWorkOrderPdf(activeMenuForDownload, { pejabatSppg: props.pejabatSppg }); closeDownloadMenu()"
                         class="w-full flex items-center gap-2.5 px-3 py-2.5 text-[11.5px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer text-left"
                     >
                         <FileText class="h-3.5 w-3.5 shrink-0" />
@@ -1981,11 +2911,633 @@ function executeDuplicateWo() {
         </Teleport>
 
         <!-- Modal Pop-Up Editor Manual Work Order -->
+        <!-- MODAL CATATAN PENOLAKAN KEUANGAN -->
+        <Modal
+            :show="showCatatanModal"
+            max-width="lg"
+            @close="closeCatatanModal"
+        >
+            <div v-if="menuCatatanTarget" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+                            <MessageSquareText class="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">
+                                Catatan Penolakan Keuangan
+                            </h3>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                <span class="font-mono font-semibold text-slate-800">{{ menuCatatanTarget.id }}</span>
+                                · {{ menuCatatanTarget.nama }}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeCatatanModal"
+                        aria-label="Tutup modal catatan penolakan"
+                        class="h-8 w-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer"
+                    >
+                        <X class="h-4 w-4" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div
+                    v-if="menuCatatanTarget.raw?.riwayat_verifikasi && menuCatatanTarget.raw.riwayat_verifikasi.length > 0"
+                    class="space-y-2 max-h-64 overflow-y-auto pr-1"
+                >
+                    <div
+                        v-for="(log, idx) in menuCatatanTarget.raw.riwayat_verifikasi"
+                        :key="log.id || idx"
+                        :class="[
+                            'p-3 rounded-xl border text-xs space-y-1',
+                            log.status === 'Ditolak' || log.status?.includes('Ditolak')
+                                ? 'bg-rose-50/80 border-rose-200 text-rose-950'
+                                : 'bg-slate-50 border-slate-200 text-slate-800',
+                        ]"
+                    >
+                        <div class="flex items-center justify-between gap-2 font-bold">
+                            <span>Status: {{ log.status || 'Verifikasi' }}</span>
+                            <span class="text-[11px] font-normal opacity-75 tabular-nums">
+                                {{ formatDateTimeIndo(log.timestamp || log.tanggal || log.created_at) }}
+                            </span>
+                        </div>
+                        <p v-if="log.catatan" class="text-xs pl-2.5 border-l-2 border-current/30 italic">
+                            "{{ log.catatan }}"
+                        </p>
+                        <p v-if="log.user_nama || log.verifikator || log.user_name" class="text-[11px] opacity-80">
+                            Oleh: <strong>{{ log.user_nama || log.verifikator || log.user_name }}</strong>
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    v-else-if="menuCatatanTarget.raw?.catatan_keuangan"
+                    class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-950 text-xs space-y-1"
+                >
+                    <p class="font-bold">Catatan Keuangan:</p>
+                    <p class="italic">"{{ menuCatatanTarget.raw.catatan_keuangan }}"</p>
+                </div>
+
+                <div
+                    v-else
+                    class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-xs"
+                >
+                    Tidak ada catatan penolakan tertulis.
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        @click="closeCatatanModal"
+                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                        Tutup
+                    </button>
+                    <button
+                        type="button"
+                        @click="() => { const m = menuCatatanTarget; closeCatatanModal(); handleEditWo(m); }"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                        <Edit3 class="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Perbaiki Menu</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL KELENGKAPAN DOKUMEN MENU MANUAL (STYLE BUKTI TRANSAKSI) -->
+        <Modal
+            :show="showManualDokumenModal"
+            max-width="2xl"
+            @close="closeManualDokumenModal"
+        >
+            <div v-if="manualDokumenMenu" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">
+                            Dokumen Wajib Menu Manual
+                        </h3>
+                        <p class="text-xs text-slate-600 mt-0.5">
+                            <span class="font-mono font-semibold text-slate-800">{{ manualDokumenMenu.id }}</span>
+                            · {{ manualDokumenMenu.nama }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeManualDokumenModal"
+                        aria-label="Tutup modal dokumen menu manual"
+                        class="h-8 w-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer"
+                    >
+                        <X class="h-4 w-4" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <FileText class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Dokumen Wajib (Excel / Word / PDF Maks. 100 KB)</span>
+                        </div>
+                        <span class="text-[10.5px] font-semibold text-slate-500">
+                            PDF / Word / Excel &gt; 100 KB otomatis dikompres &le; 100 KB
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div
+                            v-for="slot in MANUAL_DOKUMEN_SLOTS"
+                            :key="slot.key"
+                            class="rounded-xl border border-slate-200 bg-white p-2.5 flex flex-col justify-between gap-2"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                        <span>{{ slot.label }}</span>
+                                        <span
+                                            v-if="!getManualSlotDisplayDoc(slot.key)"
+                                            class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                                        >
+                                            Wajib
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-if="getManualSlotDisplayDoc(slot.key)"
+                                        class="mt-1 flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 truncate"
+                                    >
+                                        <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
+                                        <span class="truncate">
+                                            {{ getManualSlotDisplayDoc(slot.key).name }}
+                                            ({{ formatBytesReadable(getManualSlotDisplayDoc(slot.key).size || 0) }})
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-else
+                                        class="mt-1 text-[10.5px] text-slate-400"
+                                    >
+                                        Belum ada file terpilih
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                                <label
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
+                                    :class="{ 'opacity-60 pointer-events-none': Boolean(uploadingSlot) || isSavingManualDokumenBatch }"
+                                >
+                                    <Loader2 v-if="uploadingSlot === slot.key" class="h-3 w-3 animate-spin shrink-0" />
+                                    <Upload v-else class="h-3 w-3 shrink-0" />
+                                    <span>
+                                        {{
+                                            uploadingSlot === slot.key
+                                                ? "Memproses..."
+                                                : getManualSlotDisplayDoc(slot.key)
+                                                  ? "Ganti File"
+                                                  : "Upload File"
+                                        }}
+                                    </span>
+                                    <input
+                                        type="file"
+                                        accept=".xls,.xlsx,.doc,.docx,.pdf"
+                                        class="hidden"
+                                        @change="handleManualDokumenFileChange(slot.key, $event)"
+                                    />
+                                </label>
+
+                                <div
+                                    v-if="getManualSlotDisplayDoc(slot.key)"
+                                    class="flex items-center gap-1.5 ml-auto shrink-0"
+                                >
+                                    <button
+                                        v-if="isManualDokumenPdf(getManualSlotDisplayDoc(slot.key))"
+                                        type="button"
+                                        @click="openManualPdfPreview(manualDokumenMenu, slot)"
+                                        class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer transition-colors"
+                                        title="Lihat Preview PDF"
+                                    >
+                                        <Eye class="h-3.5 w-3.5" />
+                                    </button>
+
+                                    <a
+                                        :href="getManualSlotDisplayDoc(slot.key).isLocal ? getManualSlotDisplayDoc(slot.key).previewUrl : getManualDokumenDownloadUrl(manualDokumenMenu, slot.key)"
+                                        :download="getManualSlotDisplayDoc(slot.key).isLocal ? getManualSlotDisplayDoc(slot.key).name : ''"
+                                        class="inline-flex items-center justify-center p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                                        title="Download"
+                                    >
+                                        <Download class="h-3.5 w-3.5" />
+                                    </a>
+
+                                    <button
+                                        type="button"
+                                        :disabled="Boolean(uploadingSlot) || isSavingManualDokumenBatch"
+                                        @click="openDeleteManualDokumenConfirm(slot)"
+                                        class="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer disabled:opacity-50 transition-colors"
+                                        title="Hapus dokumen"
+                                    >
+                                        <Trash2 class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="closeManualDokumenModal"
+                        :disabled="Boolean(uploadingSlot) || isSavingManualDokumenBatch"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="submitSaveManualDokumenModal"
+                        :disabled="Boolean(uploadingSlot) || isSavingManualDokumenBatch || !isManualDokumenDraftComplete"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <Loader2 v-if="isSavingManualDokumenBatch" class="h-3.5 w-3.5 animate-spin" />
+                        <span>{{ isSavingManualDokumenBatch ? "Menyimpan..." : "Simpan Dokumen" }}</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal
+            :show="showConfirmSaveManualDokumenModal"
+            @close="showConfirmSaveManualDokumenModal = false"
+            max-width="md"
+        >
+            <div v-if="manualDokumenMenu" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">Konfirmasi Simpan Dokumen</h3>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Apakah Anda yakin ingin menyimpan seluruh 4 dokumen wajib untuk
+                            <span class="font-bold text-slate-800">{{ manualDokumenMenu.id }}</span>
+                            ({{ manualDokumenMenu.nama }})?
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showConfirmSaveManualDokumenModal = false"
+                        :disabled="isSavingManualDokumenBatch"
+                        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="showConfirmSaveManualDokumenModal = false"
+                        :disabled="isSavingManualDokumenBatch"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeSaveManualDokumenBatch"
+                        :disabled="isSavingManualDokumenBatch"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                    >
+                        <Loader2 v-if="isSavingManualDokumenBatch" class="h-3.5 w-3.5 animate-spin" />
+                        <span>{{ isSavingManualDokumenBatch ? "Menyimpan..." : "Ya, Simpan Dokumen" }}</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal
+            :show="showDeleteManualDokumenModal"
+            @close="closeDeleteManualDokumenConfirm"
+            max-width="sm"
+        >
+            <div class="p-5 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="h-9 w-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                        <Trash2 class="h-4 w-4" />
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-extrabold text-slate-900">
+                            Konfirmasi Hapus Dokumen
+                        </h3>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Yakin ingin menghapus dokumen <span class="font-bold text-slate-800">{{ deleteManualDokumenTarget.slotLabel }}</span>
+                            (<span class="font-medium break-all">{{ deleteManualDokumenTarget.fileName }}</span>)?
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="closeDeleteManualDokumenConfirm"
+                        :disabled="Boolean(uploadingSlot)"
+                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmDeleteManualDokumen"
+                        :disabled="Boolean(uploadingSlot)"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                    >
+                        <Loader2 v-if="Boolean(uploadingSlot)" class="h-3.5 w-3.5 animate-spin" />
+                        <span>{{ Boolean(uploadingSlot) ? "Menghapus..." : "Ya, Hapus" }}</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal
+            :show="showCompressedConfirmModal"
+            @close="closeCompressedConfirmModal"
+            max-width="4xl"
+        >
+            <div class="p-4 sm:p-5 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">
+                            Preview Hasil Kompres PDF — {{ compressedConfirmState.slotLabel }}
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Ukuran file dikompres otomatis dari
+                            <span class="font-semibold text-slate-700">{{ formatBytesReadable(compressedConfirmState.originalSize) }}</span>
+                            menjadi
+                            <span class="font-semibold text-emerald-700">{{ formatBytesReadable(compressedConfirmState.finalSize) }}</span>.
+                            Periksa keterbacaan dokumen di bawah sebelum mengunggah.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeCompressedConfirmModal"
+                        :disabled="isUploadingCompressed"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div
+                    v-if="compressedConfirmState.previewPages && compressedConfirmState.previewPages.length > 0"
+                    class="w-full max-h-[68vh] overflow-y-auto rounded-lg border border-slate-200 bg-slate-100 p-3 space-y-3"
+                >
+                    <div
+                        v-for="pg in compressedConfirmState.previewPages"
+                        :key="pg.pageNum"
+                        class="bg-white rounded shadow-sm border border-slate-200 overflow-hidden"
+                    >
+                        <div class="px-3 py-1 bg-slate-50 border-b border-slate-100 text-[10px] font-semibold text-slate-500">
+                            Halaman {{ pg.pageNum }} dari {{ compressedConfirmState.previewPages.length }}
+                        </div>
+                        <img
+                            :src="pg.dataUrl"
+                            :alt="`Halaman ${pg.pageNum}`"
+                            class="w-full h-auto block"
+                        />
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        @click="closeCompressedConfirmModal"
+                        :disabled="isUploadingCompressed"
+                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+                    >
+                        Batal / Tidak Pakai
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmCompressedUpload"
+                        :disabled="isUploadingCompressed"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                    >
+                        <Loader2 v-if="isUploadingCompressed" class="h-3.5 w-3.5 animate-spin" />
+                        <span>{{ isUploadingCompressed ? "Memproses..." : "Pakai Berkas" }}</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal
+            :show="showManualPdfPreviewModal"
+            @close="closeManualPdfPreview"
+            max-width="4xl"
+        >
+            <div class="p-4 sm:p-5 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-slate-900 truncate">
+                            {{ manualPdfPreviewTitle || "Preview Dokumen PDF" }}
+                        </h3>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <a
+                            v-if="manualPdfPreviewUrl"
+                            :href="manualPdfPreviewUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                        >
+                            Buka Tab Baru
+                        </a>
+                        <button
+                            type="button"
+                            @click="closeManualPdfPreview"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+                </div>
+                <div
+                    v-if="manualPdfPreviewPages && manualPdfPreviewPages.length > 0"
+                    class="w-full max-h-[75vh] overflow-y-auto rounded-lg border border-slate-200 bg-slate-100 p-3 space-y-3"
+                >
+                    <div
+                        v-for="pg in manualPdfPreviewPages"
+                        :key="pg.pageNum"
+                        class="bg-white rounded shadow-sm border border-slate-200 overflow-hidden"
+                    >
+                        <div class="px-3 py-1 bg-slate-50 border-b border-slate-100 text-[10px] font-semibold text-slate-500">
+                            Halaman {{ pg.pageNum }} dari {{ manualPdfPreviewPages.length }}
+                        </div>
+                        <img
+                            :src="pg.dataUrl"
+                            :alt="`Halaman ${pg.pageNum}`"
+                            class="w-full h-auto block"
+                        />
+                    </div>
+                </div>
+                <iframe
+                    v-else-if="manualPdfPreviewUrl"
+                    :src="manualPdfPreviewUrl"
+                    class="w-full h-[75vh] rounded-lg border border-slate-200 bg-slate-50"
+                    title="Preview Dokumen PDF"
+                />
+            </div>
+        </Modal>
+
         <WorkOrderManualEditModal
             :show="showManualModal"
             :work-order="selectedManualWo"
             @close="showManualModal = false; selectedManualWo = null"
             @saved="router.reload({ preserveScroll: true })"
         />
+
+        <!-- Modal Konfirmasi Ajukan Work Order ke Keuangan -->
+        <Modal :show="showAjukanModal" @close="closeAjukanModal" max-width="md">
+            <div v-if="menuToAjukan" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="h-10 w-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+                            <Send class="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">
+                                {{ hasPreviousRejection(menuToAjukan) ? "Konfirmasi Pengajuan Kembali Menu" : "Konfirmasi Pengajuan Menu" }}
+                            </h3>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Pastikan seluruh rancangan menu sudah sesuai sebelum diajukan ke Keuangan (Pencatatan Transaksi).
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeAjukanModal"
+                        aria-label="Tutup modal konfirmasi pengajuan"
+                        class="h-8 w-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer"
+                    >
+                        <X class="h-4 w-4" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div
+                    v-for="pb in [getPorsiBreakdown(menuToAjukan)]"
+                    :key="'ajukan-pb-' + menuToAjukan.id"
+                    class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2"
+                >
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Kode WO</span>
+                        <span class="font-mono font-bold text-slate-900">{{ menuToAjukan.id }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Nama Menu</span>
+                        <span class="font-bold text-slate-900 text-right">{{ menuToAjukan.nama }}</span>
+                    </div>
+                    <div
+                        v-if="menuToAjukan.subMenus && menuToAjukan.subMenus.length > 0"
+                        class="flex items-start justify-between gap-3"
+                    >
+                        <span class="text-slate-500 shrink-0">Sub Menu</span>
+                        <span class="font-medium text-slate-700 text-right leading-snug">
+                            {{ menuToAjukan.subMenus.join(", ") }}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Tanggal Distribusi</span>
+                        <span class="font-semibold text-slate-800">{{ formatTanggalIndo(menuToAjukan.tanggal) }}</span>
+                    </div>
+
+                    <div class="border-t border-slate-200 pt-2 mt-2 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-600 font-semibold">Total Sasaran</span>
+                            <span class="font-bold text-slate-900 tabular-nums">
+                                {{ pb.totalPm.toLocaleString("id-ID") }} PM
+                                <span class="font-medium text-slate-600">
+                                    ({{ pb.totalPk.toLocaleString("id-ID") }} PK / {{ pb.totalPb.toLocaleString("id-ID") }} PB)
+                                </span>
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-600">Porsi Normal</span>
+                            <span class="font-semibold text-slate-800 tabular-nums">
+                                {{ pb.normalPm.toLocaleString("id-ID") }} PM
+                            </span>
+                        </div>
+
+                        <div v-if="pb.alergiList.length > 0" class="space-y-0.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1 text-amber-800 font-medium">
+                                    <AlertTriangle class="h-3.5 w-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+                                    Porsi Alergi
+                                </span>
+                                <span class="font-semibold text-amber-800 tabular-nums">
+                                    {{ pb.totalAlergi.toLocaleString("id-ID") }} PM
+                                </span>
+                            </div>
+                            <div class="text-[11px] text-slate-600 pl-4 leading-snug text-right">
+                                {{
+                                    pb.alergiList
+                                        .map((a) => `${a.jenis} (${Number(a.jumlah).toLocaleString("id-ID")})`)
+                                        .join(", ")
+                                }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="pb.tambahanItems.length > 0"
+                        class="border-t border-slate-200 pt-2 mt-2 space-y-1"
+                    >
+                        <div class="flex items-center justify-between gap-2 font-semibold text-slate-600">
+                            <span>Porsi Tambahan</span>
+                            <span class="tabular-nums">+{{ pb.tambahanTotal.toLocaleString("id-ID") }} porsi</span>
+                        </div>
+                        <div
+                            v-for="item in pb.tambahanItems"
+                            :key="item.key"
+                            class="flex items-center justify-between gap-2 text-[11px]"
+                        >
+                            <span class="text-slate-600 pl-2">{{ item.label }}</span>
+                            <span class="font-medium text-slate-800 tabular-nums">
+                                {{ item.total.toLocaleString("id-ID") }}
+                                <span class="text-slate-500 font-normal">
+                                    ({{ item.pk }} PK / {{ item.pb }} PB)
+                                </span>
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-dashed border-slate-300">
+                            <span class="font-bold text-slate-800">Total Produksi</span>
+                            <span class="font-extrabold text-slate-900 tabular-nums">
+                                {{ pb.totalProduksi.toLocaleString("id-ID") }} porsi
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button
+                        type="button"
+                        @click="closeAjukanModal"
+                        :disabled="isSubmittingAjukan"
+                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeAjukanWo"
+                        :disabled="isSubmittingAjukan"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                        <Send class="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{{
+                            isSubmittingAjukan
+                                ? "Mengajukan..."
+                                : hasPreviousRejection(menuToAjukan)
+                                  ? "Ya, Ajukan Kembali ke Keuangan"
+                                  : "Ya, Ajukan ke Keuangan"
+                        }}</span>
+                    </button>
+                </div>
+            </div>
+        </Modal>
     </div>
 </template>

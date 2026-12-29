@@ -166,8 +166,8 @@ defineProps({
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
                 <!-- Filter / Search Toolbar -->
                 <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <div class="h-9 w-64 rounded-xl bg-slate-100"></div>
+                    <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                        <div class="h-9 w-full sm:w-64 max-w-full rounded-xl bg-slate-100"></div>
                         <div class="h-9 w-32 rounded-xl bg-slate-100"></div>
                         <div class="h-9 w-32 rounded-xl bg-slate-100"></div>
                     </div>

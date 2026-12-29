@@ -540,6 +540,43 @@ const bahanCalculations = computed(() => {
             totalWeightKg = totalGross;
         }
 
+        const poObj = props.workOrder?.purchase_order || props.workOrder?.raw?.purchase_order || null;
+        const poItems = Array.isArray(poObj?.items) ? poObj.items : [];
+        const normItemName = String(it.nama_po || it.nama || "").toLowerCase().trim();
+        const normMasterName = String(it.nama || "").toLowerCase().trim();
+        const poIt = poItems.find((p) => {
+            if (it.id && p.work_order_item_id && Number(p.work_order_item_id) === Number(it.id)) return true;
+            const pn = String(p.nama || "").toLowerCase().trim();
+            return pn && (pn === normItemName || pn === normMasterName);
+        }) || null;
+
+        const hargaMasterVal = Number(harga || poIt?.harga_master || 0);
+        const hargaAktualVal = poIt ? Number(poIt.harga_aktual || hargaMasterVal) : hargaMasterVal;
+        const hargaChanged = poIt ? Math.abs(hargaAktualVal - hargaMasterVal) > 0.01 : false;
+
+        const stokDigunakanKg = poIt ? Number(poIt.stok_digunakan_kg || 0) : 0;
+        const qtyBeliPoKg = poIt && poIt.qty_beli_po_kg !== null && poIt.qty_beli_po_kg !== undefined
+            ? Number(poIt.qty_beli_po_kg)
+            : totalGross;
+        const qtyChanged = poIt
+            ? (stokDigunakanKg > 0 || Math.abs(qtyBeliPoKg - totalGross) > 0.001)
+            : false;
+        const sumberPengadaan = poIt
+            ? (poIt.sumber_pengadaan || (stokDigunakanKg > 0 ? (qtyBeliPoKg <= 0 ? "100% Dari Stok" : "Parsial Stok") : "Beli PO"))
+            : "Beli PO";
+
+        const subtotalAktualVal = poIt
+            ? (poIt.subtotal_aktual !== null && poIt.subtotal_aktual !== undefined
+                ? Number(poIt.subtotal_aktual)
+                : Math.round(qtyBeliPoKg * hargaAktualVal))
+            : subtotal;
+        const subtotalChanged = poIt
+            ? (Math.abs(subtotalAktualVal - subtotal) > 0.5 || qtyChanged || hargaChanged)
+            : false;
+        const supplierNama = poIt
+            ? (poIt.snapshot_supplier?.nama_usaha || poIt.supplier_nama || "")
+            : "";
+
         return {
             id: it.id || idx + 1,
             nama: it.nama || "Bahan",
@@ -558,9 +595,17 @@ const bahanCalculations = computed(() => {
             buffer: buffer,
             totalGrossKg: totalGross,
             totalWeightKg: totalWeightKg,
-            harga_master: harga,
-            harga_aktual: it.harga_aktual,
+            harga_master: hargaMasterVal,
+            harga_aktual: hargaAktualVal,
+            harga_changed: hargaChanged,
+            stok_digunakan_kg: stokDigunakanKg,
+            qty_beli_po_kg: qtyBeliPoKg,
+            qty_changed: qtyChanged,
+            sumber_pengadaan: sumberPengadaan,
             subtotalMaster: subtotal,
+            subtotal_aktual: subtotalAktualVal,
+            subtotal_changed: subtotalChanged,
+            supplier_nama: supplierNama,
             costPK: costPK,
             costPB: costPB,
             jenis: jenis,
@@ -575,6 +620,19 @@ const bahanCalculations = computed(() => {
                 false,
         };
     });
+});
+
+const grandTotalAktualKeuangan = computed(() => {
+    return bahanCalculations.value.reduce(
+        (acc, item) => acc + (Number(item.subtotal_aktual ?? item.subtotalMaster) || 0),
+        0,
+    );
+});
+
+const hasAnyKeuanganChanges = computed(() => {
+    return bahanCalculations.value.some(
+        (item) => item.qty_changed || item.harga_changed || item.subtotal_changed || Boolean(item.supplier_nama),
+    );
 });
 
 // Total Food Cost Normal dihitung dinamis dari bahanCalculations (Persis GiziRancangMenuTab)
@@ -1426,27 +1484,26 @@ function getSubMenuLabelForBahan(it) {
 
 <template>
     <Modal :show="show" max-width="landscape" @close="emit('close')">
-        <div v-if="workOrder" class="p-3 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto">
-            <!-- Header Modal: Step 3 Review & Pengajuan Style -->
-            <Card className="bg-white border-slate-200 shadow-xs">
-                <CardHeader
-                    className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
-                >
+        <div v-if="workOrder" class="max-h-[92dvh] flex flex-col bg-white">
+            <!-- Header Modal -->
+            <div
+                class="p-4 sm:px-6 sm:py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shrink-0"
+            >
                     <div class="space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <CardTitle
+                            <h3
                                 class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2"
                             >
                                 <FileSpreadsheet class="h-5 w-5 text-primary" />
                                 <span>Review Lengkap Rancangan Menu MBG</span>
-                            </CardTitle>
+                            </h3>
                         </div>
-                        <CardDescription class="text-xs sm:text-sm text-slate-500 mt-1">
+                        <p class="text-xs sm:text-sm text-slate-500 mt-1">
                             Tinjauan menyeluruh hasil perencanaan produksi, 5
                             sub menu hidangan, kuota sasaran penerima manfaat,
                             formulasi bahan makanan & PO belanja, evaluasi
                             pemenuhan standar AKG BGN, serta kalkulasi food cost.
-                        </CardDescription>
+                        </p>
                     </div>
 
                     <!-- Status Badge Dokumen & Close Button -->
@@ -1461,7 +1518,8 @@ function getSubMenuLabelForBahan(it) {
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                                         : statusPengajuanWo === 'Diajukan ke Keuangan'
                                           ? 'bg-blue-50 text-blue-700 border-blue-300'
-                                          : statusPengajuanWo === 'Ditolak'
+                                          : statusPengajuanWo === 'Ditolak' ||
+                                              statusPengajuanWo === 'Ditolak Keuangan'
                                             ? 'bg-rose-50 text-rose-700 border-rose-300'
                                             : 'bg-amber-50 text-amber-700 border-amber-300',
                                 ]"
@@ -1479,9 +1537,9 @@ function getSubMenuLabelForBahan(it) {
                             <X class="h-5 w-5" />
                         </button>
                     </div>
-                </CardHeader>
+                </div>
 
-                <CardContent className="p-4 sm:p-6 space-y-6">
+                <div class="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1">
                     <!-- Paket 1: Ringkasan Dokumen & Evaluasi Finansial Anggaran (4 Kolom Simetris) -->
                     <div
                         class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
@@ -1589,11 +1647,11 @@ function getSubMenuLabelForBahan(it) {
                             class="p-3.5 rounded-xl border shadow-2xs space-y-0.5"
                             :class="statusEvaluasiPaguMaster.cardClass"
                         >
-                            <div class="flex items-center justify-between">
+                            <div class="flex items-center justify-between gap-1.5 flex-wrap">
                                 <p
                                     class="text-[10.5px] font-bold uppercase tracking-wider"
                                 >
-                                    Total Anggaran Draft PO
+                                    {{ hasAnyKeuanganChanges ? "Total Anggaran PO (Keuangan)" : "Total Anggaran Draft PO" }}
                                 </p>
                                 <span
                                     class="text-[9.5px] px-1.5 py-0.5 rounded border font-bold"
@@ -1603,7 +1661,13 @@ function getSubMenuLabelForBahan(it) {
                                 </span>
                             </div>
                             <p class="text-sm sm:text-base font-black mt-1">
-                                {{ formatRupiah(grandTotalDraftMaster) }}
+                                {{ formatRupiah(hasAnyKeuanganChanges ? grandTotalAktualKeuangan : grandTotalDraftMaster) }}
+                            </p>
+                            <p
+                                v-if="hasAnyKeuanganChanges && Math.abs(grandTotalAktualKeuangan - grandTotalDraftMaster) > 0.5"
+                                class="text-[10px] text-slate-500 line-through"
+                            >
+                                Sebelum (Master): {{ formatRupiah(grandTotalDraftMaster) }}
                             </p>
                             <p class="text-[10.5px] font-semibold mt-0.5">
                                 Selisih:
@@ -1794,20 +1858,20 @@ function getSubMenuLabelForBahan(it) {
                                           : 'bg-white border-slate-200 text-slate-800',
                                 ]"
                             >
-                                <div class="flex items-center justify-between font-bold">
+                                <div class="flex items-center justify-between gap-2 font-bold">
                                     <span class="flex items-center gap-1.5">
                                         <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
                                         Status: {{ log.status || "Verifikasi" }}
                                     </span>
-                                    <span class="text-[10.5px] opacity-75 font-normal">
-                                        {{ formatDateTimeIndo(log.tanggal || log.created_at) }}
+                                    <span class="text-[10.5px] opacity-75 font-normal tabular-nums">
+                                        {{ formatDateTimeIndo(log.timestamp || log.tanggal || log.created_at) }}
                                     </span>
                                 </div>
                                 <p v-if="log.catatan" class="text-xs mt-1 pl-3 border-l-2 border-current/30 italic">
                                     "{{ log.catatan }}"
                                 </p>
-                                <p v-if="log.verifikator" class="text-[10.5px] opacity-80 pt-0.5">
-                                    Oleh: <strong>{{ log.verifikator }}</strong>
+                                <p v-if="log.user_nama || log.verifikator || log.user_name" class="text-[10.5px] opacity-80 pt-0.5">
+                                    Oleh: <strong>{{ log.user_nama || log.verifikator || log.user_name }}</strong>
                                 </p>
                             </div>
                         </div>
@@ -4553,6 +4617,12 @@ function getSubMenuLabelForBahan(it) {
                                             >
                                                 PO: {{ b.nama_po || b.nama }}
                                             </div>
+                                            <div
+                                                v-if="b.supplier_nama"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 mt-1"
+                                            >
+                                                Supplier: {{ b.supplier_nama }}
+                                            </div>
                                             <span
                                                 v-if="b.alergen"
                                                 class="inline-block text-[9.5px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded font-semibold mt-1"
@@ -4646,22 +4716,62 @@ function getSubMenuLabelForBahan(it) {
                                         <td
                                             class="p-3 text-right font-bold text-slate-900 whitespace-nowrap"
                                         >
-                                            {{
-                                                formatGrossQty(
-                                                    b.totalGrossKg,
-                                                    b.satuan,
-                                                )
-                                            }}
+                                            <template v-if="b.qty_changed">
+                                                <div class="text-blue-700 font-black">
+                                                    {{ formatGrossQty(b.qty_beli_po_kg, b.satuan) }}
+                                                </div>
+                                                <div class="mt-0.5">
+                                                    <span class="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                                        {{ b.sumber_pengadaan }}
+                                                    </span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-400 line-through font-normal mt-0.5">
+                                                    Sblm: {{ formatGrossQty(b.totalGrossKg, b.satuan) }}
+                                                </div>
+                                            </template>
+                                            <template v-else>
+                                                {{
+                                                    formatGrossQty(
+                                                        b.totalGrossKg,
+                                                        b.satuan,
+                                                    )
+                                                }}
+                                            </template>
                                         </td>
                                         <td
                                             class="p-3 text-right text-slate-600 whitespace-nowrap"
                                         >
-                                            {{ formatRupiah(b.harga_master) }} / {{ b.satuan || 'Kg' }}
+                                            <template v-if="b.harga_changed">
+                                                <div class="font-bold text-amber-800">
+                                                    {{ formatRupiah(b.harga_aktual) }} / {{ b.satuan || 'Kg' }}
+                                                </div>
+                                                <div class="mt-0.5">
+                                                    <span class="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                                        Dikoreksi
+                                                    </span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-400 line-through mt-0.5">
+                                                    Sblm: {{ formatRupiah(b.harga_master) }}
+                                                </div>
+                                            </template>
+                                            <template v-else>
+                                                {{ formatRupiah(b.harga_master) }} / {{ b.satuan || 'Kg' }}
+                                            </template>
                                         </td>
                                         <td
                                             class="p-3 text-right font-black text-emerald-900 whitespace-nowrap"
                                         >
-                                            {{ formatRupiah(b.subtotalMaster) }}
+                                            <template v-if="b.subtotal_changed">
+                                                <div class="text-emerald-800 font-black">
+                                                    {{ formatRupiah(b.subtotal_aktual) }}
+                                                </div>
+                                                <div class="text-[10px] text-slate-400 line-through font-normal mt-0.5">
+                                                    Sblm: {{ formatRupiah(b.subtotalMaster) }}
+                                                </div>
+                                            </template>
+                                            <template v-else>
+                                                {{ formatRupiah(b.subtotalMaster) }}
+                                            </template>
                                         </td>
                                         <td
                                             class="p-3 text-slate-600 align-middle text-xs min-w-[150px] whitespace-normal break-words"
@@ -4698,11 +4808,21 @@ function getSubMenuLabelForBahan(it) {
                                         <td
                                             class="p-3.5 text-right font-black text-emerald-900 text-sm whitespace-nowrap align-middle"
                                         >
-                                            {{
-                                                formatRupiah(
-                                                    grandTotalDraftMaster,
-                                                )
-                                            }}
+                                            <div>
+                                                {{
+                                                    formatRupiah(
+                                                        hasAnyKeuanganChanges
+                                                            ? grandTotalAktualKeuangan
+                                                            : grandTotalDraftMaster,
+                                                    )
+                                                }}
+                                            </div>
+                                            <div
+                                                v-if="hasAnyKeuanganChanges && Math.abs(grandTotalAktualKeuangan - grandTotalDraftMaster) > 0.5"
+                                                class="text-[10.5px] text-slate-400 line-through font-normal mt-0.5"
+                                            >
+                                                Sblm: {{ formatRupiah(grandTotalDraftMaster) }}
+                                            </div>
                                         </td>
                                         <td></td>
                                     </tr>
@@ -4710,65 +4830,20 @@ function getSubMenuLabelForBahan(it) {
                             </table>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Tombol Aksi Ekspor & Tutup di Modal -->
-                    <div
-                        class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                <!-- Footer Modal -->
+                <div
+                    class="px-4 py-3 sm:px-6 border-t border-slate-200 bg-slate-50/70 flex justify-end shrink-0"
+                >
+                    <Button
+                        type="button"
+                        @click="emit('close')"
+                        className="w-full sm:w-auto justify-center bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs px-5 h-9 rounded-xl cursor-pointer"
                     >
-                        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-                            <!-- Export Excel -->
-                            <Button
-                                type="button"
-                                @click="exportWorkOrderExcel(workOrder)"
-                                className="w-full sm:w-auto justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <FileSpreadsheet class="h-4 w-4 shrink-0" />
-                                <span class="truncate">Export Excel</span>
-                            </Button>
-
-                            <!-- Export Word -->
-                            <Button
-                                type="button"
-                                @click="exportWorkOrderWord(workOrder)"
-                                className="w-full sm:w-auto justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <FilePenLine class="h-4 w-4 shrink-0" />
-                                <span class="truncate">Export Word</span>
-                            </Button>
-
-                            <!-- Export PDF -->
-                            <Button
-                                type="button"
-                                @click="exportWorkOrderPdf(workOrder)"
-                                className="w-full sm:w-auto justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <FileText class="h-4 w-4 shrink-0" />
-                                <span class="truncate">Export PDF</span>
-                            </Button>
-
-                            <!-- Cetak -->
-                            <Button
-                                type="button"
-                                @click="printWorkOrder(workOrder)"
-                                className="w-full sm:w-auto justify-center bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                            >
-                                <Printer class="h-4 w-4 shrink-0" />
-                                <span class="truncate">Cetak</span>
-                            </Button>
-                        </div>
-
-                        <div class="w-full sm:w-auto flex justify-end">
-                            <Button
-                                type="button"
-                                @click="emit('close')"
-                                className="w-full sm:w-auto justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 h-9 rounded-xl cursor-pointer"
-                            >
-                                Tutup
-                            </Button>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+                        Tutup
+                    </Button>
+                </div>
         </div>
     </Modal>
 </template>

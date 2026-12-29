@@ -12,6 +12,7 @@ import {
     convertImagesToPdfMaxBytes,
 } from "@/Services/fileCompressionHelper";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
+import Modal from "@/Components/Modal.vue";
 
 const props = defineProps({
     kategori: {
@@ -209,6 +210,53 @@ function previewSlot(key) {
     }
 }
 
+const showDeleteConfirmModal = ref(false);
+const deleteConfirmTarget = ref({
+    type: "",
+    key: "",
+    label: "",
+    photoIdx: -1,
+});
+
+function askClearSlot(slot) {
+    deleteConfirmTarget.value = {
+        type: "slot",
+        key: slot.key,
+        label: slot.label || slot.key,
+        photoIdx: -1,
+    };
+    showDeleteConfirmModal.value = true;
+}
+
+function askRemovePhotoAt(slot, photoIdx) {
+    deleteConfirmTarget.value = {
+        type: "photo",
+        key: slot.key,
+        label: `${slot.label || slot.key} (Foto ${photoIdx + 1})`,
+        photoIdx,
+    };
+    showDeleteConfirmModal.value = true;
+}
+
+function closeDeleteConfirm() {
+    showDeleteConfirmModal.value = false;
+    deleteConfirmTarget.value = { type: "", key: "", label: "", photoIdx: -1 };
+}
+
+async function executeDeleteConfirm() {
+    const target = deleteConfirmTarget.value;
+    if (!target?.key) {
+        closeDeleteConfirm();
+        return;
+    }
+    if (target.type === "photo" && target.photoIdx >= 0) {
+        await removePhotoAt(target.key, target.photoIdx);
+    } else {
+        clearSlot(target.key);
+    }
+    closeDeleteConfirm();
+}
+
 function clearSlot(key) {
     const state = getSlotState(key);
     if (state.previewUrl && state.previewUrl.startsWith("blob:")) {
@@ -293,7 +341,7 @@ function clearSlot(key) {
                         <button
                             type="button"
                             :disabled="disabled || processingKey === slot.key"
-                            @click="clearSlot(slot.key)"
+                            @click="askClearSlot(slot)"
                             class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer transition-colors disabled:opacity-50"
                             title="Hapus Berkas"
                         >
@@ -315,7 +363,7 @@ function clearSlot(key) {
                         <button
                             type="button"
                             :disabled="disabled || processingKey === slot.key"
-                            @click="removePhotoAt(slot.key, pIdx)"
+                            @click="askRemovePhotoAt(slot, pIdx)"
                             class="text-emerald-700 hover:text-rose-700 cursor-pointer disabled:opacity-50"
                             :title="`Hapus Foto ${pIdx + 1}`"
                         >
@@ -369,5 +417,43 @@ function clearSlot(key) {
             @close="cameraModalOpen = false"
             @capture="onCameraCaptured"
         />
+
+        <Modal
+            :show="showDeleteConfirmModal"
+            @close="closeDeleteConfirm"
+            max-width="sm"
+        >
+            <div class="p-5 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="h-9 w-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                        <Trash2 class="h-4 w-4" />
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-black text-slate-900">
+                            Konfirmasi Hapus Berkas
+                        </h3>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Yakin ingin menghapus berkas <span class="font-bold text-slate-800">{{ deleteConfirmTarget.label }}</span>?
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="closeDeleteConfirm"
+                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeDeleteConfirm"
+                        class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer"
+                    >
+                        Ya, Hapus
+                    </button>
+                </div>
+            </div>
+        </Modal>
     </div>
 </template>

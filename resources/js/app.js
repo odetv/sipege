@@ -27,6 +27,31 @@ import { resolvePageMeta } from "@/Services/pageMeta";
 
 const appName = import.meta.env.VITE_APP_NAME || "SIPEGE";
 
+function initSkeletonFadeObserver() {
+    if (typeof window === "undefined" || typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            if (!m.removedNodes || m.removedNodes.length === 0) continue;
+            let hadSkeleton = false;
+            for (const n of m.removedNodes) {
+                if (n.nodeType === 1 && (n.getAttribute("aria-busy") === "true" || n.querySelector?.('[aria-busy="true"]'))) {
+                    hadSkeleton = true;
+                    break;
+                }
+            }
+            if (!hadSkeleton || !m.addedNodes || m.addedNodes.length === 0) continue;
+            for (const added of m.addedNodes) {
+                if (added.nodeType === 1 && added.getAttribute("aria-busy") !== "true") {
+                    added.classList.add("deferred-content-enter");
+                    setTimeout(() => added.classList.remove("deferred-content-enter"), 350);
+                }
+            }
+        }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+}
+initSkeletonFadeObserver();
+
 function syncDocumentLinkMeta(inertiaPage) {
     if (typeof document === "undefined") return;
     const resolved = resolvePageMeta(inertiaPage);

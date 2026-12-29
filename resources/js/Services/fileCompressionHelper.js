@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { PDFDocument } from "pdf-lib";
+import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -201,7 +201,7 @@ async function renderPdfPageToJpegBytes(page, preset) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     if (preset.grayscale && "filter" in ctx) {
-        ctx.filter = "grayscale(100%)";
+        ctx.filter = "grayscale(100%) contrast(115%)";
     }
 
     await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
@@ -227,6 +227,247 @@ async function renderPdfPageToJpegBytes(page, preset) {
     };
 }
 
+async function inflateDeflateBytes(bytes) {
+    if (typeof DecompressionStream === "undefined") return null;
+    const ds = new DecompressionStream("deflate");
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function unfilterPngPredictor(raw, width, height, channels) {
+    const rowBytes = width * channels;
+    const stride = rowBytes + 1;
+    if (raw.byteLength < stride * height) return null;
+    const out = new Uint8Array(rowBytes * height);
+    for (let y = 0; y < height; y++) {
+        const filterType = raw[y * stride];
+        const rowStart = y * stride + 1;
+        const outStart = y * rowBytes;
+        const prevStart = (y - 1) * rowBytes;
+        for (let i = 0; i < rowBytes; i++) {
+            const x = raw[rowStart + i];
+            const a = i >= channels ? out[outStart + i - channels] : 0;
+            const b = y > 0 ? out[prevStart + i] : 0;
+            const c = y > 0 && i >= channels ? out[prevStart + i - channels] : 0;
+            let val = x;
+            if (filterType === 1) {
+                val = (x + a) & 0xff;
+            } else if (filterType === 2) {
+                val = (x + b) & 0xff;
+            } else if (filterType === 3) {
+                val = (x + ((a + b) >> 1)) & 0xff;
+            } else if (filterType === 4) {
+                const p = a + b - c;
+                const pa = Math.abs(p - a);
+                const pb = Math.abs(p - b);
+                const pc = Math.abs(p - c);
+                const pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+                val = (x + pr) & 0xff;
+            }
+            out[outStart + i] = val;
+        }
+    }
+    return out;
+}
+
+function getPdfImageFilterName(dict) {
+    const f = dict.get(PDFName.of("Filter"));
+    if (f instanceof PDFName) return f;
+    if (f instanceof PDFArray && f.size() === 1) {
+        const first = f.get(0);
+        if (first instanceof PDFName) return first;
+    }
+    return null;
+}
+
+async function decodeFlateImagePixels(obj, w, h, channels, srcDoc) {
+    const raw = await inflateDeflateBytes(obj.contents);
+    if (!raw) return null;
+
+    const decodeParms = obj.dict.get(PDFName.of("DecodeParms"));
+    let pixels = null;
+    if (!decodeParms) {
+        if (raw.byteLength === w * h * channels) pixels = raw;
+    } else {
+        const parmsDict = srcDoc.context.lookup(decodeParms);
+        const predObj = parmsDict && typeof parmsDict.get === "function" ? parmsDict.get(PDFName.of("Predictor")) : null;
+        const pred = predObj && typeof predObj.asNumber === "function" ? predObj.asNumber() : 1;
+        if (pred >= 10) {
+            pixels = unfilterPngPredictor(raw, w, h, channels);
+        } else if (pred <= 1 && raw.byteLength === w * h * channels) {
+            pixels = raw;
+        }
+    }
+    return pixels;
+}
+
+async function recompressEmbeddedPdfImages(buffer, maxBytes, stem) {
+    const attempts = [
+        { maxDim: 0, quality: 0.85, onlyLossless: true },
+        { maxDim: 360, quality: 0.72, onlyLossless: false },
+        { maxDim: 220, quality: 0.56, onlyLossless: false },
+        { maxDim: 140, quality: 0.42, onlyLossless: false },
+        { maxDim: 96, quality: 0.30, onlyLossless: false },
+    ];
+
+    for (const attempt of attempts) {
+        const srcDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+
+        if (!attempt.onlyLossless) {
+            const smaskRefs = new Set();
+            const refsToDelete = [];
+            for (const [, obj] of srcDoc.context.enumerateIndirectObjects()) {
+                if (obj instanceof PDFRawStream) {
+                    const smask = obj.dict.get(PDFName.of("SMask"));
+                    if (smask && typeof smask.toString === "function") {
+                        smaskRefs.add(smask.toString());
+                    }
+                }
+            }
+
+            for (const [ref, obj] of srcDoc.context.enumerateIndirectObjects()) {
+                if (!(obj instanceof PDFRawStream)) continue;
+                if (smaskRefs.has(ref.toString())) continue;
+                if (obj.dict.get(PDFName.of("Subtype")) !== PDFName.of("Image")) continue;
+
+                const filter = getPdfImageFilterName(obj.dict);
+                const wObj = obj.dict.get(PDFName.of("Width"));
+                const hObj = obj.dict.get(PDFName.of("Height"));
+                const w = wObj && typeof wObj.asNumber === "function" ? wObj.asNumber() : 0;
+                const h = hObj && typeof hObj.asNumber === "function" ? hObj.asNumber() : 0;
+                if (w <= 0 || h <= 0) continue;
+
+                let newJpegBytes = null;
+                let outW = w;
+                let outH = h;
+                const smaskRef = obj.dict.get(PDFName.of("SMask"));
+
+                if (filter === PDFName.of("DCTDecode")) {
+                    try {
+                        const img = await loadImageElement(new Blob([obj.contents], { type: "image/jpeg" }));
+                        const largest = Math.max(w, h);
+                        const scale = attempt.maxDim > 0 && largest > attempt.maxDim ? attempt.maxDim / largest : 1;
+                        outW = Math.max(1, Math.round(w * scale));
+                        outH = Math.max(1, Math.round(h * scale));
+                        const canvas = document.createElement("canvas");
+                        canvas.width = outW;
+                        canvas.height = outH;
+                        const ctx = canvas.getContext("2d");
+                        ctx.fillStyle = "#ffffff";
+                        ctx.fillRect(0, 0, outW, outH);
+                        ctx.drawImage(img, 0, 0, outW, outH);
+                        const blob = await canvasToBlobAsync(canvas, "image/jpeg", attempt.quality);
+                        canvas.width = 0;
+                        canvas.height = 0;
+                        if (blob) {
+                            const candidate = new Uint8Array(await blob.arrayBuffer());
+                            if (candidate.byteLength < obj.contents.byteLength) {
+                                newJpegBytes = candidate;
+                            }
+                        }
+                    } catch {
+                        // Biarkan gambar apa adanya jika gagal decode
+                    }
+                } else if (filter === PDFName.of("FlateDecode")) {
+                    try {
+                        const cs = obj.dict.get(PDFName.of("ColorSpace"));
+                        const bpc = obj.dict.get(PDFName.of("BitsPerComponent"));
+                        const bits = bpc && typeof bpc.asNumber === "function" ? bpc.asNumber() : 8;
+                        const channels = cs === PDFName.of("DeviceRGB") ? 3 : (cs === PDFName.of("DeviceGray") ? 1 : 0);
+                        if (bits === 8 && channels > 0) {
+                            const raw = await decodeFlateImagePixels(obj, w, h, channels, srcDoc);
+                            if (raw) {
+                                let alphaRaw = null;
+                                if (smaskRef) {
+                                    const smaskObj = srcDoc.context.lookup(smaskRef);
+                                    if (smaskObj instanceof PDFRawStream && getPdfImageFilterName(smaskObj.dict) === PDFName.of("FlateDecode")) {
+                                        alphaRaw = await decodeFlateImagePixels(smaskObj, w, h, 1, srcDoc);
+                                    }
+                                }
+                                const srcCanvas = document.createElement("canvas");
+                                srcCanvas.width = w;
+                                srcCanvas.height = h;
+                                const sctx = srcCanvas.getContext("2d");
+                                const imgData = sctx.createImageData(w, h);
+                                for (let p = 0; p < w * h; p++) {
+                                    const r = channels === 3 ? raw[p * 3] : raw[p];
+                                    const g = channels === 3 ? raw[p * 3 + 1] : raw[p];
+                                    const b = channels === 3 ? raw[p * 3 + 2] : raw[p];
+                                    const a = alphaRaw ? alphaRaw[p] / 255 : 1;
+                                    imgData.data[p * 4] = Math.round(r * a + 255 * (1 - a));
+                                    imgData.data[p * 4 + 1] = Math.round(g * a + 255 * (1 - a));
+                                    imgData.data[p * 4 + 2] = Math.round(b * a + 255 * (1 - a));
+                                    imgData.data[p * 4 + 3] = 255;
+                                }
+                                sctx.putImageData(imgData, 0, 0);
+
+                                const largest = Math.max(w, h);
+                                const scale = attempt.maxDim > 0 && largest > attempt.maxDim ? attempt.maxDim / largest : 1;
+                                outW = Math.max(1, Math.round(w * scale));
+                                outH = Math.max(1, Math.round(h * scale));
+                                const dstCanvas = document.createElement("canvas");
+                                dstCanvas.width = outW;
+                                dstCanvas.height = outH;
+                                const dctx = dstCanvas.getContext("2d");
+                                dctx.fillStyle = "#ffffff";
+                                dctx.fillRect(0, 0, outW, outH);
+                                dctx.drawImage(srcCanvas, 0, 0, outW, outH);
+                                srcCanvas.width = 0;
+                                srcCanvas.height = 0;
+
+                                const blob = await canvasToBlobAsync(dstCanvas, "image/jpeg", attempt.quality);
+                                dstCanvas.width = 0;
+                                dstCanvas.height = 0;
+                                if (blob) {
+                                    const candidate = new Uint8Array(await blob.arrayBuffer());
+                                    if (candidate.byteLength < obj.contents.byteLength || smaskRef) {
+                                        newJpegBytes = candidate;
+                                    }
+                                }
+                            }
+                        }
+                    } catch {
+                        // Lanjut jika stream tidak didukung
+                    }
+                }
+
+                if (newJpegBytes) {
+                    obj.contents = newJpegBytes;
+                    obj.dict.set(PDFName.of("Filter"), PDFName.of("DCTDecode"));
+                    obj.dict.set(PDFName.of("ColorSpace"), PDFName.of("DeviceRGB"));
+                    obj.dict.set(PDFName.of("BitsPerComponent"), PDFNumber.of(8));
+                    obj.dict.set(PDFName.of("Width"), PDFNumber.of(outW));
+                    obj.dict.set(PDFName.of("Height"), PDFNumber.of(outH));
+                    obj.dict.set(PDFName.of("Length"), PDFNumber.of(newJpegBytes.byteLength));
+                    obj.dict.delete(PDFName.of("DecodeParms"));
+                    if (smaskRef) {
+                        obj.dict.delete(PDFName.of("SMask"));
+                        refsToDelete.push(smaskRef);
+                    }
+                }
+            }
+
+            for (const delRef of refsToDelete) {
+                try {
+                    srcDoc.context.delete(delRef);
+                } catch {
+                    // Abaikan jika ref sudah tidak ada
+                }
+            }
+        }
+
+        const outBytes = await srcDoc.save({ useObjectStreams: true });
+        if (outBytes && outBytes.byteLength <= maxBytes) {
+            return new File([outBytes], `${stem}.pdf`, {
+                type: "application/pdf",
+                lastModified: Date.now(),
+            });
+        }
+    }
+
+    return null;
+}
+
 /**
  * Kompres berkas PDF di browser menggunakan pdfjs-dist + jsPDF hingga ukuran <= maxBytes.
  * Menggunakan estimasi sampel awal untuk dokumen banyak halaman agar langsung memilih level kompresi terbaik.
@@ -246,22 +487,39 @@ export async function compressPdfToMaxBytes(
     }
 
     const buffer = await file.arrayBuffer();
+    const stem = (file.name || "dokumen").replace(/\.pdf$/i, "");
+
+    // Coba optimasi lossless & kompresi gambar tertanam saja agar teks vektor tetap 100% tajam
+    try {
+        const vectorPreservedFile = await recompressEmbeddedPdfImages(buffer, maxBytes, stem);
+        if (vectorPreservedFile) {
+            return {
+                file: vectorPreservedFile,
+                compressed: true,
+                originalSize: file.size,
+                finalSize: vectorPreservedFile.size,
+            };
+        }
+    } catch {
+        // Lanjut ke kompresi raster jika optimasi vektor/gambar gagal atau masih melebihi batas
+    }
+
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
     const pdf = await loadingTask.promise;
     const totalPages = pdf.numPages || 1;
-    const stem = (file.name || "dokumen").replace(/\.pdf$/i, "");
 
+    // Pertahankan resolusi (scale) setinggi mungkin agar teks tetap terbaca jelas
     const presets = [
         { scale: 1.5, quality: 0.78, grayscale: false },
         { scale: 1.35, quality: 0.62, grayscale: false },
-        { scale: 1.25, quality: 0.48, grayscale: true },
-        { scale: 1.15, quality: 0.38, grayscale: true },
-        { scale: 1.05, quality: 0.3, grayscale: true },
-        { scale: 0.95, quality: 0.25, grayscale: true },
-        { scale: 0.8, quality: 0.22, grayscale: true },
-        { scale: 0.65, quality: 0.18, grayscale: true },
-        { scale: 0.48, quality: 0.15, grayscale: true },
-        { scale: 0.32, quality: 0.12, grayscale: true },
+        { scale: 1.25, quality: 0.45, grayscale: true },
+        { scale: 1.15, quality: 0.34, grayscale: true },
+        { scale: 1.05, quality: 0.25, grayscale: true },
+        { scale: 0.95, quality: 0.19, grayscale: true },
+        { scale: 0.85, quality: 0.15, grayscale: true },
+        { scale: 0.75, quality: 0.12, grayscale: true },
+        { scale: 0.65, quality: 0.10, grayscale: true },
+        { scale: 0.55, quality: 0.09, grayscale: true },
     ];
 
     // Untuk dokumen > 4 halaman, ukur dulu rata-rata byte per halaman pada maksimal 3 halaman sampel

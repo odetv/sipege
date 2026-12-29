@@ -21,6 +21,7 @@ use App\Http\Controllers\PenerimaanController;
 use App\Http\Controllers\PetugasController;
 use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProposalController;
 use App\Http\Controllers\ResiduController;
 use App\Http\Controllers\KeamananController;
 use App\Http\Controllers\SupplierController;
@@ -287,6 +288,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::match(['post', 'patch'], '/bulk-status', [WorkOrderController::class, 'bulkUpdateStatus'])->middleware('module:gizi,update')->name('bulk-status');
         Route::match(['post', 'patch'], '/{id}/status', [WorkOrderController::class, 'updateStatus'])->middleware('module:gizi,update')->name('update-status');
         Route::post('/{id}/ajukan', [WorkOrderController::class, 'ajukanKeuangan'])->middleware('module:gizi,submit_finance')->name('ajukan');
+        Route::post('/{id}/manual-dokumen', [WorkOrderController::class, 'uploadManualDokumen'])->middleware('module:gizi,manual_dokumen')->name('manual-dokumen.upload');
+        Route::get('/{id}/manual-dokumen/{slot}/download', [WorkOrderController::class, 'downloadManualDokumen'])->middleware('module:gizi,menu_daftar_menu')->name('manual-dokumen.download');
+        Route::delete('/{id}/manual-dokumen/{slot}', [WorkOrderController::class, 'deleteManualDokumen'])->middleware('module:gizi,manual_dokumen')->name('manual-dokumen.delete');
         Route::delete('/bulk-delete', [WorkOrderController::class, 'bulkDestroy'])->middleware('module:gizi,delete')->name('bulk-destroy');
         Route::delete('/{id}', [WorkOrderController::class, 'destroy'])->name('destroy');
     });
@@ -352,10 +356,10 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/', [KeuanganController::class, 'index'])->name('index');
         Route::get('/persetujuan-transaksi', [KeuanganController::class, 'persetujuan'])->middleware('module:keuangan,menu_persetujuan')->name('persetujuan-transaksi');
         Route::get('/persetujuan', fn () => redirect()->route('keuangan.persetujuan-transaksi'))->middleware('module:keuangan,menu_persetujuan')->name('persetujuan');
-        Route::get('/perencanaan', [KeuanganController::class, 'rab'])->middleware('module:keuangan,menu_rab')->name('perencanaan');
-        Route::get('/rab', fn () => redirect()->route('keuangan.perencanaan'))->middleware('module:keuangan,menu_rab')->name('rab');
-        Route::post('/rab', [KeuanganController::class, 'storeRab'])->middleware('module:keuangan,menu_rab+create')->name('rab.store');
-        Route::delete('/rab/{id}', [KeuanganController::class, 'destroyRab'])->middleware('module:keuangan,menu_rab+delete')->name('rab.destroy');
+        Route::get('/perencanaan', fn () => redirect()->route('proposal.index', ['tab' => 'rab']))->name('perencanaan');
+        Route::get('/rab', fn () => redirect()->route('proposal.index', ['tab' => 'rab']))->name('rab');
+        Route::post('/rab', [KeuanganController::class, 'storeRab'])->name('rab.store');
+        Route::delete('/rab/{id}', [KeuanganController::class, 'destroyRab'])->name('rab.destroy');
         Route::get('/penyesuaian-kas', [KeuanganController::class, 'penyesuaian'])->middleware('module:keuangan,menu_penyesuaian')->name('penyesuaian-kas');
         Route::get('/penyesuaian', fn () => redirect()->route('keuangan.penyesuaian-kas'))->middleware('module:keuangan,menu_penyesuaian')->name('penyesuaian');
         Route::post('/saldo-awal', [KeuanganController::class, 'storeSaldoAwal'])->middleware('module:keuangan,menu_penyesuaian+create')->name('saldo-awal.store');
@@ -577,11 +581,19 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::redirect('/laporan/mingguan', '/laporan-umum/mingguan');
     Route::redirect('/laporan', '/laporan-umum/harian');
 
-    // Proposal (Bulanan & Tahunan)
-    Route::prefix('laporan/proposal')->middleware('module:proposal')->name('laporan.proposal.')->group(function () {
-        Route::get('/bulanan', fn () => Inertia::render('Laporan/Proposal', ['scope' => 'bulanan']))->middleware('module:proposal,menu_bulanan')->name('bulanan');
-        Route::get('/tahunan', fn () => Inertia::render('Laporan/Proposal', ['scope' => 'tahunan']))->middleware('module:proposal,menu_tahunan')->name('tahunan');
+    // Data Master -> Proposal SPPG (/data-master/proposal) & redirect rute lama
+    Route::middleware('module:data_master,menu_proposal')->prefix('data-master')->group(function () {
+        Route::get('/proposal', [ProposalController::class, 'index'])->name('proposal.index');
+        Route::post('/proposal', [ProposalController::class, 'store'])->middleware('module:data_master,create')->name('proposal.store');
+        Route::patch('/proposal/tahunan-mode', [ProposalController::class, 'updateTahunanMode'])->name('proposal.tahunan-mode');
+        Route::delete('/proposal', [ProposalController::class, 'destroy'])->name('proposal.destroy');
+        Route::post('/proposal/rab', [KeuanganController::class, 'storeRab'])->middleware('module:data_master,create')->name('proposal.rab.store');
+        Route::delete('/proposal/rab/{id}', [KeuanganController::class, 'destroyRab'])->middleware('module:data_master,delete')->name('proposal.rab.destroy');
     });
+    Route::redirect('/proposal', '/data-master/proposal');
+    Route::redirect('/laporan/proposal', '/data-master/proposal');
+    Route::redirect('/laporan/proposal/bulanan', '/data-master/proposal');
+    Route::redirect('/laporan/proposal/tahunan', '/data-master/proposal?tab=rab');
 
     // Laporan Gizi (/laporan-gizi/...)
     Route::prefix('laporan-gizi')->middleware('module:laporan_gizi')->name('laporan-gizi.')->group(function () {

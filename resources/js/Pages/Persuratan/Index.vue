@@ -29,6 +29,7 @@ import {
     X,
     Check,
     ShieldAlert,
+    ChevronDown,
 } from "lucide-vue-next";
 import {
     exportSuratPdf,
@@ -78,21 +79,83 @@ const showFormModal = ref(false);
 const editingSurat = ref(null);
 const defaultJenisForm = ref("keluar");
 const showDetailModal = ref(false);
+const showTambahDropdown = ref(false);
 const detailSuratId = ref(null);
 const deleteTarget = ref(null);
 const deletingSurat = ref(false);
 
 // Klasifikasi CRUD
+const DEFAULT_FORMAT_NOMOR = "{NO}/{SINGKATAN_SPPG}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}";
+
 const klasForm = ref({
     id: null,
     kode: "",
     nama: "",
-    format_nomor: "{NO}/SPPG-{KODE_UNIT}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}",
+    format_nomor: DEFAULT_FORMAT_NOMOR,
     is_default: false,
     is_aktif: true,
 });
 const showKlasModal = ref(false);
 const savingKlas = ref(false);
+const formatInputRef = ref(null);
+
+const singkatanSppgPreview = computed(() => {
+    const nama = String(props.unitSppg?.nama || props.kopConfig?.nama_sppg || "").trim();
+    if (nama) {
+        const rest = nama.replace(/^\s*sppg\b[\s.\-_]*/i, "").trim();
+        const tokens = rest.split(/[\s,.\-_\/]+/).filter(Boolean);
+        let abbr = "";
+        for (const tok of tokens) {
+            const clean = tok.replace(/[^A-Za-z0-9]/g, "");
+            if (!clean) continue;
+            if (/^\d+$/.test(clean)) {
+                abbr += clean;
+            } else {
+                abbr += clean.charAt(0).toUpperCase();
+            }
+        }
+        if (abbr) return `SPPG.${abbr}`;
+    }
+    const fallbackKode = String(props.unitSppg?.kode_sppg || props.kopConfig?.kode_unit || "UNIT")
+        .replace(/[^A-Za-z0-9._-]/g, "")
+        .toUpperCase();
+    return `SPPG.${fallbackKode || "UNIT"}`;
+});
+
+const klasVariables = computed(() => [
+    { token: "{NO}", label: "Nomor Urut", sample: "001" },
+    { token: "{SINGKATAN_SPPG}", label: "Singkatan SPPG", sample: singkatanSppgPreview.value },
+    { token: "{KODE_UNIT}", label: "Kode Unit", sample: String(props.unitSppg?.id_sppg || props.unitSppg?.kode_sppg || "UNIT").toUpperCase() },
+    { token: "{KLASIFIKASI}", label: "Kode Klasifikasi", sample: (klasForm.value.kode || "UND").toUpperCase() },
+    { token: "{BULAN_ROMAWI}", label: "Bulan Romawi", sample: "XII" },
+    { token: "{BULAN}", label: "Bulan Angka", sample: "12" },
+    { token: "{TAHUN}", label: "Tahun", sample: String(new Date().getFullYear()) },
+]);
+
+const klasFormatPreview = computed(() => {
+    let out = String(klasForm.value.format_nomor || DEFAULT_FORMAT_NOMOR);
+    for (const v of klasVariables.value) {
+        out = out.split(v.token).join(v.sample);
+    }
+    return out;
+});
+
+function insertKlasVariable(token) {
+    const el = formatInputRef.value;
+    const current = String(klasForm.value.format_nomor || "");
+    if (el && typeof el.selectionStart === "number") {
+        const start = el.selectionStart;
+        const end = el.selectionEnd ?? start;
+        klasForm.value.format_nomor = current.slice(0, start) + token + current.slice(end);
+        setTimeout(() => {
+            el.focus();
+            const nextPos = start + token.length;
+            el.setSelectionRange(nextPos, nextPos);
+        }, 0);
+    } else {
+        klasForm.value.format_nomor = current ? `${current}/${token}` : token;
+    }
+}
 
 onMounted(() => {
     if (typeof window !== "undefined") {
@@ -358,7 +421,7 @@ function openCreateKlasifikasi() {
         id: null,
         kode: "",
         nama: "",
-        format_nomor: "{NO}/SPPG-{KODE_UNIT}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}",
+        format_nomor: DEFAULT_FORMAT_NOMOR,
         is_default: false,
         is_aktif: true,
     };
@@ -452,33 +515,55 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+                <div class="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
                     <button
                         type="button"
                         @click="downloadAgenda"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                     >
                         <FileDown class="w-4 h-4 text-rose-600 shrink-0" />
-                        <span>Buku Agenda PDF</span>
+                        <span>Buku Agenda</span>
                     </button>
-                    <button
-                        v-if="canManage"
-                        type="button"
-                        @click="openCreate('masuk')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        <Inbox class="w-4 h-4 shrink-0" />
-                        <span>Catat Surat Masuk</span>
-                    </button>
-                    <button
-                        v-if="canManage"
-                        type="button"
-                        @click="openCreate('keluar')"
-                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        <MailPlus class="w-4 h-4 shrink-0" />
-                        <span>Buat Surat Keluar</span>
-                    </button>
+
+                    <div v-if="canManage" class="relative flex-1 sm:flex-initial text-left">
+                        <button
+                            type="button"
+                            @click.stop="showTambahDropdown = !showTambahDropdown"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            <Plus class="w-4 h-4 shrink-0" />
+                            <span>Tambah</span>
+                            <ChevronDown class="w-3.5 h-3.5 opacity-80 shrink-0" />
+                        </button>
+
+                        <div
+                            v-if="showTambahDropdown"
+                            class="origin-top-right absolute right-0 mt-1.5 w-48 rounded-xl shadow-lg bg-white border border-slate-200 py-1.5 z-50 text-xs"
+                        >
+                            <button
+                                type="button"
+                                @click="showTambahDropdown = false; openCreate('masuk')"
+                                class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            >
+                                <Inbox class="w-4 h-4 text-emerald-600 shrink-0" />
+                                <span>Surat Masuk</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="showTambahDropdown = false; openCreate('keluar')"
+                                class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            >
+                                <MailPlus class="w-4 h-4 text-blue-600 shrink-0" />
+                                <span>Surat Keluar</span>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="showTambahDropdown"
+                            class="fixed inset-0 z-40"
+                            @click="showTambahDropdown = false"
+                        ></div>
+                    </div>
                 </div>
             </div>
 
@@ -721,6 +806,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         </h2>
                         <p class="text-xs text-slate-500 mt-0.5">
                             Variabel yang didukung: <code class="px-1 bg-slate-100 rounded">{NO}</code>,
+                            <code class="px-1 bg-slate-100 rounded">{SINGKATAN_SPPG}</code>,
                             <code class="px-1 bg-slate-100 rounded">{KODE_UNIT}</code>,
                             <code class="px-1 bg-slate-100 rounded">{KLASIFIKASI}</code>,
                             <code class="px-1 bg-slate-100 rounded">{BULAN_ROMAWI}</code>,
@@ -1300,10 +1386,33 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Format Pola Nomor Surat *</label>
                         <input
+                            ref="formatInputRef"
                             v-model="klasForm.format_nomor"
                             type="text"
                             class="w-full rounded-xl border-slate-300 text-xs font-mono"
                         />
+                        <div class="mt-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5 space-y-2">
+                            <div class="text-[11px] font-semibold text-slate-600">
+                                Klik variabel di bawah untuk langsung menyisipkan ke pola nomor:
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="v in klasVariables"
+                                    :key="v.token"
+                                    type="button"
+                                    @click="insertKlasVariable(v.token)"
+                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[11px] font-mono font-bold text-slate-800 hover:text-blue-700 transition-colors cursor-pointer"
+                                    :title="`${v.label} (Contoh: ${v.sample})`"
+                                >
+                                    <span>{{ v.token }}</span>
+                                    <span class="font-sans font-normal text-[10px] text-slate-400">({{ v.sample }})</span>
+                                </button>
+                            </div>
+                            <div class="pt-1.5 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px]">
+                                <span class="text-slate-500 font-semibold shrink-0">Contoh Hasil:</span>
+                                <span class="font-mono font-bold text-emerald-700 truncate">{{ klasFormatPreview }}</span>
+                            </div>
+                        </div>
                     </div>
                     <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                         <input v-model="klasForm.is_default" type="checkbox" class="rounded border-slate-300 text-primary" />

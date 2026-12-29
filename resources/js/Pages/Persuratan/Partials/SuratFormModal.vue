@@ -625,7 +625,7 @@ async function handleSubmit() {
                         <div class="sm:col-span-2">
                             <div class="flex items-center justify-between mb-1">
                                 <label class="text-xs font-semibold text-slate-700">
-                                    Nomor Surat {{ isKeluar ? "*" : "(Kosongkan utk otomatis / isi sesuai pengirim)" }}
+                                    {{ isKeluar ? "Nomor Surat *" : "Nomor Surat Asli" }}
                                 </label>
                                 <button
                                     type="button"

@@ -2114,9 +2114,7 @@ class PetugasController extends Controller
         $keteranganDetail = "Pengajuan otomatis Pembayaran Gaji Petugas SPPG {$refTag}";
 
         // Buat transaksi baru
-        $tglStr = date('Ymd', strtotime($tglTransaksi));
-        $countToday = TransaksiKeuangan::whereDate('created_at', now()->toDateString())->count() + 1;
-        $nomorTrx = 'TRX-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
+        $nomorTrx = TransaksiKeuangan::generateNextNomor($unitSppg?->id, $tglTransaksi);
 
         $newTrx = TransaksiKeuangan::create([
             'unit_sppg_id' => $unitSppg?->id,

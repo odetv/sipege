@@ -48,6 +48,10 @@ const isRekeningBankMissing = computed(() =>
     Boolean(sidebarPage.props?.kasBankStatus?.missing_rekening),
 );
 const isSaldoAwalMissing = computed(() => Boolean(setupMandatoryWarning.value?.missing_saldo_awal));
+const isProposalMissing = computed(() => Boolean(setupMandatoryWarning.value?.missing_proposal));
+const proposalWarningTooltip = computed(() =>
+    isProposalMissing.value ? "Dokumen Proposal SPPG wajib diisi" : "",
+);
 const hasKasBankWarning = computed(() => isRekeningBankMissing.value || isSaldoAwalMissing.value);
 const rekeningBankWarningTooltip = computed(() => {
     const parts = [];
@@ -74,7 +78,8 @@ const dataMasterWarningCount = computed(
         (hasKpmWarning.value ? 1 : 0) +
         (hasSupplierWarning.value ? 1 : 0) +
         (isPeriodeEmpty.value ? 1 : 0) +
-        (hasKasBankWarning.value ? 1 : 0),
+        (hasKasBankWarning.value ? 1 : 0) +
+        (isProposalMissing.value ? 1 : 0),
 );
 const dataMasterWarningTooltip = computed(() =>
     [
@@ -83,6 +88,7 @@ const dataMasterWarningTooltip = computed(() =>
         supplierWarningTooltip.value,
         periodeWarningTooltip.value,
         rekeningBankWarningTooltip.value,
+        proposalWarningTooltip.value,
     ]
         .filter(Boolean)
         .join(" • "),
@@ -104,6 +110,13 @@ const persuratanWarningTooltip = computed(() => {
     return `${persuratanOpenCount.value} surat/disposisi menunggu tindak lanjut (${persuratanOverdueCount.value} melewati batas waktu)`;
 });
 const keuanganPendingCount = computed(() => Number(sidebarPage.props?.keuanganPendingCount || 0));
+const giziManualIncompleteCount = computed(() =>
+    Number(sidebarPage.props?.giziManualDokumenWarning?.incomplete_count || 0),
+);
+const giziManualWarningTooltip = computed(() => {
+    if (!giziManualIncompleteCount.value) return "";
+    return `${giziManualIncompleteCount.value} menu manual belum melengkapi 4 dokumen wajib (PO Bahan Pangan, Food Cost, Kandungan Gizi, Catatan Kerja)`;
+});
 import {
     LayoutDashboard,
     Users,
@@ -461,7 +474,8 @@ const isDataMasterActive = computed(
         isDaftarKpmActive.value ||
         isSupplierActive.value ||
         isPeriodeActive.value ||
-        isKasBankActive.value,
+        isKasBankActive.value ||
+        isProposalActive.value,
 );
 
 const isPaketLanggananActive = computed(() => {
@@ -504,7 +518,7 @@ const isPlatformBackupActive = computed(() => {
 
 const isProposalActive = computed(() => {
     try {
-        return route().current("laporan.proposal.*");
+        return route().current("proposal.*");
     } catch {
         return false;
     }
@@ -512,7 +526,7 @@ const isProposalActive = computed(() => {
 
 const isLaporanSppgActive = computed(() => {
     try {
-        return route().current("laporan.*") && !isProposalActive.value;
+        return route().current("laporan.*");
     } catch {
         return false;
     }
@@ -538,7 +552,6 @@ function getInitialMenu() {
     if (isDataMasterActive.value) return "data-master";
     if (isGiziActive.value) return "gizi";
     if (isKeuanganActive.value) return "keuangan";
-    if (isProposalActive.value) return "proposal";
     if (isLaporanSppgActive.value) return "laporan-umum";
     if (isLaporanPetugasActive.value) return "laporan-petugas";
     if (isLaporanPmActive.value) return "laporan-pm";
@@ -564,9 +577,6 @@ const isDataMasterExpanded = computed(
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKeuanganExpanded = computed(
     () => activeExpandedMenu.value === "keuangan",
-);
-const isProposalExpanded = computed(
-    () => activeExpandedMenu.value === "proposal",
 );
 const isLaporanSppgExpanded = computed(
     () => activeExpandedMenu.value === "laporan-umum",
@@ -694,14 +704,6 @@ function toggleLaporanPmMenu() {
     }
     activeExpandedMenu.value =
         activeExpandedMenu.value === "laporan-pm" ? null : "laporan-pm";
-}
-
-function toggleProposalMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "proposal" ? null : "proposal";
 }
 
 function toggleLaporanGiziMenu() {
@@ -878,7 +880,7 @@ function closeMobile() {
                     <LayoutDashboard class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Dashboard</span
@@ -922,7 +924,7 @@ function closeMobile() {
                         </div>
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Data Master</span
@@ -966,7 +968,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <UserCheck class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Petugas</span>
+                                <span class="whitespace-normal leading-snug break-words">Petugas</span>
                             </div>
                             <span
                                 v-if="isPetugasIncomplete"
@@ -990,7 +992,7 @@ function closeMobile() {
                             ]"
                         >
                             <Tag class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Kategori KPM</span>
+                            <span class="whitespace-normal leading-snug break-words">Kategori KPM</span>
                         </Link>
 
                         <!-- 3. Daftar KPM -->
@@ -1007,7 +1009,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <Users class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Daftar KPM</span>
+                                <span class="whitespace-normal leading-snug break-words">Daftar KPM</span>
                             </div>
                             <span
                                 v-if="isKpmEmpty"
@@ -1041,7 +1043,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <Store class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Supplier</span>
+                                <span class="whitespace-normal leading-snug break-words">Supplier</span>
                             </div>
                             <span
                                 v-if="isSupplierEmpty"
@@ -1075,7 +1077,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Periode</span>
+                                <span class="whitespace-normal leading-snug break-words">Periode</span>
                             </div>
                             <span
                                 v-if="isPeriodeEmpty"
@@ -1101,12 +1103,38 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <Landmark class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Kas &amp; Bank</span>
+                                <span class="whitespace-normal leading-snug break-words">Kas &amp; Bank</span>
                             </div>
                             <span
                                 v-if="hasKasBankWarning"
                                 class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
                                 :title="rekeningBankWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Wajib</span>
+                            </span>
+                        </Link>
+
+                        <!-- 7. Proposal -->
+                        <Link
+                            v-if="canModule('data_master', 'menu_proposal')"
+                            :href="route('proposal.index')"
+                            :title="proposalWarningTooltip || 'Proposal'"
+                            :class="[
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isProposalActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <BookOpen class="h-3.5 w-3.5 shrink-0" />
+                                <span class="whitespace-normal leading-snug break-words">Proposal</span>
+                            </div>
+                            <span
+                                v-if="isProposalMissing"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="proposalWarningTooltip"
                             >
                                 <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
                                 <span>Wajib</span>
@@ -1152,7 +1180,7 @@ function closeMobile() {
                     <PackageCheck class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Penerimaan</span
@@ -1185,14 +1213,34 @@ function closeMobile() {
                                 : 'px-3.5 py-2.5 gap-3',
                         ]"
                     >
-                        <UtensilsCrossed class="h-4 w-4 shrink-0" />
+                        <div class="relative shrink-0">
+                            <UtensilsCrossed class="h-4 w-4 shrink-0" />
+                            <span
+                                v-if="giziManualIncompleteCount > 0"
+                                :class="[
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
+                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                                ]"
+                            ></span>
+                        </div>
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Gizi</span
                         >
+                        <span
+                            v-if="giziManualIncompleteCount > 0 && !isGiziExpanded"
+                            :title="giziManualWarningTooltip"
+                            :class="[
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
+                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                            ]"
+                        >
+                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                            <span>{{ giziManualIncompleteCount }}</span>
+                        </span>
                         <ChevronDown
                             :class="[
                                 'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
@@ -1225,7 +1273,7 @@ function closeMobile() {
                             ]"
                         >
                             <Database class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Database Pangan</span>
+                            <span class="whitespace-normal leading-snug break-words">Database Pangan</span>
                         </Link>
 
                         <!-- Sub-menu 2: Analisa PM -->
@@ -1242,7 +1290,7 @@ function closeMobile() {
                             ]"
                         >
                             <BarChart3 class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Analisa PM</span>
+                            <span class="whitespace-normal leading-snug break-words">Analisa PM</span>
                         </Link>
 
                         <!-- Sub-menu 3: Rancang Menu (Collapsible Parent) -->
@@ -1259,7 +1307,7 @@ function closeMobile() {
                             >
                                 <div class="flex items-center gap-2 min-w-0">
                                     <UtensilsCrossed class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Rancang Menu</span>
+                                    <span class="whitespace-normal leading-snug break-words">Rancang Menu</span>
                                 </div>
                                 <ChevronDown
                                     :class="[
@@ -1294,7 +1342,7 @@ function closeMobile() {
                                     ]"
                                 >
                                     <SlidersHorizontal class="h-3 w-3 shrink-0 text-blue-600" aria-hidden="true" />
-                                    <span class="truncate">Otomatis</span>
+                                    <span class="whitespace-normal leading-snug break-words">Otomatis</span>
                                 </Link>
 
                                 <!-- Anak 2: Rancang Menu Manual -->
@@ -1311,7 +1359,7 @@ function closeMobile() {
                                     ]"
                                 >
                                     <Utensils class="h-3 w-3 shrink-0 text-blue-600" />
-                                    <span class="truncate">Manual</span>
+                                    <span class="whitespace-normal leading-snug break-words">Manual</span>
                                 </Link>
                             </div>
                         </div>
@@ -1330,7 +1378,14 @@ function closeMobile() {
                             ]"
                         >
                             <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar Menu</span>
+                            <span class="flex-1 whitespace-normal leading-snug break-words">Daftar Menu</span>
+                            <span
+                                v-if="giziManualIncompleteCount > 0"
+                                :title="giziManualWarningTooltip"
+                                class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0 tabular-nums"
+                            >
+                                {{ giziManualIncompleteCount }}
+                            </span>
                         </Link>
 
                         <!-- Sub-menu 6: Kalender Menu -->
@@ -1347,7 +1402,7 @@ function closeMobile() {
                             ]"
                         >
                             <CalendarDays class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Kalender Menu</span>
+                            <span class="whitespace-normal leading-snug break-words">Kalender Menu</span>
                         </Link>
 
                         <!-- Sub-menu 6: Resep Makanan -->
@@ -1366,7 +1421,7 @@ function closeMobile() {
                             ]"
                         >
                             <BookOpen class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Resep Makanan</span>
+                            <span class="whitespace-normal leading-snug break-words">Resep Makanan</span>
                         </Link>
                     </div>
                 </div>
@@ -1404,7 +1459,7 @@ function closeMobile() {
                         </div>
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Keuangan</span
@@ -1435,26 +1490,7 @@ function closeMobile() {
                         v-if="!isCollapsed && isKeuanganExpanded"
                         class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                        <!-- 1. Perencanaan (Paling Atas) -->
-                        <Link
-                            v-if="canModule('keuangan', 'menu_rab')"
-                            :href="route('keuangan.perencanaan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('keuangan.perencanaan') ||
-                                route().current('keuangan.rab') ||
-                                (route().current('keuangan.*') &&
-                                    (page.props.activeTab === 'perencanaan' ||
-                                        page.props.activeTab === 'rab'))
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Calculator class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Perencanaan</span>
-                        </Link>
-
-                        <!-- 2. Penyesuaian Kas -->
+                        <!-- 1. Penyesuaian Kas -->
                         <Link
                             v-if="canModule('keuangan', 'menu_penyesuaian')"
                             :href="route('keuangan.penyesuaian-kas')"
@@ -1470,7 +1506,7 @@ function closeMobile() {
                             ]"
                         >
                             <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Penyesuaian Kas</span>
+                            <span class="whitespace-normal leading-snug break-words">Penyesuaian Kas</span>
                         </Link>
 
                         <!-- 3. Pencatatan Transaksi -->
@@ -1496,7 +1532,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Pencatatan Transaksi</span>
+                                <span class="whitespace-normal leading-snug break-words">Pencatatan Transaksi</span>
                             </div>
                             <span
                                 v-if="keuanganPendingCount > 0"
@@ -1581,7 +1617,7 @@ function closeMobile() {
                     <Tag class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Label Kemasan</span
@@ -1615,7 +1651,7 @@ function closeMobile() {
                     <ShieldCheck class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Keamanan</span
@@ -1633,7 +1669,7 @@ function closeMobile() {
 
                 <!-- SECTION: LAPORAN -->
                 <div
-                    v-if="!isSuperAdmin && (canModule('proposal') || canModule('laporan') || canModule('laporan_petugas') || canModule('laporan_pm') || canModule('laporan_gizi') || canModule('laporan_penggunaan_dana') || canModule('residu'))"
+                    v-if="!isSuperAdmin && (canModule('laporan') || canModule('laporan_petugas') || canModule('laporan_pm') || canModule('laporan_gizi') || canModule('laporan_penggunaan_dana') || canModule('residu'))"
                     :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
                 >
                     <div
@@ -1648,73 +1684,6 @@ function closeMobile() {
                     >
                         Laporan
                     </p>
-                </div>
-
-                <!-- 0. Proposal (Accordion: Bulanan, Tahunan) -->
-                <div v-if="!isSuperAdmin && canModule('proposal')" class="space-y-0.5">
-                    <button
-                        type="button"
-                        @click="toggleProposalMenu"
-                        :title="isCollapsed ? 'Proposal' : ''"
-                        :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isProposalActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <BookOpen class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Proposal</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
-                                isCollapsed ? 'hidden' : 'block',
-                                isProposalExpanded ? 'rotate-180 text-primary' : '',
-                            ]"
-                        />
-                    </button>
-
-                    <div
-                        v-if="!isCollapsed && isProposalExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <Link
-                            v-if="canModule('proposal', 'menu_bulanan')"
-                            :href="route('laporan.proposal.bulanan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('laporan.proposal.bulanan')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Calendar class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Bulanan</span>
-                        </Link>
-
-                        <Link
-                            v-if="canModule('proposal', 'menu_tahunan')"
-                            :href="route('laporan.proposal.tahunan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('laporan.proposal.tahunan')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Tahunan</span>
-                        </Link>
-                    </div>
                 </div>
 
                 <!-- 1. Laporan Umum (Accordion: Harian, Mingguan) -->
@@ -1745,7 +1714,7 @@ function closeMobile() {
                         </div>
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Laporan Umum</span
@@ -1792,7 +1761,7 @@ function closeMobile() {
                         >
                             <div class="flex items-center gap-2 min-w-0">
                                 <ClipboardList class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Harian</span>
+                                <span class="whitespace-normal leading-snug break-words">Harian</span>
                             </div>
                             <span
                                 v-if="laporanHarianIncompleteCount > 0"
@@ -1816,7 +1785,7 @@ function closeMobile() {
                             ]"
                         >
                             <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Mingguan</span>
+                            <span class="whitespace-normal leading-snug break-words">Mingguan</span>
                         </Link>
                     </div>
                 </div>
@@ -1840,7 +1809,7 @@ function closeMobile() {
                         <UserCheck class="h-4 w-4 shrink-0" />
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Laporan Petugas</span
@@ -1870,7 +1839,7 @@ function closeMobile() {
                             ]"
                         >
                             <CalendarCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Kehadiran</span>
+                            <span class="whitespace-normal leading-snug break-words">Rekap Kehadiran</span>
                         </Link>
 
                         <Link
@@ -1884,7 +1853,7 @@ function closeMobile() {
                             ]"
                         >
                             <Coins class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Bonus</span>
+                            <span class="whitespace-normal leading-snug break-words">Rekap Bonus</span>
                         </Link>
 
                         <Link
@@ -1898,7 +1867,7 @@ function closeMobile() {
                             ]"
                         >
                             <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pembayaran Gaji</span>
+                            <span class="whitespace-normal leading-snug break-words">Pembayaran Gaji</span>
                         </Link>
                     </div>
                 </div>
@@ -1922,7 +1891,7 @@ function closeMobile() {
                         <Users class="h-4 w-4 shrink-0" />
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Laporan Penyaluran</span
@@ -1951,7 +1920,7 @@ function closeMobile() {
                             ]"
                         >
                             <Truck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Distribusi</span>
+                            <span class="whitespace-normal leading-snug break-words">Rekap Distribusi</span>
                         </Link>
 
                         <Link
@@ -1989,7 +1958,7 @@ function closeMobile() {
                         <Utensils class="h-4 w-4 shrink-0" />
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Laporan Gizi</span
@@ -2098,7 +2067,7 @@ function closeMobile() {
                         <FileSpreadsheet class="h-4 w-4 shrink-0" />
                         <span
                             :class="[
-                                'flex-1 truncate',
+                                'flex-1 whitespace-normal leading-snug break-words',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
                             >Laporan Keuangan</span
@@ -2127,7 +2096,7 @@ function closeMobile() {
                             ]"
                         >
                             <Calendar class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Laporan Harian</span>
+                            <span class="whitespace-normal leading-snug break-words">Laporan Harian</span>
                         </Link>
 
                         <Link
@@ -2141,7 +2110,7 @@ function closeMobile() {
                             ]"
                         >
                             <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Laporan 2 Mingguan</span>
+                            <span class="whitespace-normal leading-snug break-words">Laporan 2 Mingguan</span>
                         </Link>
 
                         <Link
@@ -2155,7 +2124,7 @@ function closeMobile() {
                             ]"
                         >
                             <Calendar class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Laporan Bulanan</span>
+                            <span class="whitespace-normal leading-snug break-words">Laporan Bulanan</span>
                         </Link>
                     </div>
                 </div>
@@ -2178,7 +2147,7 @@ function closeMobile() {
                     <Trash2 class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Laporan Residu</span
@@ -2240,7 +2209,7 @@ function closeMobile() {
                     </div>
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Aset Digital</span
@@ -2289,7 +2258,7 @@ function closeMobile() {
                     <Mail class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Surat</span
@@ -2361,7 +2330,7 @@ function closeMobile() {
                     <BookOpen class="h-4 w-4 shrink-0" :class="isPetunjukActive ? 'text-primary' : ''" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Petunjuk</span
@@ -2395,7 +2364,7 @@ function closeMobile() {
                     <DatabaseBackup class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
-                            'flex-1 truncate',
+                            'flex-1 whitespace-normal leading-snug break-words',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
                         >Cadangkan &amp; Pulihkan</span
@@ -2445,7 +2414,7 @@ function closeMobile() {
                             <Building2 class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
@@ -2477,7 +2446,7 @@ function closeMobile() {
                             <Users class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
@@ -2509,7 +2478,7 @@ function closeMobile() {
                             <CreditCard class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
@@ -2541,7 +2510,7 @@ function closeMobile() {
                             <ShieldCheck class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
@@ -2573,7 +2542,7 @@ function closeMobile() {
                             <Server class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
@@ -2605,7 +2574,7 @@ function closeMobile() {
                             <DatabaseBackup class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
-                                    'flex-1 truncate',
+                                    'flex-1 whitespace-normal leading-snug break-words',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >

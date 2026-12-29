@@ -9,6 +9,7 @@ use App\Models\WorkOrderKelompok;
 use App\Models\WorkOrderItem;
 use App\Services\MasterHistoryService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -340,9 +341,12 @@ class WorkOrderController extends Controller
 
             // Sync PurchaseOrder jika sudah ada PO terhubung
             if ($workOrder->purchaseOrder) {
-                $tglStr = str_replace('-', '', $validated['tanggal_distribusi']);
-                $nomorPo = 'PO-' . $tglStr . '-' . str_pad($workOrder->id, 3, '0', STR_PAD_LEFT);
-                $workOrder->purchaseOrder->update([
+                $existingPo = $workOrder->purchaseOrder;
+                $poDateMatches = $existingPo->tanggal && $existingPo->tanggal->format('Y-m-d') === $validated['tanggal_distribusi'];
+                $nomorPo = ($poDateMatches && !empty($existingPo->nomor_po))
+                    ? $existingPo->nomor_po
+                    : \App\Models\PurchaseOrder::generateNextNomor($unitSppg->id, $validated['tanggal_distribusi']);
+                $existingPo->update([
                     'tanggal' => $validated['tanggal_distribusi'],
                     'nomor_po' => $nomorPo,
                     'catatan' => 'Dibuat dari ' . $workOrder->nomor_wo . ' - ' . $workOrder->nama_menu,
@@ -519,7 +523,13 @@ class WorkOrderController extends Controller
             'diajukan_pada' => Carbon::now(),
         ]);
 
-        return back()->with('success', "Work Order {$workOrder->nomor_wo} berhasil diajukan ke Keuangan.");
+        if ($workOrder->purchaseOrder && $workOrder->purchaseOrder->status_po === 'Draft PO') {
+            $workOrder->purchaseOrder->update([
+                'status_po' => 'Menunggu Verifikasi',
+            ]);
+        }
+
+        return back()->with('success', "Work Order {$workOrder->nomor_wo} berhasil diajukan ke Keuangan (Pencatatan Transaksi).");
     }
 
     /**
@@ -707,5 +717,519 @@ class WorkOrderController extends Controller
         });
 
         return back()->with('success', "Work Order {$workOrder->nomor_wo} berhasil dihapus.");
+    }
+
+    /**
+     * Upload dokumen wajib untuk Work Order metode manual (PO Bahan Pangan, Food Cost, Kandungan Gizi, Catatan Kerja).
+     * Format diizinkan: Excel (.xls/.xlsx), Word (.doc/.docx), PDF (.pdf). Maksimal 100 KB per file.
+     */
+    public function uploadManualDokumen(Request $request, $id): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unit SPPG belum terdaftar.'], 403);
+            }
+            return back()->with('error', 'Unit SPPG belum terdaftar.');
+        }
+
+        $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+            ->where(function ($query) use ($id) {
+                $idStr = (string) $id;
+                if (is_numeric($idStr)) {
+                    $query->where('id', (int) $idStr);
+                } elseif (\Illuminate\Support\Str::isUuid($idStr)) {
+                    $query->where('uuid', $idStr);
+                } else {
+                    $query->where('nomor_wo', $idStr);
+                }
+            })
+            ->firstOrFail();
+
+        $allowedSlots = ['po_bahan', 'food_cost', 'kandungan_gizi', 'catatan_kerja'];
+        $labels = [
+            'po_bahan' => 'PO Bahan Pangan',
+            'food_cost' => 'Food Cost',
+            'kandungan_gizi' => 'Kandungan Gizi',
+            'catatan_kerja' => 'Catatan Kerja',
+        ];
+
+        $isBatch = $request->hasFile('files') || $request->has('remove_slots');
+        $docs = is_array($workOrder->manual_dokumen) ? $workOrder->manual_dokumen : [];
+        $targetDir = "work-orders/manual-dokumen/{$unitSppg->id}/{$workOrder->id}";
+
+        if ($isBatch) {
+            $request->validate([
+                'files' => ['nullable', 'array'],
+                'files.*' => ['nullable', 'file', 'mimes:xls,xlsx,doc,docx,pdf', 'max:10240'],
+                'remove_slots' => ['nullable', 'array'],
+                'remove_slots.*' => ['string', 'in:po_bahan,food_cost,kandungan_gizi,catatan_kerja'],
+            ], [
+                'files.*.mimes' => 'Format file harus Excel (.xls/.xlsx), Word (.doc/.docx), atau PDF (.pdf).',
+                'files.*.max' => 'Ukuran file maksimal 10 MB sebelum dikompres.',
+            ]);
+
+            $removeSlots = is_array($request->input('remove_slots')) ? $request->input('remove_slots') : [];
+            $uploadedFiles = $request->file('files', []);
+
+            $nextDocs = $docs;
+            foreach ($removeSlots as $rmSlot) {
+                if (in_array($rmSlot, $allowedSlots, true) && !array_key_exists($rmSlot, $uploadedFiles)) {
+                    unset($nextDocs[$rmSlot]);
+                }
+            }
+
+            $prepared = [];
+            $cleanupTemps = function () use (&$prepared) {
+                foreach ($prepared as $item) {
+                    if (!empty($item['tempPath']) && file_exists($item['tempPath'])) {
+                        @unlink($item['tempPath']);
+                    }
+                }
+            };
+
+            foreach ($uploadedFiles as $slotKey => $uploadedFile) {
+                if (!in_array($slotKey, $allowedSlots, true) || !$uploadedFile) {
+                    continue;
+                }
+                $res = $this->prepareManualDokumenUpload($uploadedFile);
+                if (!$res['ok']) {
+                    $cleanupTemps();
+                    if ($request->expectsJson()) {
+                        return response()->json(['message' => $res['error']], 422);
+                    }
+                    return back()->withErrors(['file' => $res['error']]);
+                }
+                $prepared[$slotKey] = array_merge($res, ['uploadedFile' => $uploadedFile]);
+                $nextDocs[$slotKey] = [
+                    'path' => 'pending',
+                    'name' => $uploadedFile->getClientOriginalName(),
+                    'size' => $res['finalSize'],
+                    'ext' => $res['ext'],
+                    'uploaded_at' => Carbon::now()->toIso8601String(),
+                ];
+            }
+
+            $missingLabels = [];
+            foreach ($allowedSlots as $reqSlot) {
+                if (empty($nextDocs[$reqSlot]['path'])) {
+                    $missingLabels[] = $labels[$reqSlot] ?? $reqSlot;
+                }
+            }
+            if (!empty($missingLabels)) {
+                $cleanupTemps();
+                $errMsg = 'Harap lengkapi seluruh 4 dokumen wajib sebelum menyimpan (' . implode(', ', $missingLabels) . ' belum terisi).';
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $errMsg], 422);
+                }
+                return back()->withErrors(['file' => $errMsg]);
+            }
+
+            foreach ($removeSlots as $rmSlot) {
+                if (!empty($docs[$rmSlot]['path']) && empty($prepared[$rmSlot])) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($docs[$rmSlot]['path']);
+                }
+            }
+
+            foreach ($prepared as $slotKey => $item) {
+                if (!empty($docs[$slotKey]['path'])) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($docs[$slotKey]['path']);
+                }
+                $filename = $slotKey . '_' . time() . '_' . \Illuminate\Support\Str::random(6) . '.' . $item['ext'];
+                if ($item['wasCompressed'] && !empty($item['tempPath'])) {
+                    $path = "{$targetDir}/{$filename}";
+                    \Illuminate\Support\Facades\Storage::disk('public')->put($path, file_get_contents($item['tempPath']));
+                    @unlink($item['tempPath']);
+                } else {
+                    $path = $item['uploadedFile']->storeAs($targetDir, $filename, 'public');
+                }
+                $nextDocs[$slotKey]['path'] = $path;
+            }
+
+            $workOrder->update(['manual_dokumen' => $nextDocs]);
+            $message = "Seluruh dokumen wajib {$workOrder->nomor_wo} berhasil disimpan.";
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'manual_dokumen' => $nextDocs,
+                ]);
+            }
+
+            return back()->with('success', $message);
+        }
+
+        $validated = $request->validate([
+            'slot' => ['required', 'string', 'in:po_bahan,food_cost,kandungan_gizi,catatan_kerja'],
+            'file' => ['required', 'file', 'mimes:xls,xlsx,doc,docx,pdf', 'max:10240'],
+        ], [
+            'slot.required' => 'Jenis dokumen wajib dipilih.',
+            'slot.in' => 'Jenis dokumen tidak valid.',
+            'file.required' => 'File dokumen wajib dipilih.',
+            'file.mimes' => 'Format file harus Excel (.xls/.xlsx), Word (.doc/.docx), atau PDF (.pdf).',
+            'file.max' => 'Ukuran file maksimal 10 MB sebelum dikompres.',
+        ]);
+
+        $file = $request->file('file');
+        $res = $this->prepareManualDokumenUpload($file);
+        if (!$res['ok']) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $res['error']], 422);
+            }
+            return back()->withErrors(['file' => $res['error']]);
+        }
+
+        $slot = $validated['slot'];
+        if (!empty($docs[$slot]['path'])) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($docs[$slot]['path']);
+        }
+
+        $ext = $res['ext'];
+        $originalSize = $res['originalSize'];
+        $finalSize = $res['finalSize'];
+        $wasCompressed = $res['wasCompressed'];
+        $filename = $slot . '_' . time() . '_' . \Illuminate\Support\Str::random(6) . '.' . $ext;
+        if ($wasCompressed && !empty($res['tempPath'])) {
+            $path = "{$targetDir}/{$filename}";
+            \Illuminate\Support\Facades\Storage::disk('public')->put($path, file_get_contents($res['tempPath']));
+            @unlink($res['tempPath']);
+        } else {
+            $path = $file->storeAs($targetDir, $filename, 'public');
+        }
+
+        $docs[$slot] = [
+            'path' => $path,
+            'name' => $file->getClientOriginalName(),
+            'size' => $finalSize,
+            'ext' => $ext,
+            'uploaded_at' => Carbon::now()->toIso8601String(),
+        ];
+
+        $workOrder->update(['manual_dokumen' => $docs]);
+
+        $slotLabel = $labels[$slot] ?? $slot;
+        $message = $wasCompressed
+            ? "Dokumen {$slotLabel} dikompres (" . (int) ceil($originalSize / 1024) . " KB -> " . (int) ceil($finalSize / 1024) . " KB) dan berhasil diunggah."
+            : "Dokumen {$slotLabel} untuk {$workOrder->nomor_wo} berhasil diunggah.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'compressed' => $wasCompressed,
+                'original_size' => $originalSize,
+                'final_size' => $finalSize,
+                'manual_dokumen' => $docs,
+            ]);
+        }
+
+        return back()->with('success', $message);
+    }
+
+    private function prepareManualDokumenUpload(\Illuminate\Http\UploadedFile $file): array
+    {
+        $ext = strtolower($file->getClientOriginalExtension());
+        $originalSize = (int) $file->getSize();
+
+        if ($originalSize <= 102400) {
+            return [
+                'ok' => true,
+                'ext' => $ext,
+                'originalSize' => $originalSize,
+                'finalSize' => $originalSize,
+                'wasCompressed' => false,
+                'tempPath' => null,
+            ];
+        }
+
+        if (in_array($ext, ['xlsx', 'docx'], true)) {
+            $compressedTempPath = tempnam(sys_get_temp_dir(), 'wo_doc_');
+            $ok = $this->compressOfficeZipToMaxBytes($file->getRealPath(), $compressedTempPath, 102400);
+            if (!$ok || !file_exists($compressedTempPath) || filesize($compressedTempPath) > 102400) {
+                $bestKb = ($compressedTempPath && file_exists($compressedTempPath))
+                    ? (int) ceil(filesize($compressedTempPath) / 1024)
+                    : (int) ceil($originalSize / 1024);
+                if ($compressedTempPath && file_exists($compressedTempPath)) {
+                    @unlink($compressedTempPath);
+                }
+                return [
+                    'ok' => false,
+                    'error' => "File " . strtoupper($ext) . " hasil kompresi masih {$bestKb} KB (melebihi batas 100 KB).",
+                ];
+            }
+            return [
+                'ok' => true,
+                'ext' => $ext,
+                'originalSize' => $originalSize,
+                'finalSize' => (int) filesize($compressedTempPath),
+                'wasCompressed' => true,
+                'tempPath' => $compressedTempPath,
+            ];
+        }
+
+        $errMsg = in_array($ext, ['xls', 'doc'], true)
+            ? "File " . strtoupper($ext) . " melebihi 100 KB. Simpan sebagai .xlsx, .docx, atau .pdf agar dapat dikompres otomatis."
+            : 'Ukuran file maksimal 100 KB per file.';
+
+        return [
+            'ok' => false,
+            'error' => $errMsg,
+        ];
+    }
+
+    /**
+     * Kompres berkas Office Open XML (.xlsx / .docx) agar <= maxBytes dengan DEFLATE level 9 dan pengecilan gambar media.
+     */
+    private function compressOfficeZipToMaxBytes(string $sourcePath, string $destPath, int $maxBytes): bool
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            return false;
+        }
+
+        $passes = [
+            ['compressMedia' => false, 'maxDim' => 0, 'jpegQuality' => 80, 'paletteColors' => 0],
+            ['compressMedia' => true, 'maxDim' => 480, 'jpegQuality' => 65, 'paletteColors' => 128],
+            ['compressMedia' => true, 'maxDim' => 300, 'jpegQuality' => 45, 'paletteColors' => 64],
+            ['compressMedia' => true, 'maxDim' => 180, 'jpegQuality' => 28, 'paletteColors' => 32],
+        ];
+
+        foreach ($passes as $pass) {
+            $srcZip = new \ZipArchive();
+            if ($srcZip->open($sourcePath) !== true) {
+                return false;
+            }
+
+            $outZip = new \ZipArchive();
+            if ($outZip->open($destPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                $srcZip->close();
+                return false;
+            }
+
+            for ($i = 0; $i < $srcZip->numFiles; $i++) {
+                $name = $srcZip->getNameIndex($i);
+                if ($name === false) {
+                    continue;
+                }
+                if (str_starts_with($name, 'docProps/thumbnail.')) {
+                    continue;
+                }
+                if (str_ends_with($name, '/')) {
+                    $outZip->addEmptyDir($name);
+                    continue;
+                }
+
+                $content = $srcZip->getFromIndex($i);
+                if ($content === false) {
+                    continue;
+                }
+
+                if (
+                    $pass['compressMedia'] &&
+                    function_exists('imagecreatefromstring') &&
+                    (str_starts_with($name, 'xl/media/') || str_starts_with($name, 'word/media/'))
+                ) {
+                    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+                    if (in_array($ext, ['png', 'jpg', 'jpeg'], true)) {
+                        $compressedImg = $this->compressEmbeddedOfficeImage($content, $ext, $pass['maxDim'], $pass['jpegQuality'], $pass['paletteColors']);
+                        if ($compressedImg !== null && strlen($compressedImg) < strlen($content)) {
+                            $content = $compressedImg;
+                        }
+                    }
+                }
+
+                $outZip->addFromString($name, $content);
+                $idx = $outZip->numFiles - 1;
+                if ($idx >= 0) {
+                    $outZip->setCompressionIndex($idx, \ZipArchive::CM_DEFLATE, 9);
+                }
+            }
+
+            $srcZip->close();
+            $outZip->close();
+
+            clearstatcache(true, $destPath);
+            if (file_exists($destPath) && filesize($destPath) <= $maxBytes) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function compressEmbeddedOfficeImage(string $rawBytes, string $ext, int $maxDim, int $jpegQuality, int $paletteColors): ?string
+    {
+        $im = @imagecreatefromstring($rawBytes);
+        if (!$im) {
+            return null;
+        }
+
+        $w = imagesx($im);
+        $h = imagesy($im);
+        if ($w <= 0 || $h <= 0) {
+            imagedestroy($im);
+            return null;
+        }
+
+        $largest = max($w, $h);
+        $flattenWhite = $ext === 'png' && $paletteColors > 0 && $paletteColors <= 64;
+        $target = $im;
+
+        if (($maxDim > 0 && $largest > $maxDim) || $flattenWhite) {
+            $scale = ($maxDim > 0 && $largest > $maxDim) ? ($maxDim / $largest) : 1.0;
+            $newW = max(1, (int) round($w * $scale));
+            $newH = max(1, (int) round($h * $scale));
+            $resized = imagecreatetruecolor($newW, $newH);
+            if ($ext === 'png' && !$flattenWhite) {
+                imagealphablending($resized, false);
+                imagesavealpha($resized, true);
+                $transparent = imagecolorallocatealpha($resized, 255, 255, 255, 127);
+                imagefilledrectangle($resized, 0, 0, $newW, $newH, $transparent);
+            } else {
+                imagealphablending($resized, true);
+                $white = imagecolorallocate($resized, 255, 255, 255);
+                imagefilledrectangle($resized, 0, 0, $newW, $newH, $white);
+            }
+            imagecopyresampled($resized, $im, 0, 0, 0, 0, $newW, $newH, $w, $h);
+            imagedestroy($im);
+            $target = $resized;
+        }
+
+        ob_start();
+        if ($ext === 'png') {
+            if ($flattenWhite) {
+                @imagetruecolortopalette($target, false, $paletteColors);
+            }
+            imagepng($target, null, 9);
+        } else {
+            imagejpeg($target, null, $jpegQuality);
+        }
+        $out = ob_get_clean();
+        imagedestroy($target);
+
+        return ($out !== false && strlen($out) > 0) ? $out : null;
+    }
+
+    /**
+     * Hapus salah satu dokumen wajib Work Order metode manual.
+     */
+    public function deleteManualDokumen(Request $request, $id, string $slot): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unit SPPG belum terdaftar.'], 403);
+            }
+            return back()->with('error', 'Unit SPPG belum terdaftar.');
+        }
+
+        if (!in_array($slot, ['po_bahan', 'food_cost', 'kandungan_gizi', 'catatan_kerja'], true)) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Jenis dokumen tidak valid.'], 422);
+            }
+            return back()->with('error', 'Jenis dokumen tidak valid.');
+        }
+
+        $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+            ->where(function ($query) use ($id) {
+                $idStr = (string) $id;
+                if (is_numeric($idStr)) {
+                    $query->where('id', (int) $idStr);
+                } elseif (\Illuminate\Support\Str::isUuid($idStr)) {
+                    $query->where('uuid', $idStr);
+                } else {
+                    $query->where('nomor_wo', $idStr);
+                }
+            })
+            ->firstOrFail();
+
+        $docs = is_array($workOrder->manual_dokumen) ? $workOrder->manual_dokumen : [];
+        if (!empty($docs[$slot]['path'])) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($docs[$slot]['path']);
+        }
+        unset($docs[$slot]);
+
+        $workOrder->update(['manual_dokumen' => $docs]);
+
+        $labels = [
+            'po_bahan' => 'PO Bahan Pangan',
+            'food_cost' => 'Food Cost',
+            'kandungan_gizi' => 'Kandungan Gizi',
+            'catatan_kerja' => 'Catatan Kerja',
+        ];
+        $slotLabel = $labels[$slot] ?? $slot;
+        $message = "Dokumen {$slotLabel} pada {$workOrder->nomor_wo} berhasil dihapus.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'manual_dokumen' => $docs,
+            ]);
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Download dokumen wajib Work Order metode manual (hanya download, tanpa expose path/ID).
+     */
+    public function downloadManualDokumen(Request $request, $id, string $slot)
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG belum terdaftar.');
+        }
+
+        if (!in_array($slot, ['po_bahan', 'food_cost', 'kandungan_gizi', 'catatan_kerja'], true)) {
+            abort(404, 'Jenis dokumen tidak valid.');
+        }
+
+        $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+            ->where(function ($query) use ($id) {
+                $idStr = (string) $id;
+                if (\Illuminate\Support\Str::isUuid($idStr)) {
+                    $query->where('uuid', $idStr);
+                } elseif (is_numeric($idStr)) {
+                    $query->where('id', (int) $idStr);
+                } else {
+                    $query->where('nomor_wo', $idStr);
+                }
+            })
+            ->firstOrFail();
+
+        $docs = is_array($workOrder->manual_dokumen) ? $workOrder->manual_dokumen : [];
+        $entry = $docs[$slot] ?? null;
+
+        if (empty($entry['path']) || !\Illuminate\Support\Facades\Storage::disk('public')->exists($entry['path'])) {
+            abort(404, 'File dokumen tidak ditemukan.');
+        }
+
+        $downloadName = $entry['name'] ?? ($slot . '.' . ($entry['ext'] ?? 'pdf'));
+        $safeName = str_replace(['"', "\r", "\n", '/', '\\'], '_', $downloadName);
+        $ext = strtolower((string) ($entry['ext'] ?? pathinfo($entry['path'], PATHINFO_EXTENSION)));
+
+        if ($request->boolean('preview') && $ext === 'pdf') {
+            return \Illuminate\Support\Facades\Storage::disk('public')->response(
+                $entry['path'],
+                $safeName,
+                [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $safeName . '"',
+                ]
+            );
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->download(
+            $entry['path'],
+            $safeName,
+            ['Content-Disposition' => 'attachment; filename="' . $safeName . '"']
+        );
     }
 }

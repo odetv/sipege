@@ -105,6 +105,32 @@ class PersuratanController extends Controller
         return $clean !== '' ? strtoupper($clean) : 'UNIT';
     }
 
+    private function resolveSingkatanSppg(?UnitSppg $unitSppg, ?SettingKopDokumen $kopConfig): string
+    {
+        $nama = trim((string) ($unitSppg?->nama ?: $kopConfig?->nama_sppg ?: ''));
+        if ($nama !== '') {
+            $rest = preg_replace('/^\s*sppg\b[\s.\-_]*/i', '', $nama);
+            $tokens = preg_split('/[\s,.\-_\/]+/', trim((string) $rest), -1, PREG_SPLIT_NO_EMPTY);
+            $abbr = '';
+            foreach ($tokens as $tok) {
+                $clean = preg_replace('/[^A-Za-z0-9]/', '', $tok);
+                if ($clean === '') {
+                    continue;
+                }
+                if (ctype_digit($clean)) {
+                    $abbr .= $clean;
+                } else {
+                    $abbr .= strtoupper(substr($clean, 0, 1));
+                }
+            }
+            if ($abbr !== '') {
+                return 'SPPG.' . $abbr;
+            }
+        }
+
+        return 'SPPG.' . $this->resolveKodeUnit($unitSppg, $kopConfig);
+    }
+
     private function buildNextNumberPayload(
         int $unitId,
         ?UnitSppg $unitSppg,
@@ -139,12 +165,15 @@ class PersuratanController extends Controller
         // Pastikan tidak bentrok jika nomor surat sudah terpakai secara manual
         $safety = 0;
         $kodeUnit = $this->resolveKodeUnit($unitSppg, $kopConfig);
+        $singkatanSppg = $this->resolveSingkatanSppg($unitSppg, $kopConfig);
+        $normalizedFormat = str_replace('SPPG-{KODE_UNIT}', '{SINGKATAN_SPPG}', $format);
         $formatted = '';
 
         while ($safety < 100) {
             $paddedNo = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
-            $candidate = strtr($format, [
+            $candidate = strtr($normalizedFormat, [
                 '{NO}' => $paddedNo,
+                '{SINGKATAN_SPPG}' => $singkatanSppg,
                 '{KODE_UNIT}' => $kodeUnit,
                 '{KLASIFIKASI}' => strtoupper($kategoriKode ?: 'UM'),
                 '{BULAN_ROMAWI}' => $this->romanMonth($bulan),
@@ -169,8 +198,9 @@ class PersuratanController extends Controller
 
         if ($formatted === '') {
             $paddedNo = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
-            $formatted = strtr($format, [
+            $formatted = strtr($normalizedFormat, [
                 '{NO}' => $paddedNo,
+                '{SINGKATAN_SPPG}' => $singkatanSppg,
                 '{KODE_UNIT}' => $kodeUnit,
                 '{KLASIFIKASI}' => strtoupper($kategoriKode ?: 'UM'),
                 '{BULAN_ROMAWI}' => $this->romanMonth($bulan),
@@ -184,7 +214,8 @@ class PersuratanController extends Controller
             'nomor_urut' => $nextUrut,
             'tahun_surat' => $tahun,
             'kode_unit' => $kodeUnit,
-            'format_nomor' => $format,
+            'singkatan_sppg' => $singkatanSppg,
+            'format_nomor' => $normalizedFormat,
         ];
     }
 

@@ -29,9 +29,8 @@ const EXACT_ROUTE_META = [
     // Operasional -> Menu Utama
     { match: "penerimaan.*", trail: ["Penerimaan"], title: "Penerimaan", description: "Pencatatan penerimaan bahan baku dan barang operasional SPPG." },
 
-    // Proposal, Laporan Umum, Laporan Gizi & Laporan Keuangan
-    { match: "laporan.proposal.bulanan", trail: ["Proposal", "Bulanan"], title: "Proposal Bulanan", description: "Penyusunan dokumen proposal bulanan unit SPPG." },
-    { match: "laporan.proposal.tahunan", trail: ["Proposal", "Tahunan"], title: "Proposal Tahunan", description: "Penyusunan dokumen proposal tahunan unit SPPG." },
+    // Data Master -> Proposal
+    { match: "proposal.*", trail: ["Data Master", "Proposal"], title: "Proposal", description: "Penyusunan dokumen proposal resmi SPPG serta perencanaan RAB Bulanan & Tahunan." },
     { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan Umum", "Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
     { match: "laporan.*", trail: ["Laporan Umum", "Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
     { match: "laporan-gizi.pemeriksaan-bahan-pangan", trail: ["Laporan Gizi", "Cheklist Pemeriksaan Bahan Pangan"], title: "Cheklist Pemeriksaan Bahan Pangan", description: "Verifikasi mutu dan kelayakan bahan pangan yang diterima SPPG." },

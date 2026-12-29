@@ -14,7 +14,7 @@ class HandleInertiaRequests extends Middleware
         if (!$unitId) {
             return;
         }
-        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'kpm_spk_warn', 'persuratan_warn'];
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'kpm_spk_warn', 'persuratan_warn', 'setup_warn', 'gizi_manual_warn', 'keuangan_pending'];
         $targets = $bucket ? [$bucket] : $all;
         foreach ($targets as $b) {
             Cache::forget("inertia_v1_{$b}_{$unitId}");
@@ -274,7 +274,7 @@ class HandleInertiaRequests extends Middleware
                 ? Cache::remember("inertia_v1_kpm_spk_warn_{$unitId}", 300, fn () => $this->getKpmSpkWarning($unitId))
                 : null,
             'setupMandatoryWarning' => fn () => (!$skipUnitContext && $user && $unitId)
-                ? $this->getSetupMandatoryWarning($unitId)
+                ? Cache::remember("inertia_v1_setup_warn_{$unitId}", 300, fn () => $this->getSetupMandatoryWarning($unitId))
                 : null,
             'yayasanMitraWarning' => fn () => (!$skipUnitContext && $user && $unitSppg)
                 ? [
@@ -286,34 +286,39 @@ class HandleInertiaRequests extends Middleware
             'persuratanWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_persuratan_warn_{$unitId}", 180, fn () => $this->getPersuratanWarning($unitId))
                 : null,
+            'giziManualDokumenWarning' => fn () => (!$skipUnitContext && $user && $unitId)
+                ? Cache::remember("inertia_v1_gizi_manual_warn_{$unitId}", 300, fn () => $this->getGiziManualDokumenWarning($unitId))
+                : null,
             'keuanganPendingCount' => function () use ($user, $unitId, $skipUnitContext) {
                 if ($skipUnitContext || !$user || !$unitId || !SchemaCache::hasTable('transaksi_keuangans')) {
                     return 0;
                 }
-                try {
-                    $baseQuery = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitId)
-                        ->whereIn('status', ['Tertunda', 'Ditunda']);
+                return Cache::remember("inertia_v1_keuangan_pending_{$unitId}", 180, function () use ($unitId) {
+                    try {
+                        $baseQuery = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitId)
+                            ->whereIn('status', ['Tertunda', 'Ditunda']);
 
-                    if (!SchemaCache::hasColumn('transaksi_keuangans', 'batch_uuid')) {
-                        return (int) $baseQuery->count();
+                        if (!SchemaCache::hasColumn('transaksi_keuangans', 'batch_uuid')) {
+                            return (int) $baseQuery->count();
+                        }
+
+                        $singleCount = (clone $baseQuery)
+                            ->where(function ($q) {
+                                $q->whereNull('batch_uuid')->orWhere('batch_uuid', '');
+                            })
+                            ->count();
+
+                        $batchCount = (clone $baseQuery)
+                            ->whereNotNull('batch_uuid')
+                            ->where('batch_uuid', '!=', '')
+                            ->distinct()
+                            ->count('batch_uuid');
+
+                        return (int) ($singleCount + $batchCount);
+                    } catch (\Throwable) {
+                        return 0;
                     }
-
-                    $singleCount = (clone $baseQuery)
-                        ->where(function ($q) {
-                            $q->whereNull('batch_uuid')->orWhere('batch_uuid', '');
-                        })
-                        ->count();
-
-                    $batchCount = (clone $baseQuery)
-                        ->whereNotNull('batch_uuid')
-                        ->where('batch_uuid', '!=', '')
-                        ->distinct()
-                        ->count('batch_uuid');
-
-                    return (int) ($singleCount + $batchCount);
-                } catch (\Throwable) {
-                    return 0;
-                }
+                });
             },
         ];
     }
@@ -520,12 +525,74 @@ class HandleInertiaRequests extends Middleware
             $missingSaldoAwal = SchemaCache::hasTable('keuangan_saldo_awals')
                 && !\App\Models\KeuanganSaldoAwal::where('unit_sppg_id', $unitId)->exists();
 
+            $missingProposal = SchemaCache::hasTable('proposals')
+                && !\App\Models\Proposal::where('unit_sppg_id', $unitId)
+                    ->where('is_completed', true)
+                    ->exists();
+
             return [
                 'missing_periode' => $missingPeriode,
                 'missing_petugas' => $missingPetugas,
                 'missing_petugas_roles' => $missingPetugasRoles,
                 'missing_saldo_awal' => $missingSaldoAwal,
-                'has_warning' => $missingPeriode || $missingPetugas || $missingSaldoAwal,
+                'missing_proposal' => $missingProposal,
+                'has_warning' => $missingPeriode || $missingPetugas || $missingSaldoAwal || $missingProposal,
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Periksa kelengkapan 4 dokumen wajib untuk Work Order metode manual
+     * (PO Bahan Pangan, Food Cost, Kandungan Gizi, Catatan Kerja).
+     */
+    protected function getGiziManualDokumenWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        try {
+            if (!SchemaCache::hasTable('work_orders') || !SchemaCache::hasColumn('work_orders', 'manual_dokumen')) {
+                return null;
+            }
+
+            $manualWos = \App\Models\WorkOrder::where('unit_sppg_id', $unitId)
+                ->where('metode_wo', 'manual')
+                ->orderBy('tanggal_distribusi', 'desc')
+                ->get(['id', 'nomor_wo', 'nama_menu', 'tanggal_distribusi', 'manual_dokumen']);
+
+            $requiredSlots = ['po_bahan', 'food_cost', 'kandungan_gizi', 'catatan_kerja'];
+            $incompleteCount = 0;
+            $incompleteMenus = [];
+
+            foreach ($manualWos as $wo) {
+                $docs = is_array($wo->manual_dokumen) ? $wo->manual_dokumen : [];
+                $missingCount = 0;
+                foreach ($requiredSlots as $slot) {
+                    if (empty($docs[$slot]['path'])) {
+                        $missingCount++;
+                    }
+                }
+                if ($missingCount > 0) {
+                    $incompleteCount++;
+                    if (count($incompleteMenus) < 5) {
+                        $incompleteMenus[] = [
+                            'id' => $wo->id,
+                            'nomor_wo' => $wo->nomor_wo,
+                            'nama_menu' => $wo->nama_menu,
+                            'missing_count' => $missingCount,
+                        ];
+                    }
+                }
+            }
+
+            return [
+                'has_warning' => $incompleteCount > 0,
+                'incomplete_count' => $incompleteCount,
+                'total_manual_count' => $manualWos->count(),
+                'incomplete_menus' => $incompleteMenus,
             ];
         } catch (\Throwable) {
             return null;

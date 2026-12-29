@@ -221,6 +221,7 @@ const pageTitle = computed(() => {
             <GiziDaftarMenuTab
                 v-if="activeSubMenu === 'daftar-menu'"
                 :work-orders-list="workOrdersList"
+                :pejabat-sppg="pejabatSppg"
                 @open-rancang-menu="selectSubMenu('rancang-menu')"
             />
 

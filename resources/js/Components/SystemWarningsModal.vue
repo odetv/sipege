@@ -145,6 +145,26 @@ const warningItems = computed(() => {
         }
     }
 
+    const gmWarn = page.props?.giziManualDokumenWarning;
+    if (gmWarn && gmWarn.has_warning && Number(gmWarn.incomplete_count || 0) > 0) {
+        const menuList = Array.isArray(gmWarn.incomplete_menus) ? gmWarn.incomplete_menus : [];
+        const menuNames = menuList
+            .map((m) => `${m.nama_menu || m.nomor_wo} (kurang ${m.missing_count})`)
+            .join(", ");
+        items.push({
+            id: "gizi_manual_dokumen",
+            priorityRank: 0,
+            title: `${gmWarn.incomplete_count} Menu Manual Belum Lengkap Dokumen Wajib`,
+            statusLabel: "Wajib",
+            tone: "rose",
+            description: `Menu rancang manual wajib melengkapi 4 dokumen (PO Bahan Pangan, Food Cost, Kandungan Gizi, Catatan Kerja) berformat Excel/Word/PDF maks. 100 KB.${menuNames ? ` Menu: ${menuNames}.` : ""}`,
+            actionLabel: "Lengkapi di Daftar Menu",
+            href: can("gizi", "menu_daftar_menu")
+                ? resolveRouteHref("gizi.daftar-menu")
+                : null,
+        });
+    }
+
     const supWarn = page.props?.supplierWarning;
     if (supWarn && supWarn.has_warning) {
         if (supWarn.is_empty) {
@@ -252,6 +272,22 @@ const warningItems = computed(() => {
             actionLabel: "Isi Saldo Awal",
             href: can("data_master", "menu_kas_bank")
                 ? resolveRouteHref("kas-bank.index")
+                : null,
+        });
+    }
+
+    if (setupWarn?.missing_proposal) {
+        items.push({
+            id: "proposal_empty",
+            priorityRank: 0,
+            title: "Dokumen Proposal SPPG Belum Diisi",
+            statusLabel: "Wajib",
+            tone: "rose",
+            description:
+                "Dokumen Proposal Unit SPPG dan perencanaan RAB belum dilengkapi/disimpan. Lengkapi pada menu Data Master > Proposal.",
+            actionLabel: "Lengkapi Proposal",
+            href: can("data_master", "menu_proposal")
+                ? resolveRouteHref("proposal.index")
                 : null,
         });
     }

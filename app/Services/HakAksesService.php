@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Cache;
 
 class HakAksesService
 {
-    public const CACHE_KEY = 'sipege_hak_akses_config_v6';
+    public const CACHE_KEY = 'sipege_hak_akses_config_v7';
     public const CATEGORY = 'hak_akses';
 
     /** @var array<string, array<string, mixed>> */
@@ -88,7 +88,7 @@ class HakAksesService
                 'data_master' => self::buildModuleDefault(
                     key: 'data_master',
                     label: 'Data Master',
-                    description: 'Petugas, Kategori KPM, Daftar KPM, Supplier, Periode, dan Kas & Bank.',
+                    description: 'Petugas, Kategori KPM, Daftar KPM, Supplier, Periode, Kas & Bank, dan Proposal.',
                     group: 'utama',
                     roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
                     pakets: $allPakets,
@@ -102,6 +102,7 @@ class HakAksesService
                         'menu_supplier' => ['label' => 'Sub-menu: Supplier', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'menu_periode' => ['label' => 'Sub-menu: Periode', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'menu_kas_bank' => ['label' => 'Sub-menu: Kas & Bank (Rekening Bank & Saldo Awal)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
+                        'menu_proposal' => ['label' => 'Sub-menu: Proposal (Dokumen Proposal & RAB)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'create' => ['label' => 'Tambah Data Master Baru', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'update' => ['label' => 'Ubah Data / Status / Penyesuaian / Rekening Utama', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                         'delete' => ['label' => 'Hapus Data Master', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
@@ -149,6 +150,7 @@ class HakAksesService
                         'menu_resep' => ['label' => 'Sub-menu: Resep Makanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
                         'create' => ['label' => 'Buat / Duplikasi Work Order & Tambah Resep', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
                         'update' => ['label' => 'Ubah Work Order, Status WO & Resep', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
+                        'manual_dokumen' => ['label' => 'Unggah & Hapus Dokumen Wajib Menu Manual (PO, Food Cost, Gizi, Catatan Kerja)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
                         'delete' => ['label' => 'Hapus Work Order & Resep', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
                         'submit_finance' => ['label' => 'Ajukan Work Order ke Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_KEPALA_SPPG]],
                     ]
@@ -156,7 +158,7 @@ class HakAksesService
                 'keuangan' => self::buildModuleDefault(
                     key: 'keuangan',
                     label: 'Keuangan',
-                    description: 'Persetujuan, Penyesuaian, RAB, Pembelanjaan (Bahan Baku, Operasional, Insentif Fasilitas), & Transaksi.',
+                    description: 'Penyesuaian Kas, Pencatatan Transaksi (termasuk Persetujuan PO Pengawas Gizi), dan Buku Bantu Transaksi.',
                     group: 'operasional',
                     roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
                     pakets: $standartUpPakets,
@@ -164,9 +166,9 @@ class HakAksesService
                     jabatans: [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG],
                     superadminOnly: false,
                     actions: [
-                        'menu_persetujuan' => ['label' => 'Sub-menu: Persetujuan Transaksi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_persetujuan' => ['label' => 'Persetujuan & Koreksi Pengajuan PO Pengawas Gizi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_penyesuaian' => ['label' => 'Sub-menu: Penyesuaian Kas', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
-                        'menu_rab' => ['label' => 'Sub-menu: Perencanaan, Survei Harga & Dokumen Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_rab' => ['label' => 'Daftar PO, Survei Harga & Dokumen Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_bahan_baku' => ['label' => 'Sub-menu: Pembelanjaan > Bahan Baku', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_operasional' => ['label' => 'Sub-menu: Pembelanjaan > Operasional', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_fasilitas' => ['label' => 'Sub-menu: Pembelanjaan > Insentif Fasilitas', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
@@ -214,21 +216,6 @@ class HakAksesService
                         'delete' => ['label' => 'Hapus Catatan / Detail / Izin / Serah Terima', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $proPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_ADMIN]],
                         'export' => ['label' => 'Export & Cetak Data Keamanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $proPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'manage_token' => ['label' => 'Regenerate Token Form Mandiri & Monitoring QR', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $proPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_ADMIN]],
-                    ]
-                ),
-                'proposal' => self::buildModuleDefault(
-                    key: 'proposal',
-                    label: 'Proposal',
-                    description: 'Penyusunan Proposal Bulanan dan Tahunan unit SPPG.',
-                    group: 'laporan',
-                    roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
-                    pakets: $allPakets,
-                    allJabatan: false,
-                    jabatans: [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN],
-                    superadminOnly: false,
-                    actions: [
-                        'menu_bulanan' => ['label' => 'Sub-menu: Bulanan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
-                        'menu_tahunan' => ['label' => 'Sub-menu: Tahunan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_PENGAWAS_GIZI, Petugas::JABATAN_ADMIN]],
                     ]
                 ),
                 'laporan' => self::buildModuleDefault(

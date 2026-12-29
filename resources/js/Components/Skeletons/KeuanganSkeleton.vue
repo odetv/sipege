@@ -86,14 +86,14 @@ defineProps({
         <!-- Survei Harga Pasar -->
         <template v-else-if="activeTab === 'survei-harga-pasar' || activeTab === 'survei-harga' || activeTab === 'survei_harga'">
             <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-                <div class="space-y-2">
-                    <div class="h-6 w-56 rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-80 max-w-full rounded bg-slate-100"></div>
+                <div class="space-y-2 min-w-0">
+                    <div class="h-6 w-56 max-w-full rounded-lg bg-slate-200/90"></div>
+                    <div class="h-3.5 w-full sm:w-80 max-w-full rounded bg-slate-100"></div>
                 </div>
                 <div class="h-10 w-40 rounded-xl bg-slate-200/80"></div>
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
-                <div class="h-9 w-64 rounded-xl bg-slate-100"></div>
+                <div class="h-9 w-full sm:w-64 max-w-full rounded-xl bg-slate-100"></div>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
                     <div v-for="c in 6" :key="c" class="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 space-y-2.5">
                         <div class="h-4 w-32 rounded bg-slate-200/90"></div>
@@ -135,7 +135,30 @@ defineProps({
                 <div class="h-9 w-32 max-w-full rounded-xl bg-slate-200/80"></div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden p-4 space-y-2.5">
+            <div
+                v-if="activeTab === 'transaksi'"
+                class="space-y-4"
+            >
+                <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
+                    <div class="h-5 w-52 max-w-full rounded bg-amber-200/70"></div>
+                    <div v-for="r in 2" :key="`po-${r}`" class="h-12 rounded-xl bg-white border border-amber-200/60"></div>
+                </div>
+                <div class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                        <div class="h-5 w-44 max-w-full rounded bg-slate-200/90"></div>
+                        <div class="h-6 w-28 rounded bg-slate-100"></div>
+                    </div>
+                    <div v-for="row in 4" :key="`pend-${row}`" class="h-12 rounded-xl bg-slate-50 border border-slate-200/60"></div>
+                </div>
+                <div class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                        <div class="h-5 w-44 max-w-full rounded bg-slate-200/90"></div>
+                        <div class="h-6 w-28 rounded bg-emerald-50"></div>
+                    </div>
+                    <div v-for="row in 4" :key="`ok-${row}`" class="h-12 rounded-xl bg-slate-50 border border-slate-200/60"></div>
+                </div>
+            </div>
+            <div v-else class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden p-4 space-y-2.5">
                 <div class="h-10 rounded-xl bg-slate-100/90"></div>
                 <div v-for="row in 7" :key="row" class="h-12 rounded-xl bg-slate-50 border border-slate-200/60"></div>
             </div>

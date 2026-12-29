@@ -648,10 +648,12 @@ class GiziController extends Controller
             }
 
             // Otomatisasi Purchase Order (PO) ke tabel Keuangan (hanya jika PO belum diverifikasi/difinalisasi)
-            $tglStr = str_replace('-', '', $validated['tanggal_distribusi']);
-            $nomorPo = 'PO-' . $tglStr . '-' . str_pad($workOrder->id, 3, '0', STR_PAD_LEFT);
-            $poStatus = ($validated['status'] === 'Diajukan ke Keuangan' || $validated['status'] === 'Siap Produksi') ? 'Menunggu Verifikasi' : 'Draft PO';
             $existingPo = PurchaseOrder::where('work_order_id', $workOrder->id)->first();
+            $poDateMatches = $existingPo && $existingPo->tanggal && $existingPo->tanggal->format('Y-m-d') === $validated['tanggal_distribusi'];
+            $nomorPo = ($poDateMatches && !empty($existingPo->nomor_po))
+                ? $existingPo->nomor_po
+                : PurchaseOrder::generateNextNomor($unitSppg->id, $validated['tanggal_distribusi']);
+            $poStatus = ($validated['status'] === 'Diajukan ke Keuangan' || $validated['status'] === 'Siap Produksi') ? 'Menunggu Verifikasi' : 'Draft PO';
 
             if ($existingPo && in_array($existingPo->status_po, ['Terverifikasi', 'Selesai', 'Lunas'], true)) {
                 throw new \RuntimeException("Purchase Order terkait ({$existingPo->nomor_po}) sudah berstatus {$existingPo->status_po} dan tidak dapat ditimpa dari rancangan menu.");
@@ -929,7 +931,7 @@ class GiziController extends Controller
             $needsReseps = in_array($activeTab, ['resep', 'resep-makanan', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
             $needsFullTkpi = in_array($activeTab, ['database-pangan', 'tkpi', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu', 'resep', 'resep-makanan'], true);
             $needsPeriodes = in_array($activeTab, ['daftar-menu', 'kalender-menu', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
-            $needsPejabat = ($activeTab === 'kalender-menu');
+            $needsPejabat = in_array($activeTab, ['kalender-menu', 'daftar-menu'], true);
 
             $kelompokList = collect();
             $totalPenerima = 0;
@@ -969,7 +971,7 @@ class GiziController extends Controller
                 if ($needsWorkOrders) {
                     $wkCols = 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
                     $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                        ->with(['items', $wkCols, 'purchaseOrder'])
+                        ->with(['items', $wkCols, 'purchaseOrder.items'])
                         ->orderBy('tanggal_distribusi', 'desc')
                         ->get();
 
@@ -993,12 +995,12 @@ class GiziController extends Controller
                                     $q->where('nomor_wo', $woQueryStr);
                                 }
                             })
-                            ->with(['items', $wkCols, 'purchaseOrder'])
+                            ->with(['items', $wkCols, 'purchaseOrder.items'])
                             ->first();
                     } elseif ($request->query('tanggal')) {
                         $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
                             ->where('tanggal_distribusi', $request->query('tanggal'))
-                            ->with(['items', $wkCols, 'purchaseOrder'])
+                            ->with(['items', $wkCols, 'purchaseOrder.items'])
                             ->first();
                     }
 
@@ -1057,8 +1059,9 @@ class GiziController extends Controller
                     ? $pejabatHistory['kepala_sppg']
                     : ($unitSppg?->nama_kepala ?: ($user?->nama_lengkap ?: ($user?->nama ?: ''))),
                 'pengawas_gizi' => $pejabatHistory['pengawas_gizi'] ?? '',
+                'pengawas_keuangan' => $pejabatHistory['pengawas_keuangan'] ?? '',
                 'kota' => $unitSppg?->kabupaten ?: ($unitSppg?->kecamatan ?: ''),
-            ] : ['kepala_sppg' => '', 'pengawas_gizi' => '', 'kota' => ''];
+            ] : ['kepala_sppg' => '', 'pengawas_gizi' => '', 'pengawas_keuangan' => '', 'kota' => ''];
 
             return $memoGizi = [
                 'pejabatSppg' => $pejabatSppg,

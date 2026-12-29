@@ -10,6 +10,7 @@ use App\Models\KeuanganSaldoAwal;
 use App\Models\PengaturanLayanan;
 use App\Models\Periode;
 use App\Models\Petugas;
+use App\Models\Proposal;
 use App\Models\PurchaseOrder;
 use App\Models\RekeningBank;
 use App\Models\SettingKopDokumen;
@@ -88,8 +89,15 @@ class AppServiceProvider extends ServiceProvider
             }
         };
 
-        $registerUnitCacheReset(Periode::class, ['periodes', 'periode_alert', 'lh_warn']);
-        $registerUnitCacheReset(WorkOrder::class, ['lh_warn']);
+        $registerUnitCacheReset(Periode::class, ['periodes', 'periode_alert', 'lh_warn', 'setup_warn']);
+        $registerUnitCacheReset(WorkOrder::class, ['lh_warn', 'gizi_manual_warn']);
+        $registerUnitCacheReset(TransaksiKeuangan::class, ['keuangan_pending']);
+        $registerUnitCacheReset(Petugas::class, ['setup_warn']);
+        $registerUnitCacheReset(KeuanganSaldoAwal::class, ['setup_warn']);
+        if (class_exists(Proposal::class)) {
+            $registerUnitCacheReset(Proposal::class, ['setup_warn']);
+        }
+        $registerUnitCacheReset(KelompokPenerimaManfaat::class, ['kpm_spk_warn']);
         $registerUnitCacheReset(TenantFile::class, ['lh_warn', 'logos']);
         $registerUnitCacheReset(SettingKopDokumen::class, ['logos']);
         $registerUnitCacheReset(RekeningBank::class, ['kas_bank']);

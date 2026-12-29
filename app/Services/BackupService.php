@@ -2396,6 +2396,55 @@ class BackupService
             $pushUrl($usr->photo ?? null);
         }
 
+        if (Schema::hasTable('work_orders') && Schema::hasColumn('work_orders', 'manual_dokumen')) {
+            $wos = DB::table('work_orders')
+                ->when(!empty($ids), fn ($q) => $q->whereIn('unit_sppg_id', $ids))
+                ->whereNotNull('manual_dokumen')
+                ->get(['id', 'manual_dokumen']);
+            foreach ($wos as $wo) {
+                $docs = is_string($wo->manual_dokumen)
+                    ? json_decode($wo->manual_dokumen, true)
+                    : (is_array($wo->manual_dokumen) ? $wo->manual_dokumen : []);
+                if (!is_array($docs)) {
+                    continue;
+                }
+                foreach ($docs as $slot) {
+                    if (!is_array($slot)) {
+                        continue;
+                    }
+                    $rel = ltrim(str_replace('\\', '/', (string) ($slot['path'] ?? '')), '/');
+                    if ($rel === '' || str_contains($rel, '..')) {
+                        continue;
+                    }
+                    $abs = $publicRoot ? realpath(storage_path('app/public/' . $rel)) : false;
+                    if ($abs && str_starts_with($abs, $publicRoot . DIRECTORY_SEPARATOR) && is_file($abs)) {
+                        $urls[$rel] = $abs;
+                    }
+                }
+            }
+        }
+
+        if (Schema::hasTable('keuangan_transaksi') && Schema::hasColumn('keuangan_transaksi', 'bukti_dokumen')) {
+            $trxs = DB::table('keuangan_transaksi')
+                ->when(!empty($ids), fn ($q) => $q->whereIn('unit_sppg_id', $ids))
+                ->whereNotNull('bukti_dokumen')
+                ->get(['id', 'bukti_dokumen']);
+            foreach ($trxs as $trx) {
+                $bukti = is_string($trx->bukti_dokumen)
+                    ? json_decode($trx->bukti_dokumen, true)
+                    : (is_array($trx->bukti_dokumen) ? $trx->bukti_dokumen : []);
+                if (!is_array($bukti)) {
+                    continue;
+                }
+                foreach ($bukti as $slot) {
+                    if (!is_array($slot)) {
+                        continue;
+                    }
+                    $pushUrl($slot['url'] ?? ($slot['path'] ?? null));
+                }
+            }
+        }
+
         return $urls;
     }
 

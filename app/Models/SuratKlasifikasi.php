@@ -23,7 +23,7 @@ class SuratKlasifikasi extends Model
         'urutan' => 'integer',
     ];
 
-    public const DEFAULT_FORMAT_NOMOR = '{NO}/SPPG-{KODE_UNIT}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}';
+    public const DEFAULT_FORMAT_NOMOR = '{NO}/{SINGKATAN_SPPG}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}';
 
     public const DEFAULT_KLASIFIKASIS = [
         ['kode' => 'UND', 'nama' => 'Undangan', 'urutan' => 1, 'is_default' => true],

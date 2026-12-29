@@ -49,6 +49,30 @@ import {
 } from "lucide-vue-next";
 
 const props = defineProps({
+    poOnly: {
+        type: Boolean,
+        default: false,
+    },
+    externalStatusFilter: {
+        type: String,
+        default: "",
+    },
+    externalStartDate: {
+        type: String,
+        default: "",
+    },
+    externalEndDate: {
+        type: String,
+        default: "",
+    },
+    externalIsAllTime: {
+        type: Boolean,
+        default: false,
+    },
+    externalSearchQuery: {
+        type: String,
+        default: "",
+    },
     verifikasiPoList: {
         type: Array,
         default: () => [],
@@ -357,7 +381,7 @@ const activeList = computed(() => {
                   ? "draft"
                   : st === "Terverifikasi" || st === "Disetujui" || st === "Menunggu Supplier"
                     ? "terverifikasi"
-                    : st === "Ditolak"
+                    : st.toLowerCase().includes("ditolak")
                       ? "ditolak"
                       : "disetujui";
         return {
@@ -368,7 +392,7 @@ const activeList = computed(() => {
             ref_sub: po.id ? `No. PO: ${po.id}` : "",
             judul: po.menu || po.nama_menu || "-",
             subjudul: `${Number(po.total_porsi || po.total_pm || 0).toLocaleString("id-ID")} PM (${po.porsi_pk || 0} PK / ${po.porsi_pb || 0} PB)`,
-            kategori_pengajuan: "Pengajuan PO Bahan Baku",
+            kategori_pengajuan: "Pengajuan PO Menu",
             nominal_pengajuan: Number(po.total_nominal_master || po.total_nominal || 0),
             item_info: `${po.items_count || po.items?.length || 0} Item Bahan`,
             waktu_pengajuan: po.created_at,
@@ -376,7 +400,9 @@ const activeList = computed(() => {
             status_group: statusGroup,
             status_label:
                 st === "Terverifikasi" || st === "Disetujui"
-                    ? "Terverifikasi (Pilih Supplier)"
+                    ? (po.supplier_id || (Array.isArray(po.items) && po.items.some((it) => Boolean(it?.supplier_id)))
+                        ? "Terverifikasi (Draft)"
+                        : "Terverifikasi (Pilih Supplier)")
                     : st,
             raw: po,
         };
@@ -420,6 +446,14 @@ const activeList = computed(() => {
             };
         });
 
+    if (props.poOnly) {
+        return poItems.sort((a, b) => {
+            const da = String(a.tanggal || a.waktu_pengajuan || "");
+            const db = String(b.tanggal || b.waktu_pengajuan || "");
+            return db.localeCompare(da);
+        });
+    }
+
     return [...trxItems, ...poItems].sort((a, b) => {
         const da = String(a.tanggal || a.waktu_pengajuan || "");
         const db = String(b.tanggal || b.waktu_pengajuan || "");
@@ -428,12 +462,28 @@ const activeList = computed(() => {
 });
 
 const availableKategoriOptions = computed(() => {
-    const set = new Set(["Pengajuan PO Bahan Baku"]);
+    const set = new Set(["Pengajuan PO Menu"]);
     activeList.value.forEach((it) => {
         if (it.kategori_pengajuan) set.add(it.kategori_pengajuan);
     });
     return Array.from(set);
 });
+
+function hasItemRejectionHistory(item) {
+    if (!item) return false;
+    if (item.status_group === "ditolak") return true;
+    if (item.raw?.ditolak_pada || item.catatan_keuangan) return true;
+    const logs = Array.isArray(item.riwayat_verifikasi) ? item.riwayat_verifikasi : [];
+    return logs.some((l) => String(l?.status || "").toLowerCase().includes("ditolak"));
+}
+
+function getItemRejectionTimestamp(item) {
+    if (!item) return null;
+    const logs = Array.isArray(item.riwayat_verifikasi) ? item.riwayat_verifikasi : [];
+    const rej = logs.filter((l) => String(l?.status || "").toLowerCase().includes("ditolak"));
+    const latestRej = rej.length > 0 ? rej[rej.length - 1] : null;
+    return latestRej?.timestamp || latestRej?.waktu || item.raw?.ditolak_pada || item.waktu_verifikasi || null;
+}
 
 const filteredList = computed(() => {
     return activeList.value.filter((item) => {
@@ -441,24 +491,43 @@ const filteredList = computed(() => {
             return false;
         }
 
-        if (statusFilter.value !== "semua") {
-            if (statusFilter.value === "menunggu" && item.status_group !== "menunggu") return false;
-            if (statusFilter.value === "draft" && item.status_group !== "draft") return false;
-            if (statusFilter.value === "terverifikasi" && item.status_group !== "terverifikasi") return false;
-            if (statusFilter.value === "disetujui" && item.status_group !== "disetujui") return false;
-            if (statusFilter.value === "ditolak" && item.status_group !== "ditolak") return false;
+        const effectiveStatusFilter =
+            props.poOnly && props.externalStatusFilter
+                ? props.externalStatusFilter
+                : statusFilter.value;
+
+        if (effectiveStatusFilter !== "semua") {
+            if (effectiveStatusFilter === "menunggu" && item.status_group !== "menunggu") return false;
+            if (effectiveStatusFilter === "draft" && item.status_group !== "draft") return false;
+            if (effectiveStatusFilter === "terverifikasi" && item.status_group !== "terverifikasi") return false;
+            if (effectiveStatusFilter === "disetujui" && item.status_group !== "disetujui") return false;
+            if (effectiveStatusFilter === "ditolak" && !hasItemRejectionHistory(item)) return false;
         }
 
-        if (!isFilterAllTime.value) {
+        const effectiveIsAllTime = props.poOnly
+            ? props.externalIsAllTime
+            : isFilterAllTime.value;
+        const effectiveStartDate = props.poOnly
+            ? props.externalStartDate
+            : filterStartDate.value;
+        const effectiveEndDate = props.poOnly
+            ? props.externalEndDate
+            : filterEndDate.value;
+
+        if (!effectiveIsAllTime) {
             const tgl = String(item.tanggal || item.tanggal_po || item.tanggal_distribusi || "").substring(0, 10);
             if (tgl) {
-                if (filterStartDate.value && tgl < filterStartDate.value) return false;
-                if (filterEndDate.value && tgl > filterEndDate.value) return false;
+                if (effectiveStartDate && tgl < effectiveStartDate) return false;
+                if (effectiveEndDate && tgl > effectiveEndDate) return false;
             }
         }
 
-        if (searchQuery.value.trim()) {
-            const q = searchQuery.value.toLowerCase().trim();
+        const effectiveSearch = props.poOnly
+            ? props.externalSearchQuery
+            : searchQuery.value;
+
+        if (effectiveSearch && effectiveSearch.trim()) {
+            const q = effectiveSearch.toLowerCase().trim();
             return (
                 String(item.ref_kode || "").toLowerCase().includes(q) ||
                 String(item.ref_sub || "").toLowerCase().includes(q) ||
@@ -756,10 +825,12 @@ function openSupplierModal(po) {
     editingSupplierPo.value = po;
     const initialItems = (po.items || []).map((it) => ({
         id: it.id,
-        nama_bahan: it.nama_bahan || it.nama || "Bahan Baku",
+        nama_bahan: it.nama_po || it.nama_bahan || it.nama || "Bahan Baku",
         kategori: it.kategori || "Bahan Baku",
         satuan: it.satuan || "Kg",
         gross_kg: Number(it.gross_kg || it.volume || 0),
+        stok_digunakan_kg: Number(it.stok_digunakan_kg || 0),
+        sumber_pengadaan: it.sumber_pengadaan || "",
         qty_beli_po_kg: Number(it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null ? it.qty_beli_po_kg : (it.gross_kg || it.volume || 0)),
         harga_aktual: Number(it.harga_aktual || it.harga_master || it.harga_satuan || 0),
         subtotal_aktual: Number(it.subtotal_aktual || it.subtotal || 0),
@@ -842,8 +913,10 @@ function saveAsDraftVerification() {
                 isProcessing.value = false;
                 showDetailModal.value = false;
             },
-            onError: () => {
+            onError: (errors) => {
                 isProcessing.value = false;
+                const firstErr = errors ? Object.values(errors)[0] : null;
+                toast.error(firstErr || "Gagal menyimpan Draft Verifikasi PO.");
             },
         },
     );
@@ -870,8 +943,10 @@ function approveVerificationAndProceedToSupplier() {
                 // Tetap di Persetujuan dan buka dialog pemilihan supplier
                 openSupplierModal(poToAssign);
             },
-            onError: () => {
+            onError: (errors) => {
                 isProcessing.value = false;
+                const firstErr = errors ? Object.values(errors)[0] : null;
+                toast.error(firstErr || "Gagal menyimpan Draft Verifikasi PO.");
             },
         },
     );
@@ -899,8 +974,10 @@ function rejectPo() {
                 isProcessing.value = false;
                 showDetailModal.value = false;
             },
-            onError: () => {
+            onError: (errors) => {
                 isProcessing.value = false;
+                const firstErr = errors ? Object.values(errors)[0] : null;
+                toast.error(firstErr || "Gagal menyimpan Draft Verifikasi PO.");
             },
         },
     );
@@ -908,8 +985,9 @@ function rejectPo() {
 </script>
 
 <template>
-    <div class="space-y-6">
+    <div v-if="!poOnly || filteredList.length > 0" class="space-y-6">
         <!-- Metrics Ringkasan Pengajuan PO -->
+        <template v-if="!poOnly">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <!-- Card 1: Total Pengajuan PO -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
@@ -1111,11 +1189,29 @@ function rejectPo() {
                 </button>
             </div>
         </div>
+        </template>
 
         <!-- Card: Tabel Utama Verifikasi PO -->
         <div
             class="border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs bg-white w-full max-w-full min-w-0"
         >
+            <div
+                v-if="poOnly"
+                class="p-4 sm:p-5 border-b border-amber-100 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+            >
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                        <ShieldCheck class="h-5 w-5 text-amber-700 shrink-0" />
+                        <span>Pengajuan PO Pengawas Gizi</span>
+                        <span class="text-xs px-2 py-0.5 rounded-md font-bold whitespace-nowrap shrink-0 bg-amber-100 text-amber-800 border border-amber-200">
+                            {{ filteredList.length }} Pengajuan
+                        </span>
+                    </h3>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Telaah pengajuan PO dari Work Order Gizi, koreksi nominal/harga item, tetapkan supplier, serta setujui atau tolak.
+                    </p>
+                </div>
+            </div>
             <div
                 ref="mainTableRef"
                 @wheel="onMainTableWheel"
@@ -1233,13 +1329,13 @@ function rejectPo() {
                                     {{ formatDateTimeIndo(item.waktu_pengajuan) }}
                                 </div>
                                 <div
-                                    v-if="item.waktu_verifikasi && item.status_group === 'ditolak'"
+                                    v-if="hasItemRejectionHistory(item) && (item.status_group === 'ditolak' || item.status_group === 'menunggu' || item.status_group === 'draft')"
                                     class="text-rose-600 font-semibold mt-0.5"
                                 >
-                                    Ditolak: {{ formatDateTimeIndo(item.waktu_verifikasi) }}
+                                    Ditolak: {{ formatDateTimeIndo(getItemRejectionTimestamp(item)) }}
                                 </div>
                                 <div
-                                    v-else-if="item.waktu_verifikasi"
+                                    v-else-if="item.waktu_verifikasi && (item.status_group === 'terverifikasi' || item.status_group === 'disetujui')"
                                     class="text-emerald-700 font-semibold mt-0.5"
                                 >
                                     Diverifikasi: {{ formatDateTimeIndo(item.waktu_verifikasi) }}
@@ -1248,20 +1344,28 @@ function rejectPo() {
 
                             <!-- 7. Status Persetujuan -->
                             <td class="py-4 px-4 text-center">
-                                <span
-                                    :class="[
-                                        'px-2.5 py-1 text-xs font-semibold rounded-md inline-block whitespace-nowrap',
-                                        item.status_group === 'menunggu' || item.status_group === 'draft'
-                                            ? 'bg-amber-50 text-amber-800'
-                                            : item.status_group === 'terverifikasi'
-                                              ? 'bg-amber-100 text-amber-900'
-                                              : item.status_group === 'ditolak'
-                                                ? 'bg-rose-50 text-rose-800'
-                                                : 'bg-emerald-50 text-emerald-800',
-                                    ]"
-                                >
-                                    {{ item.status_label }}
-                                </span>
+                                <div class="flex flex-col items-center gap-1">
+                                    <span
+                                        :class="[
+                                            'px-2.5 py-1 text-xs font-semibold rounded-md inline-block whitespace-nowrap',
+                                            item.status_group === 'menunggu' || item.status_group === 'draft'
+                                                ? 'bg-amber-50 text-amber-800'
+                                                : item.status_group === 'terverifikasi'
+                                                  ? 'bg-amber-100 text-amber-900'
+                                                  : item.status_group === 'ditolak'
+                                                    ? 'bg-rose-50 text-rose-800'
+                                                    : 'bg-emerald-50 text-emerald-800',
+                                        ]"
+                                    >
+                                        {{ item.status_label }}
+                                    </span>
+                                    <span
+                                        v-if="hasItemRejectionHistory(item) && item.status_group !== 'ditolak'"
+                                        class="px-2 py-0.5 text-[10px] font-semibold rounded bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                                    >
+                                        Pernah Ditolak
+                                    </span>
+                                </div>
                             </td>
 
                             <td
@@ -1588,7 +1692,7 @@ function rejectPo() {
                                 >
                                     <Package class="h-4 w-4 text-primary" />
                                     <span
-                                        >5. Rekapitulasi Kebutuhan Bahan Pangan
+                                        >Rekapitulasi Kebutuhan Bahan Pangan
                                         & Order Pembelian (PO)</span
                                     >
                                 </h4>
@@ -2387,7 +2491,12 @@ function rejectPo() {
                                             class="h-3 w-3 text-slate-400 shrink-0"
                                         />
                                         <span>{{
-                                            formatFullLogTimestamp(log.waktu)
+                                            formatFullLogTimestamp(
+                                                log.timestamp ||
+                                                    log.waktu ||
+                                                    log.tanggal ||
+                                                    log.created_at,
+                                            )
                                         }}</span>
                                     </div>
                                 </div>
@@ -2513,7 +2622,7 @@ function rejectPo() {
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
                                 <h3 class="text-base font-bold text-slate-900">
-                                    Tentukan Supplier Rekanan & Jenis Transaksi
+                                    Tentukan Supplier & Jenis Transaksi
                                 </h3>
                                 <Badge
                                     variant="outline"
@@ -2627,7 +2736,6 @@ function rejectPo() {
                                     <tr>
                                         <th class="py-2.5 px-3 text-center w-12">No</th>
                                         <th class="py-2.5 px-3 min-w-[180px]">Nama Bahan / Item</th>
-                                        <th class="py-2.5 px-3 text-center w-24">Kategori</th>
                                         <th class="py-2.5 px-3 text-right w-28">Kuantitas</th>
                                         <th class="py-2.5 px-3 text-right w-28">Harga Satuan</th>
                                         <th class="py-2.5 px-3 text-right w-32">Subtotal Aktual</th>
@@ -2648,11 +2756,12 @@ function rejectPo() {
                                             {{ idx + 1 }}
                                         </td>
                                         <td class="py-2.5 px-3 font-bold text-slate-800">
-                                            {{ it.nama_bahan }}
-                                        </td>
-                                        <td class="py-2.5 px-3 text-center">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
-                                                {{ it.kategori }}
+                                            <span>{{ it.nama_bahan }}</span>
+                                            <span
+                                                v-if="Number(it.stok_digunakan_kg || 0) > 0"
+                                                class="ml-1 font-semibold text-blue-700"
+                                            >
+                                                (Stok {{ formatGrossQty(it.stok_digunakan_kg, it.satuan) }})
                                             </span>
                                         </td>
                                         <td class="py-2.5 px-3 text-right font-medium text-slate-700">
@@ -2708,7 +2817,7 @@ function rejectPo() {
                         Batal / Tutup
                     </button>
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto sm:justify-end">
-                        <!-- Simpan (Tetapkan Nanti) -->
+                        <!-- Simpan Draft -->
                         <button
                             type="button"
                             @click="submitSupplierAssignment(false)"
@@ -2716,7 +2825,7 @@ function rejectPo() {
                             class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-2xs"
                         >
                             <FileText class="h-3.5 w-3.5 text-slate-500" />
-                            <span>Simpan (Tetapkan Nanti)</span>
+                            <span>Simpan Draft</span>
                         </button>
 
                         <!-- Konfirmasi Supplier & Terbitkan ke Transaksi -->

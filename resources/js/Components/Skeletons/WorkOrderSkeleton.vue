@@ -50,9 +50,9 @@ defineProps({
         <template v-else>
             <!-- Daftar WO Header -->
             <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="space-y-2">
-                    <div class="h-6 w-52 rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-72 rounded bg-slate-100"></div>
+                <div class="space-y-2 min-w-0">
+                    <div class="h-6 w-52 max-w-full rounded-lg bg-slate-200/90"></div>
+                    <div class="h-3.5 w-full sm:w-72 max-w-full rounded bg-slate-100"></div>
                 </div>
                 <div class="h-10 w-36 rounded-xl bg-slate-200/80"></div>
             </div>

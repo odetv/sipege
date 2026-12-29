@@ -103,6 +103,7 @@ import {
     evaluateNutrientDetail,
     findRujukanAkgByKelompok,
 } from "@/Services/akgConfig";
+import { formatDateTimeIndo } from "@/Services/exportDocHelper";
 
 const props = defineProps({
     user: {
@@ -177,6 +178,42 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["update-source", "update-fta"]);
+
+const latestRejectionInfo = computed(() => {
+    const wo = props.activeWorkOrder;
+    if (!wo) return { user_nama: "", timestamp: "", catatan: "" };
+
+    let logs = wo.riwayat_verifikasi;
+    if (typeof logs === "string") {
+        try {
+            logs = JSON.parse(logs);
+        } catch {
+            logs = [];
+        }
+    }
+    const list = Array.isArray(logs) ? logs : [];
+    const rejectedLogs = list.filter((l) =>
+        String(l?.status || "").toLowerCase().includes("ditolak"),
+    );
+    const target =
+        rejectedLogs.length > 0
+            ? rejectedLogs[rejectedLogs.length - 1]
+            : list.length > 0
+              ? list[list.length - 1]
+              : null;
+
+    return {
+        user_nama: target?.user_nama || target?.verifikator || target?.user_name || "",
+        timestamp:
+            target?.timestamp ||
+            target?.waktu ||
+            target?.tanggal ||
+            target?.created_at ||
+            wo.ditolak_pada ||
+            "",
+        catatan: target?.catatan || "",
+    };
+});
 
 // State Tampilan Info / Edukasi Rumus Perhitungan Gizi & Biaya (Default Hidden)
 const showRumusBahan = ref(false);
@@ -8950,19 +8987,34 @@ watch(
                 class="p-4 sm:p-5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-900 space-y-2 shadow-xs"
             >
                 <div
-                    class="flex items-center gap-2 font-black text-rose-800 text-sm"
+                    class="flex flex-wrap items-center justify-between gap-2 font-black text-rose-800 text-sm"
                 >
-                    <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" />
-                    <span>Work Order Ini Sebelumnya Ditolak oleh Keuangan</span>
+                    <div class="flex items-center gap-2">
+                        <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" />
+                        <span>Work Order Ini Sebelumnya Ditolak oleh Keuangan</span>
+                    </div>
+                    <span
+                        v-if="latestRejectionInfo.timestamp"
+                        class="text-[11px] font-semibold text-rose-700 bg-white/80 px-2.5 py-1 rounded-lg border border-rose-200 tabular-nums"
+                    >
+                        {{ formatDateTimeIndo(latestRejectionInfo.timestamp) }}
+                    </span>
                 </div>
                 <div
                     class="bg-white p-3.5 rounded-xl border border-rose-200/80 text-xs font-medium text-slate-800 whitespace-pre-wrap leading-relaxed shadow-2xs"
                 >
-                    <strong class="text-rose-900 block mb-1"
-                        >Catatan Verifikator Keuangan:</strong
-                    >
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <strong class="text-rose-900">Catatan Verifikator Keuangan:</strong>
+                        <span
+                            v-if="latestRejectionInfo.user_nama"
+                            class="text-[11px] text-slate-600 font-normal"
+                        >
+                            Oleh: <strong class="text-slate-800">{{ latestRejectionInfo.user_nama }}</strong>
+                        </span>
+                    </div>
                     {{
                         props.activeWorkOrder.catatan_keuangan ||
+                        latestRejectionInfo.catatan ||
                         "Silakan sesuaikan formula gizi atau anggaran belanja pada langkah berikutnya, kemudian ajukan kembali ke bagian keuangan."
                     }}
                 </div>

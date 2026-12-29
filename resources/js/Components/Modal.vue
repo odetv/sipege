@@ -21,6 +21,7 @@ const dialog = ref();
 const panelRef = ref(null);
 const showSlot = ref(props.show);
 let previousActiveElement = null;
+let closeTimer = null;
 
 function getFocusableElements() {
     if (!panelRef.value) return [];
@@ -34,6 +35,10 @@ function getFocusableElements() {
 watch(
     () => props.show,
     async () => {
+        if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+        }
         if (props.show) {
             previousActiveElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
             document.body.style.overflow = 'hidden';
@@ -47,7 +52,7 @@ watch(
         } else {
             document.body.style.overflow = '';
 
-            setTimeout(() => {
+            closeTimer = setTimeout(() => {
                 if (dialog.value && dialog.value.open) {
                     dialog.value.close();
                 }
@@ -56,7 +61,8 @@ watch(
                     previousActiveElement.focus();
                 }
                 previousActiveElement = null;
-            }, 150);
+                closeTimer = null;
+            }, 105);
         }
     },
 );
@@ -157,7 +163,7 @@ const maxWidthClass = computed(() => {
                         ref="panelRef"
                         tabindex="-1"
                         v-show="show"
-                        class="relative transform overflow-x-hidden overflow-y-auto rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] max-h-[92dvh] border border-slate-200 my-auto outline-none focus:outline-none"
+                        class="relative transform overflow-x-hidden overflow-y-auto rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] max-h-[92dvh] border border-slate-200 my-auto outline-none focus:outline-none empty:hidden"
                         :class="maxWidthClass"
                     >
                         <slot v-if="showSlot" />

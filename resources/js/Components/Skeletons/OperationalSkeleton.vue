@@ -172,7 +172,7 @@ defineProps({
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-100">
-                    <div class="h-9 w-64 rounded-xl bg-slate-100"></div>
+                    <div class="h-9 w-full sm:w-64 max-w-full rounded-xl bg-slate-100"></div>
                     <div class="flex items-center gap-2">
                         <div class="h-9 w-32 rounded-xl bg-slate-100"></div>
                         <div class="h-9 w-32 rounded-xl bg-slate-100"></div>
@@ -219,7 +219,7 @@ defineProps({
 
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-100">
-                    <div class="h-9 w-64 rounded-xl bg-slate-100"></div>
+                    <div class="h-9 w-full sm:w-64 max-w-full rounded-xl bg-slate-100"></div>
                     <div class="h-9 w-40 rounded-xl bg-slate-100"></div>
                 </div>
                 <div v-for="row in 7" :key="row" class="h-14 rounded-xl bg-slate-50 border border-slate-200/60"></div>

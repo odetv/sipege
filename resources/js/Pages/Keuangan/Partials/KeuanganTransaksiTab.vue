@@ -53,9 +53,14 @@ import { exportPoExcel, exportPoPdfDirect } from "@/Services/exportDocHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import { mergePdfBuffersAndUrls } from "@/Services/fileCompressionHelper";
 import TransaksiReceiptModal from "./TransaksiReceiptModal.vue";
+import KeuanganVerifikasiPoTab from "./KeuanganVerifikasiPoTab.vue";
 
 const props = defineProps({
     transaksiList: {
+        type: Array,
+        default: () => [],
+    },
+    verifikasiPoList: {
         type: Array,
         default: () => [],
     },
@@ -2503,7 +2508,12 @@ const successTransactions = computed(() =>
 
 const visibleTableSections = computed(() => {
     const sections = [];
-    if (statusFilter.value !== "Berhasil" && pendingTransactions.value.length > 0) {
+    if (
+        (statusFilter.value === "semua" ||
+            statusFilter.value === "Tertunda" ||
+            statusFilter.value === "Dibatalkan") &&
+        pendingTransactions.value.length > 0
+    ) {
         const onlyTertunda = pendingTransactions.value.filter((it) => it.status === "Tertunda");
         sections.push({
             key: "pending",
@@ -2585,6 +2595,13 @@ function clearSectionSelection(section) {
 }
 
 // ─── Seleksi / Centang Hapus Sekaligus (Hanya Transaksi Manual) ──────────────
+function isPoWoSource(trx) {
+    if (!trx) return false;
+    if (trx.source_type !== "manual") return true;
+    if (trx.is_po_wo) return true;
+    return Boolean(trx.work_order_id) && String(trx.nomor_transaksi || "").startsWith("PO-");
+}
+
 function getDeletableManualId(trx) {
     if (!trx || trx.source_type !== "manual") return null;
     const rawId = trx.manual_id || trx.db_id;
@@ -3148,6 +3165,18 @@ const {
     },
 });
 
+const isBuktiModalComplete = computed(() => {
+    const trx = buktiTargetTrx.value;
+    if (!trx) return false;
+    const requiredSlots = getBuktiSlotsForKategori(trx.kategori || "Bahan Baku", {
+        perluNpo: Boolean(trx.perlu_npo),
+    }).filter((s) => !s.optional);
+    return requiredSlots.every((slot) => {
+        const st = buktiModalFiles.value?.[slot.key];
+        return Boolean(st?.file || (st?.existing && !st?.remove));
+    });
+});
+
 function submitBuktiModal() {
     const trx = buktiTargetTrx.value;
     if (!trx) return;
@@ -3572,6 +3601,7 @@ onUnmounted(() => {
                             { value: 'Tertunda', label: 'Tertunda', active: 'bg-amber-500 text-white shadow-xs' },
                             { value: 'Berhasil', label: 'Berhasil', active: 'bg-emerald-600 text-white shadow-xs' },
                             { value: 'Dibatalkan', label: 'Dibatalkan', active: 'bg-slate-700 text-white shadow-xs' },
+                            { value: 'Ditolak', label: 'Ditolak', active: 'bg-rose-600 text-white shadow-xs' },
                         ]"
                         :key="'st-' + st.value"
                         type="button"
@@ -3759,6 +3789,21 @@ onUnmounted(() => {
                 </div>
             </div>
         </div>
+
+        <!-- PENGAJUAN PO PENGAWAS GIZI -->
+        <KeuanganVerifikasiPoTab
+            :po-only="true"
+            :external-status-filter="statusFilter === 'Ditolak' ? 'ditolak' : 'semua'"
+            :external-start-date="filterStartDate"
+            :external-end-date="filterEndDate"
+            :external-is-all-time="isFilterAllTime"
+            :external-search-query="searchQuery"
+            :verifikasi-po-list="props.verifikasiPoList"
+            :suppliers="props.suppliers"
+            :periodes="props.periodes"
+            :format-rupiah="props.formatRupiah"
+            :format-tanggal-indo="props.formatTanggalIndo"
+        />
 
         <!-- TABEL TRANSAKSI TERPISAH (TERTUNDA/DIBATALKAN & BERHASIL) -->
         <Card
@@ -4044,17 +4089,17 @@ onUnmounted(() => {
                                 <span v-else class="text-slate-300">-</span>
                             </td>
 
-                            <!-- 9. Sumber (PO Otomatis vs Manual, merge per sesi Multi) -->
+                            <!-- 9. Sumber (Work Order vs Manual, merge per sesi Multi) -->
                             <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
-                                        trx.source_type === 'manual'
-                                            ? 'bg-amber-50 text-amber-800'
-                                            : 'bg-cyan-50 text-cyan-800'
+                                        isPoWoSource(trx)
+                                            ? 'bg-cyan-50 text-cyan-800'
+                                            : 'bg-amber-50 text-amber-800'
                                     ]"
                                 >
-                                    {{ trx.source_type === 'manual' ? 'Manual' : 'PO Menu' }}
+                                    {{ isPoWoSource(trx) ? 'Work Order' : 'Manual' }}
                                 </span>
                             </td>
 
@@ -5622,7 +5667,7 @@ onUnmounted(() => {
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Sumber:</span>
                         <span class="font-bold text-slate-800">
-                            {{ selectedTrx.source_type === 'manual' ? 'Pencatatan Manual' : 'PO Rancang Menu Otomatis' }}
+                            {{ isPoWoSource(selectedTrx) ? 'Work Order' : 'Manual' }}
                         </span>
                     </div>
                     <div class="flex items-center justify-between">
@@ -6082,8 +6127,8 @@ onUnmounted(() => {
                     <button
                         type="button"
                         @click="submitBuktiModal"
-                        :disabled="isUploadingBukti"
-                        class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                        :disabled="isUploadingBukti || !isBuktiModalComplete"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {{ isUploadingBukti ? 'Menyimpan Bukti...' : 'Simpan Bukti' }}
                     </button>

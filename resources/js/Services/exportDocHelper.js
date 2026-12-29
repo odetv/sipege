@@ -2,6 +2,8 @@ import { generateKopHtml, getActiveKopConfig } from "@/Services/kopDokumenHelper
 import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
 import { confirmLogoWarningIfNeeded, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import { escapeHtml } from "@/Services/htmlSanitizer";
+import { getAkgStatusBadge } from "@/Services/akgConfig";
+import { formatSppgTitleCase } from "@/Services/keuanganBuktiConfig";
 import ExcelJS from "exceljs";
 import {
     Document,
@@ -368,6 +370,9 @@ export function buildWorkOrderFullExportData(wo) {
     let totalGrossKg = 0;
     let totalBelanja = 0;
 
+    const poObj = wo.purchase_order || raw.purchase_order || null;
+    const poItemsList = Array.isArray(poObj?.items) ? poObj.items : [];
+
     const formattedItems = items.map((it, idx) => {
         const subName = it.nama_sub_menu || subMenuMap[it.sub_menu_key] || (it.sub_menu_key ? `Sub Menu ${it.sub_menu_key.replace('sub_menu_', '')}` : '-');
         const bahanMaster = it.nama || '-';
@@ -386,14 +391,35 @@ export function buildWorkOrderFullExportData(wo) {
 
         const grossKgPK = Number(it.gross_kg_pk) || 0;
         const grossKgPB = Number(it.gross_kg_pb) || 0;
-        const totalGross = Number(it.total_gross_kg !== undefined ? it.total_gross_kg : (grossKgPK + grossKgPB)) || 0;
+        const totalGrossResep = Number(it.total_gross_kg !== undefined ? it.total_gross_kg : (grossKgPK + grossKgPB)) || 0;
+
+        const normPoName = String(it.nama_po || it.nama || '').toLowerCase().trim();
+        const normMasterName = String(it.nama || '').toLowerCase().trim();
+        const matchedPoIt = poItemsList.find((p) => {
+            if (it.id && p.work_order_item_id && Number(p.work_order_item_id) === Number(it.id)) return true;
+            const pn = String(p.nama || '').toLowerCase().trim();
+            return pn && (pn === normPoName || pn === normMasterName);
+        }) || null;
+
+        const stokDigunakanKg = matchedPoIt ? Number(matchedPoIt.stok_digunakan_kg || 0) : 0;
+        const totalGross = matchedPoIt && matchedPoIt.qty_beli_po_kg !== null && matchedPoIt.qty_beli_po_kg !== undefined
+            ? Number(matchedPoIt.qty_beli_po_kg)
+            : totalGrossResep;
 
         const targetPK = isAlergi ? (allergenMap[it.jenis_alergi]?.pk || 1) : totalPK;
         const targetPB = isAlergi ? (allergenMap[it.jenis_alergi]?.pb || 1) : totalPB;
         const netKg = Number(it.total_net_kg !== undefined ? it.total_net_kg : ((gramPK * targetPK + gramPB * targetPB) / 1000)) || 0;
 
-        const harga = Number(it.harga_master || it.harga_aktual || it.harga || 0);
-        const subtotal = Number(it.subtotal_master !== undefined ? it.subtotal_master : (it.subtotal !== undefined ? it.subtotal : Math.round(totalGross * harga))) || 0;
+        const hargaMaster = Number(it.harga_master || matchedPoIt?.harga_master || it.harga || 0);
+        const harga = matchedPoIt
+            ? Number(matchedPoIt.harga_aktual || hargaMaster)
+            : Number(it.harga_master || it.harga_aktual || it.harga || 0);
+        const subtotalMaster = Number(it.subtotal_master !== undefined ? it.subtotal_master : Math.round(totalGrossResep * hargaMaster)) || 0;
+        const subtotal = matchedPoIt
+            ? (matchedPoIt.subtotal_aktual !== null && matchedPoIt.subtotal_aktual !== undefined
+                ? Number(matchedPoIt.subtotal_aktual)
+                : Math.round(totalGross * harga))
+            : (Number(it.subtotal_master !== undefined ? it.subtotal_master : (it.subtotal !== undefined ? it.subtotal : Math.round(totalGross * harga))) || 0);
 
         totalNetKg += netKg;
         totalGrossKg += totalGross;
@@ -423,9 +449,14 @@ export function buildWorkOrderFullExportData(wo) {
             bdd,
             buffer,
             total_gross: totalGross,
+            total_gross_resep: totalGrossResep,
+            stok_digunakan_kg: stokDigunakanKg,
             net_kg: netKg,
             harga,
+            harga_master: hargaMaster,
             subtotal,
+            subtotal_master: subtotalMaster,
+            supplier_nama: matchedPoIt?.snapshot_supplier?.nama_usaha || matchedPoIt?.supplier_nama || '',
             keterangan: it.keterangan || '-',
             cost_pk: costPK,
             cost_pb: costPB,
@@ -559,12 +590,23 @@ export function buildWorkOrderFullExportData(wo) {
         });
     }
 
+    const resolveAkgEvalStatus = (energiVal, isPB) => {
+        const res = getAkgStatusBadge({ energi: Number(energiVal) || 0 }, isPB);
+        if (res.status === 'memenuhi') return { text: 'Memenuhi', type: 'memenuhi' };
+        if (res.status === 'kurang') return { text: 'Di Bawah Rujukan', type: 'kurang' };
+        if (res.status === 'lebih') return { text: 'Di Atas Rujukan', type: 'lebih' };
+        return { text: 'Belum Ada Formula', type: 'empty' };
+    };
+
+    const pkNormalEval = resolveAkgEvalStatus(energiPK, false);
+    const pbNormalEval = resolveAkgEvalStatus(energiPB, true);
+
     giziList.push({
         peruntukan: 'Normal',
         jenis_pm: 'PK & PB',
-        pk: { energi: Number(energiPK.toFixed(1)), protein: Number(proteinPK.toFixed(1)), lemak: Number(lemakPK.toFixed(1)), karbo: Number(karboPK.toFixed(1)), serat: Number(seratPK.toFixed(1)) },
-        pb: { energi: Number(energiPB.toFixed(1)), protein: Number(proteinPB.toFixed(1)), lemak: Number(lemakPB.toFixed(1)), karbo: Number(karboPB.toFixed(1)), serat: Number(seratPB.toFixed(1)) },
-        status: 'Memenuhi'
+        pk: { energi: Number(energiPK.toFixed(1)), protein: Number(proteinPK.toFixed(1)), lemak: Number(lemakPK.toFixed(1)), karbo: Number(karboPK.toFixed(1)), serat: Number(seratPK.toFixed(1)), status: pkNormalEval.text, statusType: pkNormalEval.type },
+        pb: { energi: Number(energiPB.toFixed(1)), protein: Number(proteinPB.toFixed(1)), lemak: Number(lemakPB.toFixed(1)), karbo: Number(karboPB.toFixed(1)), serat: Number(seratPB.toFixed(1)), status: pbNormalEval.text, statusType: pbNormalEval.type },
+        status: pkNormalEval.text,
     });
 
     menuAllergenTypes.forEach(jenis => {
@@ -637,12 +679,15 @@ export function buildWorkOrderFullExportData(wo) {
             alEnergiPB = energiPB;
         }
 
+        const pkAlEval = resolveAkgEvalStatus(alEnergiPK, false);
+        const pbAlEval = resolveAkgEvalStatus(alEnergiPB, true);
+
         giziList.push({
             peruntukan: `Alergi ${jenis}`,
             jenis_pm: 'PK & PB',
-            pk: { energi: Number(alEnergiPK.toFixed(1)), protein: Number(alProteinPK.toFixed(1)), lemak: Number(alLemakPK.toFixed(1)), karbo: Number(alKarboPK.toFixed(1)), serat: Number(alSeratPK.toFixed(1)) },
-            pb: { energi: Number(alEnergiPB.toFixed(1)), protein: Number(alProteinPB.toFixed(1)), lemak: Number(alLemakPB.toFixed(1)), karbo: Number(alKarboPB.toFixed(1)), serat: Number(alSeratPB.toFixed(1)) },
-            status: 'Memenuhi'
+            pk: { energi: Number(alEnergiPK.toFixed(1)), protein: Number(alProteinPK.toFixed(1)), lemak: Number(alLemakPK.toFixed(1)), karbo: Number(alKarboPK.toFixed(1)), serat: Number(alSeratPK.toFixed(1)), status: pkAlEval.text, statusType: pkAlEval.type },
+            pb: { energi: Number(alEnergiPB.toFixed(1)), protein: Number(alProteinPB.toFixed(1)), lemak: Number(alLemakPB.toFixed(1)), karbo: Number(alKarboPB.toFixed(1)), serat: Number(alSeratPB.toFixed(1)), status: pbAlEval.text, statusType: pbAlEval.type },
+            status: pkAlEval.text,
         });
     });
 
@@ -657,7 +702,8 @@ export function buildWorkOrderFullExportData(wo) {
             lemak: g.pk?.lemak ?? 0,
             karbo: g.pk?.karbo ?? 0,
             serat: g.pk?.serat ?? 0,
-            status: g.status || 'Memenuhi',
+            status: g.pk?.status || g.status || 'Memenuhi',
+            statusType: g.pk?.statusType || 'memenuhi',
             rowSpan: 2,
         });
         flatGiziRows.push({
@@ -669,7 +715,8 @@ export function buildWorkOrderFullExportData(wo) {
             lemak: g.pb?.lemak ?? 0,
             karbo: g.pb?.karbo ?? 0,
             serat: g.pb?.serat ?? 0,
-            status: g.status || 'Memenuhi',
+            status: g.pb?.status || g.status || 'Memenuhi',
+            statusType: g.pb?.statusType || 'memenuhi',
             rowSpan: 0,
         });
     });
@@ -882,15 +929,15 @@ export function buildWorkOrderFullExportData(wo) {
 // -------------------------------------------------------------
 // 1. EXPORT WORK ORDER EXCEL (.XLSX) DENGAN EXCELJS
 // -------------------------------------------------------------
-export async function exportWorkOrderExcel(wo) {
+export async function exportWorkOrderExcel(wo, options = {}) {
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order Excel");
     if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
     const rawTgl = String(wo?.tanggal || wo?.tanggal_distribusi || "").substring(0, 10);
     const tglParts = rawTgl.split("-");
     const tglDdMmYyyy = tglParts.length === 3 ? `${tglParts[2]}-${tglParts[1]}-${tglParts[0]}` : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Makassar", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date()).replace(/\//g, "-");
-    const safeSppg = String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
-    const filename = `Daftar Menu ${safeSppg} ${tglDdMmYyyy}.xlsx`;
+    const safeSppg = formatSppgTitleCase(String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG");
+    const filename = `Menu MBG ${safeSppg} ${tglDdMmYyyy}.xlsx`;
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG';
@@ -919,7 +966,7 @@ export async function exportWorkOrderExcel(wo) {
     const sheet = workbook.addWorksheet('Work Order', {
         views: [{ showGridLines: true }],
     });
-    appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId, logoYayasanId);
+    appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId, logoYayasanId, options);
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -933,7 +980,7 @@ export async function exportWorkOrderExcel(wo) {
     URL.revokeObjectURL(url);
 }
 
-export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = null, logoYayasanId = null) {
+export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = null, logoYayasanId = null, options = {}) {
     const data = buildWorkOrderFullExportData(wo);
     const sppgName = data.sppgName;
 
@@ -2188,40 +2235,6 @@ export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = nul
         }
     });
 
-    sheet2.addRow([]); // Gap Baris Kosong
-    sheet2.addRow([]); // Gap Baris Kosong
-
-    // Lembar Pengesahan TTD Sheet 2
-    const rTtdTitle = sheet2.addRow(['', 'Direncanakan Oleh:', '', 'Diperiksa Oleh:', '', 'Mengetahui & Menyetujui:', '']);
-    sheet2.mergeCells(`B${rTtdTitle.number}:C${rTtdTitle.number}`);
-    sheet2.mergeCells(`D${rTtdTitle.number}:E${rTtdTitle.number}`);
-    sheet2.mergeCells(`F${rTtdTitle.number}:G${rTtdTitle.number}`);
-    rTtdTitle.getCell(2).alignment = { horizontal: 'center' };
-    rTtdTitle.getCell(4).alignment = { horizontal: 'center' };
-    rTtdTitle.getCell(6).alignment = { horizontal: 'center' };
-
-    const rTtdRole = sheet2.addRow(['', 'Tim Ahli Gizi SPPG', '', 'Petugas Keuangan / Akuntan', '', 'Kepala SPPG', '']);
-    sheet2.mergeCells(`B${rTtdRole.number}:C${rTtdRole.number}`);
-    sheet2.mergeCells(`D${rTtdRole.number}:E${rTtdRole.number}`);
-    sheet2.mergeCells(`F${rTtdRole.number}:G${rTtdRole.number}`);
-    rTtdRole.font = { bold: true };
-    rTtdRole.getCell(2).alignment = { horizontal: 'center' };
-    rTtdRole.getCell(4).alignment = { horizontal: 'center' };
-    rTtdRole.getCell(6).alignment = { horizontal: 'center' };
-
-    sheet2.addRow([]);
-    sheet2.addRow([]);
-    sheet2.addRow([]);
-
-    const rTtdName = sheet2.addRow(['', '(....................................)', '', '(....................................)', '', '(....................................)', '']);
-    sheet2.mergeCells(`B${rTtdName.number}:C${rTtdName.number}`);
-    sheet2.mergeCells(`D${rTtdName.number}:E${rTtdName.number}`);
-    sheet2.mergeCells(`F${rTtdName.number}:G${rTtdName.number}`);
-    rTtdName.font = { bold: true };
-    rTtdName.getCell(2).alignment = { horizontal: 'center' };
-    rTtdName.getCell(4).alignment = { horizontal: 'center' };
-    rTtdName.getCell(6).alignment = { horizontal: 'center' };
-
     // =========================================================
     // BAGIAN 3: CATATAN KERJA TIM PRODUKSI (LANJUTAN DALAM 1 SHEET)
     // =========================================================
@@ -2392,10 +2405,21 @@ export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = nul
     renderCatatanTimSection(sheet3, '🍳  TIM PENGOLAHAN / MEMASAK', 'FF166534', catatanPengolahan, globalPengolahan);
     renderCatatanTimSection(sheet3, '🥣  TIM PEMORSIAN & DISTRIBUSI', 'FF6B21A8', catatanPemorsian, globalPemorsian);
 
-    // --- Lembar Pengesahan Sheet 3 ---
+    // --- Lembar Pengesahan Akhir (Hanya sekali di paling terakhir) ---
+    const rawSnapPejabatEx = wo?.snapshot_pejabat ?? wo?.raw?.snapshot_pejabat ?? null;
+    const snapPejabatEx = typeof rawSnapPejabatEx === 'string'
+        ? (() => { try { return JSON.parse(rawSnapPejabatEx); } catch { return {}; } })()
+        : (rawSnapPejabatEx || {});
+    const optPejabatEx = options?.pejabatSppg || wo?.pejabat_sppg || {};
+    const unitInfoEx = wo?.unit_sppg || wo?.unitSppg || {};
+
+    const pengawasGiziEx = snapPejabatEx?.pengawas_gizi || optPejabatEx?.pengawas_gizi || unitInfoEx?.nama_pengawas_gizi || '';
+    const pengawasKeuanganEx = snapPejabatEx?.pengawas_keuangan || optPejabatEx?.pengawas_keuangan || unitInfoEx?.nama_pengawas_keuangan || '';
+    const kepalaSppgEx = snapPejabatEx?.kepala_sppg || optPejabatEx?.kepala_sppg || unitInfoEx?.nama_kepala || unitInfoEx?.nama_kepala_sppg || '';
+
     sheet3.addRow([]);
     sheet3.addRow([]);
-    const rTtdTitleS3 = sheet3.addRow(['', 'Disusun Oleh:', '', 'Diperiksa Oleh:', '', 'Mengetahui & Menyetujui:', '']);
+    const rTtdTitleS3 = sheet3.addRow(['', 'Direncanakan oleh,', '', 'Disetujui oleh,', '', 'Mengetahui,', '']);
     sheet3.mergeCells(`B${rTtdTitleS3.number}:C${rTtdTitleS3.number}`);
     sheet3.mergeCells(`D${rTtdTitleS3.number}:E${rTtdTitleS3.number}`);
     sheet3.mergeCells(`F${rTtdTitleS3.number}:G${rTtdTitleS3.number}`);
@@ -2403,7 +2427,7 @@ export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = nul
     rTtdTitleS3.getCell(4).alignment = { horizontal: 'center' };
     rTtdTitleS3.getCell(6).alignment = { horizontal: 'center' };
 
-    const rTtdRoleS3 = sheet3.addRow(['', 'Koordinator Tim Produksi', '', 'Ahli Gizi SPPG', '', 'Kepala SPPG', '']);
+    const rTtdRoleS3 = sheet3.addRow(['', 'Pengawas Gizi', '', 'Pengawas Keuangan', '', 'Kepala SPPG', '']);
     sheet3.mergeCells(`B${rTtdRoleS3.number}:C${rTtdRoleS3.number}`);
     sheet3.mergeCells(`D${rTtdRoleS3.number}:E${rTtdRoleS3.number}`);
     sheet3.mergeCells(`F${rTtdRoleS3.number}:G${rTtdRoleS3.number}`);
@@ -2415,8 +2439,18 @@ export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = nul
     sheet3.addRow([]);
     sheet3.addRow([]);
     sheet3.addRow([]);
+    sheet3.addRow([]);
+    sheet3.addRow([]);
 
-    const rTtdNameS3 = sheet3.addRow(['', '(....................................)', '', '(....................................)', '', '(....................................)', '']);
+    const rTtdNameS3 = sheet3.addRow([
+        '',
+        pengawasGiziEx ? `( ${pengawasGiziEx} )` : '( ............................................ )',
+        '',
+        pengawasKeuanganEx ? `( ${pengawasKeuanganEx} )` : '( ............................................ )',
+        '',
+        kepalaSppgEx ? `( ${kepalaSppgEx} )` : '( ............................................ )',
+        ''
+    ]);
     sheet3.mergeCells(`B${rTtdNameS3.number}:C${rTtdNameS3.number}`);
     sheet3.mergeCells(`D${rTtdNameS3.number}:E${rTtdNameS3.number}`);
     sheet3.mergeCells(`F${rTtdNameS3.number}:G${rTtdNameS3.number}`);
@@ -4436,15 +4470,15 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 // -------------------------------------------------------------
 // 4. EXPORT WORK ORDER PDF (.PDF) MURNI TEKS DENGAN JSPDF & AUTOTABLE
 // -------------------------------------------------------------
-export async function exportWorkOrderPdf(wo) {
+export async function exportWorkOrderPdf(wo, options = {}) {
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order PDF");
     if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
     const rawTgl = String(wo?.tanggal || wo?.tanggal_distribusi || "").substring(0, 10);
     const tglParts = rawTgl.split("-");
     const tglDdMmYyyy = tglParts.length === 3 ? `${tglParts[2]}-${tglParts[1]}-${tglParts[0]}` : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Makassar", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date()).replace(/\//g, "-");
-    const safeSppg = String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
-    const filename = `Daftar Menu ${safeSppg} ${tglDdMmYyyy}.pdf`;
+    const safeSppg = formatSppgTitleCase(String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG");
+    const filename = `Menu MBG ${safeSppg} ${tglDdMmYyyy}.pdf`;
 
     const activeKopPdf = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
     const kopLogos = await resolveKopLogosForExport(activeKopPdf, "Work Order PDF");
@@ -4456,11 +4490,11 @@ export async function exportWorkOrderPdf(wo) {
         compress: true,
     });
 
-    appendWorkOrderToPdfDoc(doc, wo, kopLogos, true);
+    appendWorkOrderToPdfDoc(doc, wo, kopLogos, true, options);
     doc.save(filename);
 }
 
-export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = true) {
+export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = true, options = {}) {
     const data = buildWorkOrderFullExportData(wo);
     const sppgName = data.sppgName;
     const activeKopPdf = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
@@ -4551,13 +4585,16 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
             ['Status Menu', `:  ${data.statusMenu}`, 'Nama Menu Produksi', `:  ${data.namaMenu}`],
             ['Metode Work Order', `:  ${data.metodeWoLabel}`, 'Siklus Menu', `:  ${data.siklus}`],
             ['Database Pangan', `:  ${data.dbPangan}`, 'Total Sasaran PM', `:  ${data.totalPM.toLocaleString('id-ID')} PM (PK: ${data.totalPK.toLocaleString('id-ID')}, PB: ${data.totalPB.toLocaleString('id-ID')})`],
-            ['Rincian Sub Menu', data.subMenusList && data.subMenusList.length > 0
-                ? data.subMenusList.map((sm, i) => `${i === 0 ? ':  ' : '   '}${i + 1}. ${sm.nama}`).join('\n')
-                : ':  -', '', ''],
+            ['Rincian Sub Menu', {
+                content: data.subMenusList && data.subMenusList.length > 0
+                    ? data.subMenusList.map((sm, i) => `${i === 0 ? ':  ' : '   '}${i + 1}. ${sm.nama}`).join('\n')
+                    : ':  -',
+                colSpan: 3,
+            }],
             ['Menu Pengganti Alergi', `:  ${data.subMenusAlergiStr}`, 'Ringkasan Alergi Sasaran', `:  ${data.activeAllergens.length > 0 ? data.activeAllergens.map(a => `${a.jenis}: ${a.total} PM`).join(', ') : 'Nihil'}`],
             ['Riwayat Pembuatan', `:  Dibuat ${data.createdAt} • Diperbarui ${data.updatedAt}`, 'Status Approval / PO', `:  ${data.poNo !== '-' ? 'No. PO: ' + data.poNo + ' • ' : ''}${data.disetujuiPada !== '-' ? 'Disetujui: ' + data.disetujuiPada : (data.diajukanPada !== '-' ? 'Diajukan: ' + data.diajukanPada : (data.isManual ? 'Siap Produksi' : 'Draft'))}`],
             ...(data.catatanResep && data.catatanResep !== '-' ? [
-                ['Catatan Resep / Masak', `:  ${data.catatanResep}`, '', '']
+                ['Catatan Resep / Masak', { content: `:  ${data.catatanResep}`, colSpan: 3 }]
             ] : []),
         ],
     });
@@ -4879,29 +4916,41 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
             { content: 'PO (Kg)', rowSpan: 2 },
             { content: 'Harga Satuan', rowSpan: 2 },
             { content: 'Total Biaya', rowSpan: 2 },
-            { content: 'Kandungan Gizi', rowSpan: 2 },
+            { content: 'Keterangan', rowSpan: 2 },
         ];
         const bpHeadRow2 = ['PK', 'PB', 'PK', 'PB'];
 
-        const bpBody = data.formattedItems.map((item, idx) => [
-            String(idx + 1),
-            item.sub_menu,
-            item.nama_bahan,
-            item.nama_po,
-            item.satuan,
-            item.kategori,
-            item.peruntukan,
-            String(item.berat_bersih_pk),
-            String(item.berat_bersih_pb),
-            String(item.berat_kotor_pk),
-            String(item.berat_kotor_pb),
-            item.bdd_display,
-            item.buffer_display,
-            String(item.qty_po_display),
-            formatRupiahNum(item.harga_satuan),
-            formatRupiahNum(item.total_biaya),
-            item.gizi_utama,
-        ]);
+        const bpBody = data.formattedItems.map((item, idx) => {
+            const poText = item.stok_digunakan_kg > 0
+                ? `${Number(item.total_gross || 0).toFixed(2)}\n(Stok ${Number(item.stok_digunakan_kg).toFixed(2)})`
+                : Number(item.total_gross || 0).toFixed(2);
+            const hargaText = Math.abs((item.harga || 0) - (item.harga_master || 0)) > 0.01
+                ? `${formatRupiahNum(item.harga || 0)}\n(Sblm: ${formatRupiahNum(item.harga_master || 0)})`
+                : formatRupiahNum(item.harga || 0);
+            const subtotalText = Math.abs((item.subtotal || 0) - (item.subtotal_master || 0)) > 0.5
+                ? `${formatRupiahNum(item.subtotal || 0)}\n(Sblm: ${formatRupiahNum(item.subtotal_master || 0)})`
+                : formatRupiahNum(item.subtotal || 0);
+
+            return [
+                String(idx + 1),
+                item.sub_menu || '-',
+                item.bahan_master || '-',
+                item.supplier_nama ? `${item.nama_po || '-'}\n(${item.supplier_nama})` : (item.nama_po || '-'),
+                item.satuan || '-',
+                item.jenis || '-',
+                item.peruntukan || '-',
+                Number(item.gram_pk || 0).toFixed(2),
+                Number(item.gram_pb || 0).toFixed(2),
+                Number(item.gross_kg_pk || 0).toFixed(2),
+                Number(item.gross_kg_pb || 0).toFixed(2),
+                `${item.bdd ?? 100}%`,
+                `+${item.buffer ?? 0}%`,
+                poText,
+                hargaText,
+                subtotalText,
+                item.keterangan || '-',
+            ];
+        });
 
         autoTable(doc, {
             startY: y + 4.5,
@@ -4988,7 +5037,13 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
                 ['PK', 'PB', 'PK', 'PB']
             ],
             body: fcNormalBody,
-            foot: [['Rekap Total Food Cost Normal:', '', '', formatRupiahNum(data.totalFcPKNormal), formatRupiahNum(data.totalFcPBNormal), '100', '100']],
+            foot: [[
+                { content: 'Rekap Total Food Cost Normal:', colSpan: 3, styles: { halign: 'right' } },
+                formatRupiahNum(data.totalFcPKNormal),
+                formatRupiahNum(data.totalFcPBNormal),
+                '100',
+                '100',
+            ]],
             theme: 'grid',
             styles: { font: 'helvetica', fontSize: 6.8, cellPadding: 1, lineColor: [203, 213, 225], lineWidth: 0.15 },
             headStyles: { fillColor: [224, 242, 254], textColor: [3, 105, 161], fontStyle: 'bold', halign: 'center' },
@@ -5036,7 +5091,13 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
                     ['PK', 'PB', 'PK', 'PB']
                 ],
                 body: altBody,
-                foot: [[`Rekap Total Food Cost Alergi ${alt.jenis_alergi}:`, '', '', formatRupiahNum(alt.total_pk), formatRupiahNum(alt.total_pb), '100', '100']],
+                foot: [[
+                    { content: `Rekap Total Food Cost Alergi ${alt.jenis_alergi}:`, colSpan: 3, styles: { halign: 'right' } },
+                    formatRupiahNum(alt.total_pk),
+                    formatRupiahNum(alt.total_pb),
+                    '100',
+                    '100',
+                ]],
                 theme: 'grid',
                 styles: { font: 'helvetica', fontSize: 6.8, cellPadding: 1, lineColor: [203, 213, 225], lineWidth: 0.15 },
                 headStyles: { fillColor: [254, 226, 226], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center' },
@@ -5081,9 +5142,23 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
             String(g.karbo),
             String(g.serat)
         );
-        if (g.rowSpan > 0) {
-            row.push({ content: g.status || 'Memenuhi', rowSpan: g.rowSpan, styles: { halign: 'center', fontStyle: 'bold', textColor: [4, 120, 87], fillColor: [220, 252, 231], valign: 'middle' } });
-        }
+        const statusColorMap = {
+            memenuhi: { textColor: [4, 120, 87], fillColor: [220, 252, 231] },
+            kurang: { textColor: [146, 64, 14], fillColor: [254, 243, 199] },
+            lebih: { textColor: [29, 78, 216], fillColor: [219, 234, 254] },
+            empty: { textColor: [100, 116, 139], fillColor: [241, 245, 249] },
+        };
+        const stStyle = statusColorMap[g.statusType] || statusColorMap.memenuhi;
+        row.push({
+            content: g.status || 'Belum Ada Formula',
+            styles: {
+                halign: 'center',
+                fontStyle: 'bold',
+                textColor: stStyle.textColor,
+                fillColor: stStyle.fillColor,
+                valign: 'middle',
+            },
+        });
         return row;
     });
 
@@ -5107,32 +5182,6 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
             8: { halign: 'center', cellWidth: 35 }
         }
     });
-
-    // Lembar Pengesahan Tanda Tangan
-    let ttdY = doc.lastAutoTable.finalY + 8;
-    if (ttdY > 175) {
-        doc.addPage('a4', 'landscape');
-        ttdY = 25;
-    }
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.8);
-    doc.text('Direncanakan Oleh:', 55, ttdY, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text('Tim Ahli Gizi SPPG', 55, ttdY + 3.8, { align: 'center' });
-    doc.text('( ............................................ )', 55, ttdY + 18, { align: 'center' });
-
-    doc.setFont('helvetica', 'normal');
-    doc.text('Diperiksa Oleh:', 148.5, ttdY, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text('Petugas Keuangan / Akuntan', 148.5, ttdY + 3.8, { align: 'center' });
-    doc.text('( ............................................ )', 148.5, ttdY + 18, { align: 'center' });
-
-    doc.setFont('helvetica', 'normal');
-    doc.text('Mengetahui & Menyetujui:', 242, ttdY, { align: 'center' });
-    doc.setFont('helvetica', 'bold');
-    doc.text('Kepala SPPG', 242, ttdY + 3.8, { align: 'center' });
-    doc.text('( ............................................ )', 242, ttdY + 18, { align: 'center' });
 
     // =========================================================
     // HALAMAN 5: CATATAN KERJA TIM PRODUKSI MBG
@@ -5199,6 +5248,43 @@ export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = tr
     let yTim = drawCatatanTimPdf('1. Catatan Kerja Tim Persiapan (Bahan Mentah, Kupas, Potong & Cuci)', [4, 120, 87], data.catatanPersiapan, data.globalPersiapan, yS5);
     yTim = drawCatatanTimPdf('2. Catatan Kerja Tim Pengolahan (Memasak, Bumbu & Suhu Masak)', [180, 83, 9], data.catatanPengolahan, data.globalPengolahan, yTim);
     drawCatatanTimPdf('3. Catatan Kerja Tim Pemorsian (Plating Ompreng & Kontrol Porsi)', [67, 56, 202], data.catatanPemorsian, data.globalPemorsian, yTim);
+
+    // Lembar Pengesahan Tanda Tangan (Hanya sekali di bagian paling terakhir)
+    const rawSnapPejabat = wo?.snapshot_pejabat ?? wo?.raw?.snapshot_pejabat ?? null;
+    const snapPejabat = typeof rawSnapPejabat === 'string'
+        ? (() => { try { return JSON.parse(rawSnapPejabat); } catch { return {}; } })()
+        : (rawSnapPejabat || {});
+    const optPejabat = options?.pejabatSppg || wo?.pejabat_sppg || {};
+    const unitInfo = wo?.unit_sppg || wo?.unitSppg || {};
+
+    const pengawasGiziNama = snapPejabat?.pengawas_gizi || optPejabat?.pengawas_gizi || unitInfo?.nama_pengawas_gizi || '';
+    const pengawasKeuanganNama = snapPejabat?.pengawas_keuangan || optPejabat?.pengawas_keuangan || unitInfo?.nama_pengawas_keuangan || '';
+    const kepalaSppgNama = snapPejabat?.kepala_sppg || optPejabat?.kepala_sppg || unitInfo?.nama_kepala || unitInfo?.nama_kepala_sppg || '';
+
+    let ttdY = doc.lastAutoTable.finalY + 8;
+    if (ttdY > 165) {
+        doc.addPage('a4', 'landscape');
+        ttdY = 25;
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.text('Direncanakan oleh,', 55, ttdY, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text('Pengawas Gizi', 55, ttdY + 3.8, { align: 'center' });
+    doc.text(pengawasGiziNama ? `( ${pengawasGiziNama} )` : '( ............................................ )', 55, ttdY + 28, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.text('Disetujui oleh,', 148.5, ttdY, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text('Pengawas Keuangan', 148.5, ttdY + 3.8, { align: 'center' });
+    doc.text(pengawasKeuanganNama ? `( ${pengawasKeuanganNama} )` : '( ............................................ )', 148.5, ttdY + 28, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.text('Mengetahui,', 242, ttdY, { align: 'center' });
+    doc.setFont('helvetica', 'bold');
+    doc.text('Kepala SPPG', 242, ttdY + 3.8, { align: 'center' });
+    doc.text(kepalaSppgNama ? `( ${kepalaSppgNama} )` : '( ............................................ )', 242, ttdY + 28, { align: 'center' });
 }
 
 // -------------------------------------------------------------

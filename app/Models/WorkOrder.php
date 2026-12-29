@@ -56,6 +56,7 @@ class WorkOrder extends Model
         'desain_menu_config' => 'array',
         'jadwal_operasional' => 'array',
         'porsi_tambahan' => 'array',
+        'manual_dokumen' => 'array',
         'snapshot_pejabat' => 'array',
     ];
 
