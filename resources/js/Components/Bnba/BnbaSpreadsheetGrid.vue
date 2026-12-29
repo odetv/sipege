@@ -503,27 +503,49 @@ function getCellError(row, col) {
             return "Kelas harus sesuai sub-kategori KPM";
         }
     }
+    if (col.type === "alergi") {
+        const opts = col.options || [];
+        const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+        const tokens = parseAlergiTokens(val, opts);
+        const unknown = tokens.filter((t) => !optsLower.has(t.toLowerCase()));
+        if (unknown.length > 0) {
+            return `Istilah alergi "${unknown.join(", ")}" belum sesuai daftar standar — pilih saran yang dimaksud`;
+        }
+    }
     return "";
 }
 
 const validationErrorsList = computed(() => {
     const list = [];
-    activeRows.value.forEach((row, rowIdx) => {
-        activeColumns.value.forEach((col, colIdx) => {
-            const message = getCellError(row, col);
-            if (message) {
-                list.push({
-                    rowIdx,
-                    colIdx,
-                    address: `${colIndexToLetter(colIdx)}${rowIdx + 1}`,
-                    colLabel: col.label,
-                    rowName: row.data?.nama || `Baris ${rowIdx + 1}`,
-                    message,
-                });
-            }
+    for (const sName of sheetNames.value) {
+        const cols = props.schema?.sheets?.[sName] || [];
+        const rows = rowsBySheet.value[sName] || [];
+        rows.forEach((row, rowIdx) => {
+            cols.forEach((col, colIdx) => {
+                const message = getCellError(row, col);
+                if (message) {
+                    list.push({
+                        sheet: sName,
+                        rowIdx,
+                        colIdx,
+                        address: `${colIndexToLetter(colIdx)}${rowIdx + 1}`,
+                        colLabel: col.label,
+                        rowName: row.data?.nama || `Baris ${rowIdx + 1}`,
+                        message,
+                    });
+                }
+            });
         });
-    });
+    }
     return list;
+});
+
+const validationErrorCountBySheet = computed(() => {
+    const map = {};
+    for (const item of validationErrorsList.value) {
+        map[item.sheet] = (map[item.sheet] || 0) + 1;
+    }
+    return map;
 });
 
 const totalValidationErrors = computed(() => validationErrorsList.value.length);
@@ -564,6 +586,9 @@ function jumpToCollaborator(u) {
 }
 
 function jumpToCellError(errItem) {
+    if (errItem.sheet && sheetNames.value.includes(errItem.sheet) && activeSheet.value !== errItem.sheet) {
+        activeSheet.value = errItem.sheet;
+    }
     // Jika sedang ada filter pencarian, pastikan sel tetap terlihat
     const displayIdx = filteredRows.value.findIndex(
         (x) => x.idx === errItem.rowIdx
@@ -814,6 +839,466 @@ function handleCellFocus(displayIdx, rowIdx, colIdx, row, col) {
         rows: cloneSheetRows(rowsBySheet.value[activeSheet.value] || []),
         dirty: false,
     };
+
+    if (props.canEdit && col.type === "alergi") {
+        openAlergiPopover(displayIdx, rowIdx, colIdx, row, col);
+    } else {
+        alergiPopover.value.open = false;
+    }
+}
+
+const alergiPopover = ref({
+    open: false,
+    displayIdx: -1,
+    rowIdx: -1,
+    colIdx: -1,
+    row: null,
+    col: null,
+    top: 0,
+    left: 0,
+    width: 260,
+});
+
+const ALERGI_MULTI_SEP_RE =
+    /(?:[,;&+|\n]+|\s+(?:dan|serta|sama|atau|dengan|dg)\s+|\s*\/\s*)/i;
+
+function splitAlergiRaw(raw, options = []) {
+    const str = String(raw ?? "").trim();
+    if (!str || ["-", "tidak ada", "nihil", "none", "normal"].includes(str.toLowerCase())) {
+        return [];
+    }
+
+    // Lindungi opsi resmi yang mengandung "/" atau "dan" sebelum dipecah
+    let protectedStr = str;
+    const placeholders = [];
+    const protectedOptions = [...options].sort((a, b) => b.length - a.length);
+    for (const opt of protectedOptions) {
+        if (opt.includes("/") || /\s+dan\s+/i.test(opt)) {
+            const escaped = opt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(escaped, "gi");
+            protectedStr = protectedStr.replace(re, (m) => {
+                const key = `__ALRG_${placeholders.length}__`;
+                placeholders.push({ key, val: opt });
+                return key;
+            });
+        }
+    }
+
+    const rawParts = protectedStr.split(ALERGI_MULTI_SEP_RE);
+    const out = [];
+    for (let part of rawParts) {
+        part = part.trim();
+        for (const ph of placeholders) {
+            part = part.replace(ph.key, ph.val);
+        }
+        const lower = part.toLowerCase();
+        if (!part || ["-", "tidak ada", "nihil", "none", "normal"].includes(lower)) {
+            continue;
+        }
+        // Jika berisi beberapa kata tanpa pemisah (mis. "Ayam Telur"), cek apakah tiap kata adalah alergen dikenal
+        if (
+            !options.some((o) => o.toLowerCase() === lower) &&
+            !ALERGI_SYNONYM_MAP[lower] &&
+            part.includes(" ")
+        ) {
+            const words = part.split(/\s+/).filter(Boolean);
+            const allWordsKnown =
+                words.length >= 2 &&
+                words.every((w) => {
+                    const wl = stripAlergiNoise(w).toLowerCase();
+                    return (
+                        options.some((o) => o.toLowerCase() === wl) ||
+                        Boolean(ALERGI_SYNONYM_MAP[wl])
+                    );
+                });
+            if (allWordsKnown) {
+                out.push(...words);
+                continue;
+            }
+        }
+        out.push(part);
+    }
+    return out;
+}
+
+function parseAlergiTokens(raw, options = []) {
+    const parts = splitAlergiRaw(raw, options);
+    const seen = new Set();
+    const out = [];
+    for (const clean of parts) {
+        const lower = clean.toLowerCase();
+        if (!seen.has(lower)) {
+            seen.add(lower);
+            out.push(clean);
+        }
+    }
+    return out;
+}
+
+const ALERGI_NOISE_PREFIX_RE =
+    /^(alergi|pantangan|tidak\s+makan|tidak\s+boleh|tdk\s+makan|ga\s+bisa\s+makan|gabisa\s+makan|gak\s+boleh|gk\s+boleh|sensitif|intoleransi|anti)\s+/i;
+
+const ALERGI_SYNONYM_MAP = {
+    nasi: ["Nasi/Beras"],
+    beras: ["Nasi/Beras"],
+    padi: ["Nasi/Beras"],
+    telor: ["Telur"],
+    telo: ["Telur"],
+    "telur ayam": ["Telur"],
+    "telor ayam": ["Telur"],
+    "putih telur": ["Telur"],
+    "kuning telur": ["Telur"],
+    ceplok: ["Telur"],
+    dadar: ["Telur"],
+    puyuh: ["Telur Puyuh"],
+    "telor puyuh": ["Telur Puyuh"],
+    ayam: ["Daging Ayam"],
+    "ayam broiler": ["Daging Ayam"],
+    "ayam kampung": ["Daging Ayam"],
+    ati: ["Hati Ayam"],
+    hati: ["Hati Ayam"],
+    ampela: ["Hati Ayam"],
+    "ati ampela": ["Hati Ayam"],
+    sapi: ["Daging Sapi"],
+    daging: ["Daging Sapi", "Daging Ayam"],
+    beef: ["Daging Sapi"],
+    iwak: ["Ikan"],
+    lele: ["Ikan"],
+    nila: ["Ikan"],
+    patin: ["Ikan"],
+    mujair: ["Ikan"],
+    gurame: ["Ikan"],
+    bandeng: ["Ikan"],
+    tongkol: ["Ikan Tongkol"],
+    pindang: ["Ikan Tongkol"],
+    tuna: ["Ikan Laut", "Ikan"],
+    cakalang: ["Ikan Laut", "Ikan"],
+    kembung: ["Ikan Laut", "Ikan"],
+    salmon: ["Ikan Laut", "Ikan"],
+    teri: ["Ikan Teri"],
+    gereh: ["Ikan Asin"],
+    jambal: ["Ikan Asin"],
+    ebi: ["Udang"],
+    rebon: ["Udang"],
+    lobster: ["Udang"],
+    cumi: ["Cumi-cumi"],
+    cumi2: ["Cumi-cumi"],
+    sotong: ["Cumi-cumi"],
+    gurita: ["Cumi-cumi"],
+    kupang: ["Kerang"],
+    tiram: ["Kerang"],
+    simping: ["Kerang"],
+    remis: ["Kerang"],
+    rajungan: ["Kepiting"],
+    yuyu: ["Kepiting"],
+    seafood: ["Udang", "Cumi-cumi", "Kerang", "Kepiting", "Ikan Laut"],
+    "makanan laut": ["Udang", "Cumi-cumi", "Kerang", "Kepiting", "Ikan Laut"],
+    susu: ["Susu dan produk olahannya"],
+    milk: ["Susu dan produk olahannya"],
+    laktosa: ["Susu dan produk olahannya"],
+    lactose: ["Susu dan produk olahannya"],
+    dairy: ["Susu dan produk olahannya"],
+    yogurt: ["Susu dan produk olahannya"],
+    yoghurt: ["Susu dan produk olahannya"],
+    mentega: ["Susu dan produk olahannya"],
+    butter: ["Susu dan produk olahannya"],
+    "susu sapi": ["Susu dan produk olahannya"],
+    cheese: ["Keju"],
+    cheddar: ["Keju"],
+    mozzarella: ["Keju"],
+    kedele: ["Kedelai"],
+    soy: ["Kedelai"],
+    soya: ["Kedelai"],
+    kecap: ["Kedelai"],
+    tofu: ["Tahu"],
+    kacang: ["Kacang Tanah", "Kacang-kacangan lainnya"],
+    "selai kacang": ["Kacang Tanah"],
+    pecel: ["Kacang Tanah"],
+    almon: ["Kacang Almond"],
+    almond: ["Kacang Almond"],
+    mete: ["Kacang Mete"],
+    mede: ["Kacang Mete"],
+    "jambu mete": ["Kacang Mete"],
+    hazelnut: ["Kacang Hazelnut"],
+    kenari: ["Kacang Kenari"],
+    walnut: ["Kacang Kenari"],
+    edamame: ["Kacang-kacangan lainnya", "Kedelai"],
+    "kacang hijau": ["Kacang-kacangan lainnya"],
+    "kacang merah": ["Kacang-kacangan lainnya"],
+    gluten: ["Gandum/Tepung Terigu"],
+    gandum: ["Gandum/Tepung Terigu"],
+    terigu: ["Gandum/Tepung Terigu"],
+    tepung: ["Gandum/Tepung Terigu"],
+    roti: ["Gandum/Tepung Terigu"],
+    mie: ["Gandum/Tepung Terigu"],
+    pasta: ["Gandum/Tepung Terigu"],
+};
+
+function stripAlergiNoise(raw) {
+    let s = String(raw ?? "").trim().replace(/\s+/g, " ");
+    while (ALERGI_NOISE_PREFIX_RE.test(s)) {
+        s = s.replace(ALERGI_NOISE_PREFIX_RE, "").trim();
+    }
+    return s;
+}
+
+function levenshteinDistance(a, b) {
+    const s = a.toLowerCase();
+    const t = b.toLowerCase();
+    const m = s.length;
+    const n = t.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+            const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost
+            );
+            if (
+                i > 1 &&
+                j > 1 &&
+                s[i - 1] === t[j - 2] &&
+                s[i - 2] === t[j - 1]
+            ) {
+                dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + cost);
+            }
+        }
+    }
+    return dp[m][n];
+}
+
+function getSmartAlergiMatches(rawToken, options = []) {
+    const cleaned = stripAlergiNoise(rawToken);
+    const q = cleaned.toLowerCase();
+    if (!q || q.length < 2 || ["-", "tidak ada", "nihil", "none", "normal"].includes(q)) {
+        return [];
+    }
+    if (options.some((o) => o.toLowerCase() === q)) {
+        return [];
+    }
+
+    const scored = new Map();
+    const addScore = (opt, score, reason) => {
+        if (!options.includes(opt)) return;
+        const prev = scored.get(opt);
+        if (!prev || score > prev.score) {
+            scored.set(opt, { option: opt, score, reason });
+        }
+    };
+
+    // 1. Cek kamus sinonim / istilah umum / dialek
+    if (ALERGI_SYNONYM_MAP[q]) {
+        ALERGI_SYNONYM_MAP[q].forEach((opt, idx) => {
+            addScore(opt, 100 - idx * 3, "Sinonim");
+        });
+    }
+    for (const [alias, targets] of Object.entries(ALERGI_SYNONYM_MAP)) {
+        if (alias.includes(q) || q.includes(alias)) {
+            const dist = levenshteinDistance(q, alias);
+            if (dist <= 2 || alias.startsWith(q)) {
+                targets.forEach((opt, idx) => {
+                    addScore(opt, 86 - dist * 5 - idx * 2, "Sinonim");
+                });
+            }
+        } else {
+            const maxAliasDist = alias.length >= 6 ? 2 : 1;
+            const dist = levenshteinDistance(q, alias);
+            if (dist <= maxAliasDist) {
+                targets.forEach((opt, idx) => {
+                    addScore(opt, 82 - dist * 6 - idx * 2, "Mirip Istilah");
+                });
+            }
+        }
+    }
+
+    // 2. Cek kecocokan substring, kata, & fuzzy typo (Damerau-Levenshtein) ke setiap opsi
+    for (const opt of options) {
+        const optLower = opt.toLowerCase();
+        if (optLower.includes(q)) {
+            addScore(opt, optLower.startsWith(q) ? 92 : 84, "Cocok Kata");
+            continue;
+        }
+        const words = optLower.split(/[\s/\-]+/).filter((w) => w.length >= 3);
+        for (const w of words) {
+            const maxDist = w.length >= 6 ? 2 : 1;
+            const dist = levenshteinDistance(q, w);
+            const sim = 1 - dist / Math.max(q.length, w.length);
+            if (dist <= maxDist || sim >= 0.62) {
+                addScore(opt, Math.round(sim * 85), "Mirip Ejaan");
+            }
+        }
+        const fullDist = levenshteinDistance(q, optLower);
+        const fullSim = 1 - fullDist / Math.max(q.length, optLower.length);
+        if (fullSim >= 0.58) {
+            addScore(opt, Math.round(fullSim * 82), "Mirip Ejaan");
+        }
+    }
+
+    return Array.from(scored.values())
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4);
+}
+
+const alergiSearchToken = computed(() => {
+    if (!alergiPopover.value.open || !alergiPopover.value.row || !alergiPopover.value.col) return "";
+    const raw = String(alergiPopover.value.row.data?.[alergiPopover.value.col.key] || "");
+    const parts = raw.split(/[,;/]/);
+    const last = (parts[parts.length - 1] || "").trim();
+    if (last === "-" || last.toLowerCase() === "tidak ada") return "";
+    const opts = alergiPopover.value.col.options || [];
+    if (opts.some((o) => o.toLowerCase() === last.toLowerCase())) return "";
+    return last.toLowerCase();
+});
+
+const alergiSmartSuggestion = computed(() => {
+    if (!alergiPopover.value.open || !alergiPopover.value.row || !alergiPopover.value.col) {
+        return null;
+    }
+    const raw = String(alergiPopover.value.row.data?.[alergiPopover.value.col.key] || "");
+    const opts = alergiPopover.value.col.options || [];
+    const tokens = parseAlergiTokens(raw, opts);
+    const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+
+    // Cari token yang belum cocok persis dengan opsi resmi (prioritaskan token yang sedang diketik di akhir)
+    for (let i = tokens.length - 1; i >= 0; i--) {
+        const tok = tokens[i];
+        if (!optsLower.has(tok.toLowerCase())) {
+            const matches = getSmartAlergiMatches(tok, opts);
+            if (matches.length > 0) {
+                return {
+                    token: tok,
+                    matches,
+                };
+            }
+        }
+    }
+    return null;
+});
+
+const filteredAlergiOptions = computed(() => {
+    const opts = alergiPopover.value.col?.options || [];
+    const q = alergiSearchToken.value;
+    if (!q) return opts;
+    const direct = opts.filter((o) => o.toLowerCase().includes(q));
+    const smart = getSmartAlergiMatches(q, opts).map((m) => m.option);
+    const merged = [...direct];
+    for (const s of smart) {
+        if (!merged.includes(s)) merged.push(s);
+    }
+    return merged;
+});
+
+function applyAlergiSuggestion(rawToken, replacementOpt) {
+    const { row, rowIdx, col } = alergiPopover.value;
+    if (!row || !col || !props.canEdit) return;
+    const currentRaw = String(row.data?.[col.key] || "");
+    const parts = splitAlergiRaw(currentRaw, col.options || []);
+    const targetLower = rawToken.toLowerCase();
+
+    const updated = [];
+    const seen = new Set();
+    let replaced = false;
+
+    for (const p of parts) {
+        const l = p.toLowerCase();
+        if (l === "-" || l === "tidak ada" || l === "nihil" || l === "none") continue;
+        if (!replaced && l === targetLower) {
+            replaced = true;
+            if (!seen.has(replacementOpt.toLowerCase())) {
+                seen.add(replacementOpt.toLowerCase());
+                updated.push(replacementOpt);
+            }
+        } else if (!seen.has(l)) {
+            seen.add(l);
+            updated.push(p);
+        }
+    }
+
+    if (!replaced && !seen.has(replacementOpt.toLowerCase())) {
+        updated.push(replacementOpt);
+    }
+
+    handleCellInput(row, rowIdx, col, updated.join(", "));
+}
+
+function isAlergiOptionChecked(opt) {
+    const raw = alergiPopover.value.row?.data?.[alergiPopover.value.col?.key] || "";
+    const tokens = parseAlergiTokens(raw, alergiPopover.value.col?.options || []);
+    return tokens.some((t) => t.toLowerCase() === opt.toLowerCase());
+}
+
+function openAlergiPopover(displayIdx, rowIdx, colIdx, row, col) {
+    const el = document.querySelector(`[data-bnba-cell="${displayIdx}-${colIdx}"]`);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const popHeight = 290;
+    const openAbove = rect.bottom + popHeight > window.innerHeight && rect.top > popHeight;
+    alergiPopover.value = {
+        open: true,
+        displayIdx,
+        rowIdx,
+        colIdx,
+        row,
+        col,
+        top: openAbove ? Math.max(8, rect.top - popHeight - 2) : rect.bottom + 2,
+        left: Math.min(rect.left, Math.max(8, window.innerWidth - 305)),
+        width: Math.max(rect.width, 290),
+    };
+}
+
+function toggleAlergiOption(opt) {
+    const { row, rowIdx, col } = alergiPopover.value;
+    if (!row || !col || !props.canEdit) return;
+
+    const currentRaw = String(row.data?.[col.key] || "");
+    const parts = splitAlergiRaw(currentRaw, col.options || []);
+    const optsLower = (col.options || []).map((o) => o.toLowerCase());
+
+    if (parts.length > 0) {
+        const lastLower = parts[parts.length - 1].toLowerCase();
+        if (
+            lastLower !== "-" &&
+            !optsLower.includes(lastLower) &&
+            opt.toLowerCase().includes(lastLower)
+        ) {
+            parts.pop();
+        }
+    }
+
+    const cleanTokens = [];
+    const seen = new Set();
+    for (const p of parts) {
+        const l = p.toLowerCase();
+        if (l === "-" || l === "tidak ada" || l === "nihil" || l === "none") continue;
+        if (!seen.has(l)) {
+            seen.add(l);
+            cleanTokens.push(p);
+        }
+    }
+
+    const targetLower = opt.toLowerCase();
+    const existingIdx = cleanTokens.findIndex((t) => t.toLowerCase() === targetLower);
+    if (existingIdx !== -1) {
+        cleanTokens.splice(existingIdx, 1);
+    } else {
+        cleanTokens.push(opt);
+    }
+
+    const nextVal = cleanTokens.length > 0 ? cleanTokens.join(", ") : "";
+    handleCellInput(row, rowIdx, col, nextVal);
+}
+
+function setAlergiNone() {
+    const { row, rowIdx, col } = alergiPopover.value;
+    if (!row || !col || !props.canEdit) return;
+    handleCellInput(row, rowIdx, col, "-");
+    alergiPopover.value.open = false;
 }
 
 function handleCellInput(row, rowIdx, col, value, inputEl = null) {
@@ -862,6 +1347,9 @@ function handleFormulaInput(value) {
 }
 
 function handleCellBlur(row, rowIdx, col) {
+    if (col.type === "alergi") {
+        alergiPopover.value.open = false;
+    }
     if (!props.canEdit) return;
     if (col.type === "date" && row.data?.[col.key]) {
         const norm = normalizeDateInput(row.data[col.key]);
@@ -884,6 +1372,10 @@ function focusCell(displayIdx, colIdx) {
 }
 
 function handleKeyDown(e, displayIdx, colIdx) {
+    if (e.key === "Escape" && alergiPopover.value.open) {
+        alergiPopover.value.open = false;
+        return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) {
@@ -1319,6 +1811,34 @@ onMounted(() => {
     pollChanges().then(() => scheduleNextPoll());
     window.addEventListener("click", closeRowContextMenu);
     document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const targetSheet = params.get("sheet");
+        const targetRowRaw = params.get("row");
+        const targetCol = params.get("col");
+        if (targetSheet && props.schema?.sheets?.[targetSheet]) {
+            activeSheet.value = targetSheet;
+            if (targetRowRaw !== null && targetCol) {
+                const targetRowIdx = Number(targetRowRaw);
+                const cols = props.schema.sheets[targetSheet] || [];
+                const targetColIdx = cols.findIndex((c) => c.key === targetCol);
+                if (!Number.isNaN(targetRowIdx) && targetColIdx !== -1) {
+                    setTimeout(() => {
+                        const el = document.querySelector(
+                            `[data-bnba-cell="${targetRowIdx}-${targetColIdx}"]`
+                        );
+                        if (el) {
+                            el.scrollIntoView({ behavior: "smooth", block: "center" });
+                            el.focus();
+                        }
+                    }, 150);
+                }
+            }
+        }
+    } catch {
+        // ignore invalid URL params
+    }
 });
 
 onBeforeUnmount(() => {
@@ -1435,16 +1955,21 @@ onBeforeUnmount(() => {
                         <div class="max-h-60 space-y-1 overflow-y-auto pr-1">
                             <button
                                 v-for="(errItem, eIdx) in validationErrorsList"
-                                :key="`${errItem.address}-${eIdx}`"
+                                :key="`${errItem.sheet}-${errItem.address}-${eIdx}`"
                                 type="button"
                                 @click="jumpToCellError(errItem)"
                                 class="flex w-full items-start gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left text-xs hover:border-rose-200 hover:bg-rose-50/70 cursor-pointer"
                             >
-                                <span
-                                    class="mt-0.5 shrink-0 rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-rose-700"
-                                >
-                                    {{ errItem.address }}
-                                </span>
+                                <div class="mt-0.5 flex shrink-0 items-center gap-1">
+                                    <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                                        {{ errItem.sheet }}
+                                    </span>
+                                    <span
+                                        class="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-rose-700"
+                                    >
+                                        {{ errItem.address }}
+                                    </span>
+                                </div>
                                 <div class="min-w-0 flex-1">
                                     <div class="truncate font-semibold text-slate-800">
                                         {{ errItem.rowName }} • {{ errItem.colLabel }}
@@ -1904,7 +2429,11 @@ onBeforeUnmount(() => {
                                     :value="row.data?.[col.key] || ''"
                                     :readonly="!canEdit"
                                     :placeholder="
-                                        col.type === 'date' ? 'DD-MM-YYYY' : ''
+                                        col.type === 'date'
+                                            ? 'DD-MM-YYYY'
+                                            : col.type === 'alergi'
+                                              ? 'Ketik / pilih multi...'
+                                              : ''
                                     "
                                     :maxlength="
                                         col.type === 'nik'
@@ -2062,5 +2591,96 @@ onBeforeUnmount(() => {
                 Sisipkan 1 baris di bawah
             </button>
         </div>
+
+        <!-- Popover Autocomplete Multi-Alergi -->
+        <Teleport to="body">
+            <div
+                v-if="alergiPopover.open && canEdit"
+                @mousedown.prevent
+                :style="{
+                    position: 'fixed',
+                    top: `${alergiPopover.top}px`,
+                    left: `${alergiPopover.left}px`,
+                    width: `${alergiPopover.width}px`,
+                    zIndex: 9999,
+                }"
+                class="rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+            >
+                <div class="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-2.5 py-1.5">
+                    <span class="text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                        Pilih Multi Alergi
+                    </span>
+                    <div class="flex items-center gap-1">
+                        <button
+                            type="button"
+                            @click="setAlergiNone"
+                            class="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                            Tidak Ada (-)
+                        </button>
+                        <button
+                            type="button"
+                            @click="alergiPopover.open = false"
+                            class="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-200 cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tawaran Koreksi Pintar ("Apakah yang dimaksud?") -->
+                <div
+                    v-if="alergiSmartSuggestion"
+                    class="border-b border-amber-200 bg-amber-50/90 px-2.5 py-2 space-y-1.5"
+                >
+                    <div class="text-[10px] font-bold text-amber-900">
+                        Apakah yang dimaksud untuk "<span class="underline">{{ alergiSmartSuggestion.token }}</span>"?
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        <button
+                            v-for="m in alergiSmartSuggestion.matches"
+                            :key="'smart-' + m.option"
+                            type="button"
+                            @click="applyAlergiSuggestion(alergiSmartSuggestion.token, m.option)"
+                            class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer shadow-2xs"
+                        >
+                            <span>{{ m.option }}</span>
+                            <span class="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-700">
+                                {{ m.reason }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="max-h-48 overflow-y-auto p-1 space-y-0.5">
+                    <button
+                        v-for="opt in filteredAlergiOptions"
+                        :key="'alergi-opt-' + opt"
+                        type="button"
+                        @click="toggleAlergiOption(opt)"
+                        class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition cursor-pointer"
+                        :class="
+                            isAlergiOptionChecked(opt)
+                                ? 'bg-primary/10 font-semibold text-primary'
+                                : 'text-slate-700 hover:bg-slate-50'
+                        "
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="isAlergiOptionChecked(opt)"
+                            tabindex="-1"
+                            class="pointer-events-none h-3.5 w-3.5 rounded border-slate-300 text-primary"
+                        />
+                        <span class="truncate">{{ opt }}</span>
+                    </button>
+                    <div
+                        v-if="filteredAlergiOptions.length === 0"
+                        class="px-2.5 py-2 text-[11px] text-slate-500"
+                    >
+                        Tidak ada di daftar saran — Anda tetap dapat mengetik alergi kustom dan memisahkannya dengan koma (,).
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

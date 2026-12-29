@@ -110,6 +110,36 @@ class BnbaPenerimaManfaatController extends Controller
                 ->groupBy('kelompok_penerima_manfaat_id', 'sub_kategori')
                 ->get()
                 ->groupBy('kelompok_penerima_manfaat_id');
+
+            $bnbaAllRowsByKpm = BnbaPenerimaManfaat::query()
+                ->withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->orderBy('urutan')
+                ->orderBy('id')
+                ->get([
+                    'uid',
+                    'kelompok_penerima_manfaat_id',
+                    'sub_kategori',
+                    'nik',
+                    'nisn',
+                    'nip',
+                    'nama',
+                    'kelas',
+                    'jabatan',
+                    'tanggal_lahir',
+                    'jenis_kelamin',
+                    'agama',
+                    'alergi',
+                    'nama_orang_tua',
+                    'hpht',
+                    'nama_anak',
+                    'nik_anak',
+                    'tanggal_lahir_anak',
+                    'nama_ibu',
+                    'nik_ibu',
+                ])
+                ->groupBy('kelompok_penerima_manfaat_id');
         }
 
         $shareCounts = KpmBnbaShareLink::query()
@@ -119,7 +149,7 @@ class BnbaPenerimaManfaatController extends Controller
             ->groupBy('kelompok_penerima_manfaat_id')
             ->pluck('total', 'kelompok_penerima_manfaat_id');
 
-        $kpmList = $kelompokList->map(function (KelompokPenerimaManfaat $kpm) use ($asOfDate, $bnbaHistories, $fallbackCounts, $shareCounts, &$bnbaCounts) {
+        $kpmList = $kelompokList->map(function (KelompokPenerimaManfaat $kpm) use ($asOfDate, $bnbaHistories, $fallbackCounts, $shareCounts, &$bnbaCounts, &$bnbaAllRowsByKpm) {
             $satuanType = BnbaPenerimaManfaat::resolveSatuanType($kpm->kategori);
             $schema = BnbaPenerimaManfaat::getSchemaForKelompok($kpm);
 
@@ -129,11 +159,15 @@ class BnbaPenerimaManfaatController extends Controller
                     $countsForKpm = collect($hist->snapshot_rows)
                         ->groupBy('sub_kategori')
                         ->map->count();
+                    $invalidSummary = BnbaPenerimaManfaat::collectInvalidIssuesForRows($schema, $hist->snapshot_rows);
                 } else {
                     $countsForKpm = ($fallbackCounts->get($kpm->id) ?? collect())->pluck('total', 'sub_kategori');
+                    $invalidSummary = ['invalid_count' => 0, 'invalid_items' => []];
                 }
             } else {
                 $countsForKpm = ($bnbaCounts->get($kpm->id) ?? collect())->pluck('total', 'sub_kategori');
+                $rowsForKpm = $bnbaAllRowsByKpm->get($kpm->id) ?? collect();
+                $invalidSummary = BnbaPenerimaManfaat::collectInvalidIssuesForRows($schema, $rowsForKpm);
             }
 
             $sheetsSummary = [];
@@ -161,6 +195,8 @@ class BnbaPenerimaManfaatController extends Controller
                 'sheets' => $sheetsSummary,
                 'active_share_links' => (int) ($shareCounts[$kpm->id] ?? 0),
                 'is_aktif' => (bool) $kpm->is_aktif,
+                'invalid_count' => $invalidSummary['invalid_count'],
+                'invalid_items' => $invalidSummary['invalid_items'],
             ];
         })->values();
 
@@ -1351,10 +1387,12 @@ class BnbaPenerimaManfaatController extends Controller
         });
 
         HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'bnba_warn');
+        $alergiSummary = BnbaPenerimaManfaat::syncAlergiToKelompok($kpm);
 
         return response()->json([
             'saved' => $savedRows,
             'conflicts' => $conflicts,
+            'alergi_summary' => $alergiSummary,
             'syncTimestamp' => now()->toIso8601String(),
         ]);
     }
@@ -1381,13 +1419,16 @@ class BnbaPenerimaManfaatController extends Controller
 
         $deletedCount = $query->delete();
 
+        $alergiSummary = null;
         if ($deletedCount > 0) {
             HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'bnba_warn');
+            $alergiSummary = BnbaPenerimaManfaat::syncAlergiToKelompok($kpm);
         }
 
         return response()->json([
             'deleted_count' => $deletedCount,
             'deleted_uids' => $validated['uids'],
+            'alergi_summary' => $alergiSummary,
             'syncTimestamp' => now()->toIso8601String(),
         ]);
     }

@@ -12,6 +12,7 @@ import {
     Baby,
     ArrowRight,
     Link2,
+    Unlink,
     FileSpreadsheet,
     FileText,
     CheckCircle2,
@@ -22,6 +23,7 @@ import {
     Check,
     RefreshCw,
     SlidersHorizontal,
+    AlertTriangle,
 } from "lucide-vue-next";
 import { downloadBnbaExport } from "@/Services/exportBnbaHelper";
 
@@ -39,6 +41,14 @@ const liveHubLink = ref(props.hubLink ? { ...props.hubLink } : null);
 const showHubModal = ref(false);
 const copiedHub = ref(false);
 const hubBusy = ref(false);
+
+const showInvalidModal = ref(false);
+const invalidTargetKpm = ref(null);
+
+function openInvalidModal(kpm) {
+    invalidTargetKpm.value = kpm;
+    showInvalidModal.value = true;
+}
 
 const showBulkModal = ref(false);
 const bulkBusy = ref(false);
@@ -525,7 +535,17 @@ const stats = computed(() => {
                                 </p>
                             </div>
 
-                            <div class="text-right shrink-0">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    v-if="kpm.invalid_count > 0"
+                                    type="button"
+                                    @click.prevent.stop="openInvalidModal(kpm)"
+                                    :title="`${kpm.invalid_count} data tidak valid — klik untuk melihat rincian & perbaiki`"
+                                    class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-rose-700 hover:bg-rose-100 cursor-pointer"
+                                >
+                                    <AlertTriangle class="h-3 w-3 shrink-0 text-rose-600" />
+                                    <span>{{ kpm.invalid_count }}</span>
+                                </button>
                                 <span
                                     class="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums"
                                     :class="
@@ -589,19 +609,20 @@ const stats = computed(() => {
                         class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs"
                     >
                         <span
-                            class="inline-flex items-center gap-1 text-[11px]"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
                             :class="
                                 kpm.active_share_links > 0
-                                    ? 'font-semibold text-emerald-600'
-                                    : 'text-slate-400'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
+                                    : 'border-slate-200 bg-slate-50 text-slate-400'
+                            "
+                            :title="
+                                kpm.active_share_links > 0
+                                    ? `${kpm.active_share_links} link publik aktif`
+                                    : 'Belum ada link publik'
                             "
                         >
-                            <Link2 class="h-3.5 w-3.5" />
-                            {{
-                                kpm.active_share_links > 0
-                                    ? `${kpm.active_share_links} link aktif`
-                                    : "Belum ada link"
-                            }}
+                            <Link2 v-if="kpm.active_share_links > 0" class="h-3.5 w-3.5" />
+                            <Unlink v-else class="h-3.5 w-3.5" />
                         </span>
 
                         <div class="flex items-center gap-1.5">
@@ -1122,6 +1143,87 @@ const stats = computed(() => {
                     </button>
                 </div>
             </form>
+        </Modal>
+
+        <!-- Modal Rincian Data Tidak Valid per KPM -->
+        <Modal
+            :show="showInvalidModal"
+            max-width="2xl"
+            @close="showInvalidModal = false"
+        >
+            <div v-if="invalidTargetKpm" class="p-5 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                            <AlertTriangle class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-900">
+                                Data Tidak Valid — {{ invalidTargetKpm.nama_kelompok }}
+                            </h3>
+                            <p class="text-xs text-slate-500">
+                                Ditemukan <strong>{{ invalidTargetKpm.invalid_count }}</strong> sel bermasalah. Klik salah satu baris untuk langsung menuju sel terkait.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showInvalidModal = false"
+                        class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="max-h-96 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    <Link
+                        v-for="(issue, idx) in invalidTargetKpm.invalid_items || []"
+                        :key="`inv-${idx}-${issue.sheet}-${issue.row_idx}-${issue.col_key}`"
+                        :href="
+                            route('penerima-manfaat.bnba.show', {
+                                penerima_manfaat: invalidTargetKpm.uid,
+                                sheet: issue.sheet,
+                                row: issue.row_idx,
+                                col: issue.col_key,
+                                ...(asOfDate ? { tanggal: asOfDate } : {}),
+                            })
+                        "
+                        class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-rose-50/60 transition group"
+                    >
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                                    {{ issue.sheet }}
+                                </span>
+                                <span class="font-mono text-[11px] font-semibold text-slate-500">
+                                    Baris #{{ issue.row_number }}
+                                </span>
+                                <span class="font-bold text-slate-800 truncate">
+                                    {{ issue.nama }}
+                                </span>
+                            </div>
+                            <div class="text-[11px] text-rose-700">
+                                <strong>{{ issue.col_label }}:</strong> {{ issue.message }}
+                                <span v-if="issue.value" class="ml-1 font-mono text-slate-500">
+                                    ("{{ issue.value }}")
+                                </span>
+                            </div>
+                        </div>
+
+                        <span class="shrink-0 inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 group-hover:bg-rose-600 group-hover:text-white transition">
+                            Perbaiki
+                            <ArrowRight class="h-3 w-3" />
+                        </span>
+                    </Link>
+                </div>
+
+                <div
+                    v-if="(invalidTargetKpm.invalid_count || 0) > (invalidTargetKpm.invalid_items?.length || 0)"
+                    class="text-[11px] text-slate-500 text-center"
+                >
+                    Menampilkan {{ invalidTargetKpm.invalid_items?.length }} dari {{ invalidTargetKpm.invalid_count }} temuan pertama.
+                </div>
+            </div>
         </Modal>
     </AppLayout>
 </template>

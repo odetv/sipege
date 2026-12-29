@@ -26,6 +26,37 @@ class BnbaPenerimaManfaat extends Model
         'Konghucu',
     ];
 
+    public const ALERGI_OPTIONS = [
+        'Nasi/Beras',
+        'Telur',
+        'Telur Puyuh',
+        'Daging Ayam',
+        'Hati Ayam',
+        'Daging Sapi',
+        'Ikan',
+        'Ikan Tongkol',
+        'Ikan Laut',
+        'Ikan Teri',
+        'Ikan Asin',
+        'Udang',
+        'Cumi-cumi',
+        'Kerang',
+        'Kepiting',
+        'Susu dan produk olahannya',
+        'Keju',
+        'Kedelai',
+        'Tahu',
+        'Tempe',
+        'Kacang Tanah',
+        'Kacang Kedelai',
+        'Kacang Almond',
+        'Kacang Mete',
+        'Kacang Hazelnut',
+        'Kacang Kenari',
+        'Kacang-kacangan lainnya',
+        'Gandum/Tepung Terigu',
+    ];
+
     protected static function booted(): void
     {
         static::creating(function ($model) {
@@ -175,7 +206,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 140, 'type' => 'text'],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'hpht', 'label' => 'HPHT Hari Pertama Haid Terakhir (DD-MM-YYYY)', 'width' => 240, 'type' => 'date', 'required' => true, 'mono' => true],
             ],
             'busui' => [
@@ -184,7 +215,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 140, 'type' => 'text'],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'nama_anak', 'label' => 'Nama Lengkap Anak', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_anak', 'label' => 'NIK Anak', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
                 ['key' => 'tanggal_lahir_anak', 'label' => 'Tanggal Lahir Anak (DD-MM-YYYY)', 'width' => 195, 'type' => 'date', 'required' => true, 'mono' => true],
@@ -195,7 +226,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 140, 'type' => 'text'],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'nama_ibu', 'label' => 'Nama Lengkap Ibu', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_ibu', 'label' => 'NIK Ibu', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
             ],
@@ -215,7 +246,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 140, 'type' => 'text'],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
             ],
             default => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -225,7 +256,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 140, 'type' => 'text'],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'nama_orang_tua', 'label' => 'Nama Orang Tua/Wali', 'width' => 185, 'type' => 'name'],
             ],
         };
@@ -297,6 +328,421 @@ class BnbaPenerimaManfaat extends Model
             'tanggal_lahir_anak',
             'nama_ibu',
             'nik_ibu',
+        ];
+    }
+
+    /**
+     * Tentukan jenis porsi ('Porsi Kecil' / 'Porsi Besar') dari sub-kategori BNBA.
+     */
+    public static function resolveJenisPorsi(string $subKategori, ?string $kategori = null): string
+    {
+        $sub = strtolower(trim($subKategori));
+        $kat = strtoupper(trim((string) $kategori));
+
+        if (
+            str_contains($sub, 'tk ') ||
+            $sub === 'tk' ||
+            $sub === 'ra' ||
+            $sub === 'paud' ||
+            str_contains($sub, 'balita') ||
+            preg_match('/^kelas\s*[123]$/i', trim($subKategori))
+        ) {
+            return 'Porsi Kecil';
+        }
+
+        if ($sub === 'pelajar' && in_array($kat, ['TK', 'RA', 'PAUD'], true)) {
+            return 'Porsi Kecil';
+        }
+
+        return 'Porsi Besar';
+    }
+
+    /**
+     * Pecah & normalkan nilai kolom alergi (mendukung multi nilai dipisah koma/titik koma/garis miring).
+     *
+     * @return array<int, string>
+     */
+    public static function parseAlergiTokens(?string $raw): array
+    {
+        $text = trim((string) $raw);
+        if ($text === '' || in_array(strtolower($text), ['-', 'tidak ada', 'nihil', 'none', 'normal'], true)) {
+            return [];
+        }
+
+        $optionMap = [];
+        foreach (self::ALERGI_OPTIONS as $opt) {
+            $optionMap[mb_strtolower($opt)] = $opt;
+        }
+
+        $synonymMap = [
+            'nasi' => 'Nasi/Beras',
+            'beras' => 'Nasi/Beras',
+            'telor' => 'Telur',
+            'telo' => 'Telur',
+            'telur ayam' => 'Telur',
+            'telor ayam' => 'Telur',
+            'putih telur' => 'Telur',
+            'kuning telur' => 'Telur',
+            'puyuh' => 'Telur Puyuh',
+            'telor puyuh' => 'Telur Puyuh',
+            'ayam' => 'Daging Ayam',
+            'ati' => 'Hati Ayam',
+            'hati' => 'Hati Ayam',
+            'ampela' => 'Hati Ayam',
+            'ati ampela' => 'Hati Ayam',
+            'sapi' => 'Daging Sapi',
+            'beef' => 'Daging Sapi',
+            'iwak' => 'Ikan',
+            'lele' => 'Ikan',
+            'nila' => 'Ikan',
+            'patin' => 'Ikan',
+            'mujair' => 'Ikan',
+            'gurame' => 'Ikan',
+            'bandeng' => 'Ikan',
+            'tongkol' => 'Ikan Tongkol',
+            'pindang' => 'Ikan Tongkol',
+            'tuna' => 'Ikan Laut',
+            'cakalang' => 'Ikan Laut',
+            'kembung' => 'Ikan Laut',
+            'salmon' => 'Ikan Laut',
+            'teri' => 'Ikan Teri',
+            'gereh' => 'Ikan Asin',
+            'jambal' => 'Ikan Asin',
+            'ebi' => 'Udang',
+            'rebon' => 'Udang',
+            'lobster' => 'Udang',
+            'cumi' => 'Cumi-cumi',
+            'cumi2' => 'Cumi-cumi',
+            'sotong' => 'Cumi-cumi',
+            'gurita' => 'Cumi-cumi',
+            'kupang' => 'Kerang',
+            'tiram' => 'Kerang',
+            'rajungan' => 'Kepiting',
+            'susu' => 'Susu dan produk olahannya',
+            'milk' => 'Susu dan produk olahannya',
+            'laktosa' => 'Susu dan produk olahannya',
+            'lactose' => 'Susu dan produk olahannya',
+            'dairy' => 'Susu dan produk olahannya',
+            'yogurt' => 'Susu dan produk olahannya',
+            'yoghurt' => 'Susu dan produk olahannya',
+            'mentega' => 'Susu dan produk olahannya',
+            'butter' => 'Susu dan produk olahannya',
+            'susu sapi' => 'Susu dan produk olahannya',
+            'cheese' => 'Keju',
+            'cheddar' => 'Keju',
+            'mozzarella' => 'Keju',
+            'kedele' => 'Kedelai',
+            'soy' => 'Kedelai',
+            'soya' => 'Kedelai',
+            'kecap' => 'Kedelai',
+            'tofu' => 'Tahu',
+            'kacang' => 'Kacang Tanah',
+            'selai kacang' => 'Kacang Tanah',
+            'pecel' => 'Kacang Tanah',
+            'almon' => 'Kacang Almond',
+            'almond' => 'Kacang Almond',
+            'mete' => 'Kacang Mete',
+            'mede' => 'Kacang Mete',
+            'jambu mete' => 'Kacang Mete',
+            'hazelnut' => 'Kacang Hazelnut',
+            'kenari' => 'Kacang Kenari',
+            'walnut' => 'Kacang Kenari',
+            'edamame' => 'Kacang-kacangan lainnya',
+            'kacang hijau' => 'Kacang-kacangan lainnya',
+            'kacang merah' => 'Kacang-kacangan lainnya',
+            'gluten' => 'Gandum/Tepung Terigu',
+            'gandum' => 'Gandum/Tepung Terigu',
+            'terigu' => 'Gandum/Tepung Terigu',
+            'tepung' => 'Gandum/Tepung Terigu',
+            'roti' => 'Gandum/Tepung Terigu',
+            'mie' => 'Gandum/Tepung Terigu',
+            'pasta' => 'Gandum/Tepung Terigu',
+        ];
+
+        // Lindungi opsi resmi yang mengandung "/" atau "dan" sebelum dipecah multi-separator
+        $protected = $text;
+        $placeholders = [];
+        foreach (self::ALERGI_OPTIONS as $opt) {
+            if (str_contains($opt, '/') || preg_match('/\s+dan\s+/i', $opt)) {
+                $key = '__ALRG_' . count($placeholders) . '__';
+                $replaced = str_ireplace($opt, $key, $protected);
+                if ($replaced !== $protected) {
+                    $placeholders[$key] = $opt;
+                    $protected = $replaced;
+                }
+            }
+        }
+
+        $rawParts = preg_split('/(?:[,;&+|\n]+|\s+(?:dan|serta|sama|atau|dengan|dg)\s+|\s*\/\s*)/i', $protected) ?: [];
+        $parts = [];
+        foreach ($rawParts as $rp) {
+            $rp = trim(strtr($rp, $placeholders));
+            if ($rp === '' || in_array(mb_strtolower($rp), ['-', 'tidak ada', 'nihil', 'none', 'normal'], true)) {
+                continue;
+            }
+            $rpLower = mb_strtolower($rp);
+            if (!isset($optionMap[$rpLower]) && !isset($synonymMap[$rpLower]) && str_contains($rp, ' ')) {
+                $words = preg_split('/\s+/', $rp) ?: [];
+                $allKnown = count($words) >= 2;
+                if ($allKnown) {
+                    foreach ($words as $w) {
+                        $wl = mb_strtolower(trim($w));
+                        if (!isset($optionMap[$wl]) && !isset($synonymMap[$wl])) {
+                            $allKnown = false;
+                            break;
+                        }
+                    }
+                }
+                if ($allKnown) {
+                    array_push($parts, ...$words);
+                    continue;
+                }
+            }
+            $parts[] = $rp;
+        }
+
+        $unique = [];
+        foreach ($parts as $part) {
+            $clean = trim($part);
+            $clean = preg_replace('/^(alergi|pantangan|tidak\s+makan|tidak\s+boleh|tdk\s+makan|ga\s+bisa\s+makan|gabisa\s+makan|gak\s+boleh|gk\s+boleh|sensitif|intoleransi|anti)\s+/i', '', $clean) ?? $clean;
+            $clean = trim($clean);
+            $lower = mb_strtolower($clean);
+            if ($clean === '' || in_array($lower, ['-', 'tidak ada', 'nihil', 'none', 'normal'], true)) {
+                continue;
+            }
+
+            $canonical = $optionMap[$lower] ?? ($synonymMap[$lower] ?? null);
+            if ($canonical === null && mb_strlen($lower) >= 3) {
+                $bestOpt = null;
+                $bestDist = 999;
+                foreach ($optionMap as $optLower => $optOrig) {
+                    $dist = levenshtein($lower, $optLower);
+                    $maxDist = mb_strlen($optLower) >= 6 ? 2 : 1;
+                    if ($dist <= $maxDist && $dist < $bestDist) {
+                        $bestDist = $dist;
+                        $bestOpt = $optOrig;
+                    }
+                }
+                $canonical = $bestOpt;
+            }
+
+            if ($canonical === null) {
+                $canonical = mb_strtoupper(mb_substr($clean, 0, 1)) . mb_substr($clean, 1);
+            }
+            $unique[mb_strtolower($canonical)] = $canonical;
+        }
+
+        return array_values($unique);
+    }
+
+    /**
+     * Rekap otomatis data alergi dari baris BNBA ke kolom alergi KPM induk.
+     * Jika BNBA masih kosong (0 baris), data alergi manual di KPM tidak ditimpa.
+     *
+     * @return array<string, mixed>
+     */
+    public static function syncAlergiToKelompok(KelompokPenerimaManfaat $kpm): array
+    {
+        $rows = self::query()
+            ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('kelompok_penerima_manfaat_id', $kpm->id)
+            ->get(['sub_kategori', 'alergi']);
+
+        if ($rows->isEmpty()) {
+            return [
+                'synced' => false,
+                'reason' => 'empty_bnba',
+                'keterangan_alergi' => $kpm->keterangan_alergi ?? [],
+                'alergi_porsi_kecil' => (int) ($kpm->alergi_porsi_kecil ?? 0),
+                'alergi_porsi_besar' => (int) ($kpm->alergi_porsi_besar ?? 0),
+            ];
+        }
+
+        $byJenis = [];
+        $uniquePersons = 0;
+
+        foreach ($rows as $row) {
+            $tokens = self::parseAlergiTokens($row->alergi);
+            if (empty($tokens)) {
+                continue;
+            }
+            $uniquePersons++;
+            $porsi = self::resolveJenisPorsi((string) $row->sub_kategori, $kpm->kategori);
+            $isKecil = $porsi === 'Porsi Kecil';
+
+            foreach ($tokens as $jenis) {
+                if (!isset($byJenis[$jenis])) {
+                    $byJenis[$jenis] = [
+                        'jenis_alergi' => $jenis,
+                        'porsi_kecil' => 0,
+                        'porsi_besar' => 0,
+                    ];
+                }
+                if ($isKecil) {
+                    $byJenis[$jenis]['porsi_kecil']++;
+                } else {
+                    $byJenis[$jenis]['porsi_besar']++;
+                }
+            }
+        }
+
+        $list = array_values($byJenis);
+        usort($list, fn (array $a, array $b) => ($b['porsi_kecil'] + $b['porsi_besar']) <=> ($a['porsi_kecil'] + $a['porsi_besar']));
+
+        $totalPK = array_sum(array_column($list, 'porsi_kecil'));
+        $totalPB = array_sum(array_column($list, 'porsi_besar'));
+
+        $kpm->update([
+            'keterangan_alergi' => $list,
+            'alergi_porsi_kecil' => $totalPK,
+            'alergi_porsi_besar' => $totalPB,
+        ]);
+
+        return [
+            'synced' => true,
+            'unique_persons' => $uniquePersons,
+            'keterangan_alergi' => $list,
+            'alergi_porsi_kecil' => $totalPK,
+            'alergi_porsi_besar' => $totalPB,
+        ];
+    }
+
+    /**
+     * Validasi 1 sel berdasarkan definisi kolom BNBA.
+     */
+    public static function validateCellIssue(array $col, ?string $value): ?string
+    {
+        $val = trim((string) $value);
+        if ($val === '') {
+            return !empty($col['required']) ? "{$col['label']} wajib diisi" : null;
+        }
+
+        $type = $col['type'] ?? 'text';
+
+        if ($type === 'nik') {
+            return preg_match('/^\d{16}$/', $val) ? null : 'NIK wajib 16 digit angka';
+        }
+        if ($type === 'digits') {
+            return preg_match('/^\d+$/', $val) ? null : "{$col['label']} wajib angka";
+        }
+        if ($type === 'name') {
+            return preg_match('/[0-9]/', $val) ? "{$col['label']} hanya boleh huruf" : null;
+        }
+        if ($type === 'date') {
+            if (!preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $val, $m)) {
+                return 'Tanggal wajib format DD-MM-YYYY';
+            }
+            $day = (int) $m[1];
+            $month = (int) $m[2];
+            $year = (int) $m[3];
+            if ($year < 1900 || $year > 2100 || !checkdate($month, $day, $year)) {
+                return 'Tanggal tidak valid';
+            }
+            return null;
+        }
+        if ($type === 'gender') {
+            return in_array(strtoupper($val), ['L', 'P'], true) ? null : 'Jenis kelamin wajib L atau P';
+        }
+        if ($type === 'agama') {
+            $opts = $col['options'] ?? self::AGAMA_OPTIONS;
+            return in_array($val, $opts, true) ? null : 'Agama tidak sesuai daftar';
+        }
+        if ($type === 'kelas') {
+            $opts = $col['options'] ?? [];
+            return (empty($opts) || in_array($val, $opts, true)) ? null : 'Kelas tidak sesuai sub-kategori KPM';
+        }
+        if ($type === 'alergi') {
+            $opts = $col['options'] ?? self::ALERGI_OPTIONS;
+            $optionLowerSet = [];
+            foreach ($opts as $opt) {
+                $optionLowerSet[mb_strtolower($opt)] = true;
+            }
+            $protected = $val;
+            $placeholders = [];
+            foreach ($opts as $opt) {
+                if (str_contains($opt, '/') || preg_match('/\s+dan\s+/i', $opt)) {
+                    $key = '__ALRG_' . count($placeholders) . '__';
+                    $replaced = str_ireplace($opt, $key, $protected);
+                    if ($replaced !== $protected) {
+                        $placeholders[$key] = $opt;
+                        $protected = $replaced;
+                    }
+                }
+            }
+            $rawParts = preg_split('/(?:[,;&+|\n]+|\s+(?:dan|serta|sama|atau|dengan|dg)\s+|\s*\/\s*)/i', $protected) ?: [];
+            $unknown = [];
+            foreach ($rawParts as $rp) {
+                $rp = trim(strtr($rp, $placeholders));
+                $lower = mb_strtolower($rp);
+                if ($rp === '' || in_array($lower, ['-', 'tidak ada', 'nihil', 'none', 'normal'], true)) {
+                    continue;
+                }
+                if (!isset($optionLowerSet[$lower])) {
+                    $unknown[] = $rp;
+                }
+            }
+            if (!empty($unknown)) {
+                return 'Istilah alergi "' . implode(', ', $unknown) . '" belum sesuai daftar standar';
+            }
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Kumpulkan daftar data tidak valid / tidak sesuai pada kumpulan baris BNBA suatu KPM.
+     *
+     * @param  iterable<int, array<string, mixed>|self>  $rows
+     * @return array{invalid_count: int, invalid_items: array<int, array<string, mixed>>}
+     */
+    public static function collectInvalidIssuesForRows(array $schema, iterable $rows, int $limit = 50): array
+    {
+        $sheets = $schema['sheets'] ?? [];
+        $grouped = [];
+        foreach ($rows as $row) {
+            $arr = is_array($row) ? $row : $row->toArray();
+            $sub = (string) ($arr['sub_kategori'] ?? '');
+            if (!isset($sheets[$sub])) {
+                continue;
+            }
+            $grouped[$sub][] = $arr;
+        }
+
+        $invalidCount = 0;
+        $invalidItems = [];
+
+        foreach ($sheets as $sheetName => $cols) {
+            $sheetRows = $grouped[$sheetName] ?? [];
+            foreach ($sheetRows as $rowIdx => $rowArr) {
+                $nama = trim((string) ($rowArr['nama'] ?? '')) ?: 'Tanpa Nama';
+                foreach ($cols as $col) {
+                    $key = $col['key'];
+                    $issue = self::validateCellIssue($col, isset($rowArr[$key]) ? (string) $rowArr[$key] : '');
+                    if ($issue !== null) {
+                        $invalidCount++;
+                        if (count($invalidItems) < $limit) {
+                            $invalidItems[] = [
+                                'sheet' => $sheetName,
+                                'row_idx' => $rowIdx,
+                                'row_number' => $rowIdx + 1,
+                                'row_uid' => $rowArr['uid'] ?? null,
+                                'nama' => $nama,
+                                'col_key' => $key,
+                                'col_label' => $col['label'],
+                                'value' => $rowArr[$key] ?? '',
+                                'message' => $issue,
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+
+        return [
+            'invalid_count' => $invalidCount,
+            'invalid_items' => $invalidItems,
         ];
     }
 }
