@@ -125,6 +125,19 @@ class KelompokPenerimaManfaat extends Model
             ->orderByDesc('id');
     }
 
+    public function bnbaPenerimaManfaat(): HasMany
+    {
+        return $this->hasMany(BnbaPenerimaManfaat::class, 'kelompok_penerima_manfaat_id')
+            ->orderBy('urutan')
+            ->orderBy('id');
+    }
+
+    public function bnbaShareLinks(): HasMany
+    {
+        return $this->hasMany(KpmBnbaShareLink::class, 'kelompok_penerima_manfaat_id')
+            ->orderByDesc('id');
+    }
+
     /**
      * Get list of kelompok for a unit.
      */

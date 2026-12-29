@@ -332,6 +332,59 @@ function doDelete() {
     <AppLayout title="Periode" subtitle="Kelola Periode Operasional SPPG">
         <Head title="Periode - SIPEGE" />
 
+        <div class="space-y-4">
+            <!-- Header Halaman (selaras dengan Data Master lainnya) -->
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <CalendarDays class="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900">
+                            Periode Operasional SPPG
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Kelola periode operasional, status otomatis tanggal hari ini, dan penyesuaian jadwal SPPG.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
+                    <DataMasterExportDropdown
+                        v-if="canExportPeriode"
+                        :excel-url="route('periode.export-excel')"
+                        :is-exporting-pdf="isExportingPdf"
+                        @export-pdf="handleExportPeriodePdf"
+                    />
+                    <button
+                        v-if="canImportPeriode"
+                        type="button"
+                        @click="isImportPeriodeOpen = true"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                        <Upload class="h-3.5 w-3.5 shrink-0" />
+                        <span>Import Excel</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="openPenyesuaian"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-300 px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        title="Atur penyesuaian periode yang sudah berjalan sebelum aplikasi digunakan"
+                    >
+                        <SlidersHorizontal class="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                        <span>Penyesuaian Periode</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="openTambah"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary/90 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                    >
+                        <Plus class="h-4 w-4" />
+                        Tambah Periode {{ nextNomor }}
+                    </button>
+                </div>
+            </div>
+
         <!-- ═══════════════════ SUMMARY CARDS ═══════════════════ -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
             <!-- Card 1: Periode Berlalu -->
@@ -443,56 +496,6 @@ function doDelete() {
                 <SlidersHorizontal class="h-3.5 w-3.5 text-amber-700" />
                 <span>Ubah Pengaturan</span>
             </button>
-        </div>
-
-        <!-- Header Tabel & Aksi -->
-        <div class="mb-5 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-                <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-                    <CalendarRange class="h-5 w-5 text-primary" />
-                    Daftar Periode
-                </h2>
-                <p class="text-xs text-slate-600 mt-0.5">
-                    Status otomatis berdasarkan tanggal hari ini. Nomor periode terisi berurutan secara otomatis.
-                </p>
-            </div>
-            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
-                <DataMasterExportDropdown
-                    v-if="canExportPeriode"
-                    :excel-url="route('periode.export-excel')"
-                    :is-exporting-pdf="isExportingPdf"
-                    @export-pdf="handleExportPeriodePdf"
-                />
-                <button
-                    v-if="canImportPeriode"
-                    type="button"
-                    @click="isImportPeriodeOpen = true"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                >
-                    <Upload class="h-3.5 w-3.5 shrink-0" />
-                    <span>Import Excel</span>
-                </button>
-                <!-- Tombol Penyesuaian Periode Lampau -->
-                <button
-                    type="button"
-                    @click="openPenyesuaian"
-                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-300 px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                    title="Atur penyesuaian periode yang sudah berjalan sebelum aplikasi digunakan"
-                >
-                    <SlidersHorizontal class="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                    <span>Penyesuaian Periode</span>
-                </button>
-
-                <!-- Tombol Tambah Periode -->
-                <button
-                    type="button"
-                    @click="openTambah"
-                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary/90 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
-                >
-                    <Plus class="h-4 w-4" />
-                    Tambah Periode {{ nextNomor }}
-                </button>
-            </div>
         </div>
 
         <!-- Filter Tab Kategori Periode -->
@@ -1209,5 +1212,6 @@ function doDelete() {
             ]"
             @close="isImportPeriodeOpen = false"
         />
+        </div>
     </AppLayout>
 </template>

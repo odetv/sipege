@@ -1061,21 +1061,19 @@ onUnmounted(() => {
             <div class="space-y-5 pb-16">
             <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────── -->
             <div
-                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative"
+                class="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3 relative"
             >
-                <div class="flex items-start gap-3.5 max-w-2xl">
+                <div class="flex items-center gap-3 max-w-2xl">
                     <div
-                        class="w-11 h-11 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0"
+                        class="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0"
                     >
                         <Store class="w-5 h-5" />
                     </div>
-                    <div class="space-y-1">
-                        <h1
-                            class="text-xl sm:text-2xl font-black tracking-tight text-slate-900"
-                        >
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900">
                             Daftar Supplier
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        <p class="text-xs text-slate-500">
                             Penyedia bahan baku pangan lokal (KDMP, Koperasi,
                             BUMDes, UMKM) serta vendor operasional untuk mendukung
                             kebutuhan SPPG.

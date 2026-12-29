@@ -14,7 +14,7 @@ class HandleInertiaRequests extends Middleware
         if (!$unitId) {
             return;
         }
-        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'kpm_spk_warn', 'persuratan_warn', 'setup_warn', 'gizi_manual_warn', 'keuangan_pending'];
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'kpm_spk_warn', 'bnba_warn', 'persuratan_warn', 'setup_warn', 'gizi_manual_warn', 'keuangan_pending'];
         $targets = $bucket ? [$bucket] : $all;
         foreach ($targets as $b) {
             Cache::forget("inertia_v1_{$b}_{$unitId}");
@@ -273,6 +273,9 @@ class HandleInertiaRequests extends Middleware
             'kpmSpkWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_kpm_spk_warn_{$unitId}", 300, fn () => $this->getKpmSpkWarning($unitId))
                 : null,
+            'bnbaWarning' => fn () => (!$skipUnitContext && $user && $unitId)
+                ? Cache::remember("inertia_v1_bnba_warn_{$unitId}", 300, fn () => $this->getBnbaWarning($unitId))
+                : null,
             'setupMandatoryWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_setup_warn_{$unitId}", 300, fn () => $this->getSetupMandatoryWarning($unitId))
                 : null,
@@ -473,6 +476,77 @@ class HandleInertiaRequests extends Middleware
                 'has_warning' => $totalCount === 0 || $missingCount > 0,
                 'missing_spk_count' => $missingCount,
                 'missing_spk_names' => $missingNames,
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Periksa KPM aktif yang data BNBA-nya belum diisi sama sekali atau belum lengkap sesuai target penerima.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getBnbaWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        try {
+            if (!SchemaCache::hasTable('kelompok_penerima_manfaat') || !SchemaCache::hasTable('bnba_penerima_manfaat')) {
+                return null;
+            }
+
+            $activeKpms = \App\Models\KelompokPenerimaManfaat::query()
+                ->where('unit_sppg_id', $unitId)
+                ->where('is_aktif', true)
+                ->orderBy('id', 'asc')
+                ->get(['id', 'nama_kelompok', 'total_penerima']);
+
+            if ($activeKpms->isEmpty()) {
+                return [
+                    'has_warning' => false,
+                    'total_kpm' => 0,
+                    'empty_count' => 0,
+                    'incomplete_count' => 0,
+                    'warning_kpm_count' => 0,
+                    'preview_names' => [],
+                ];
+            }
+
+            $counts = \App\Models\BnbaPenerimaManfaat::query()
+                ->withoutGlobalScopes()
+                ->where('unit_sppg_id', $unitId)
+                ->whereNull('deleted_at')
+                ->selectRaw('kelompok_penerima_manfaat_id, COUNT(*) as total')
+                ->groupBy('kelompok_penerima_manfaat_id')
+                ->pluck('total', 'kelompok_penerima_manfaat_id');
+
+            $emptyNames = [];
+            $incompleteNames = [];
+            foreach ($activeKpms as $kpm) {
+                $target = (int) $kpm->total_penerima;
+                $filled = (int) ($counts[$kpm->id] ?? 0);
+
+                if ($filled === 0) {
+                    $emptyNames[] = $kpm->nama_kelompok;
+                } elseif ($target > 0 && $filled < $target) {
+                    $incompleteNames[] = $kpm->nama_kelompok;
+                }
+            }
+
+            $emptyCount = count($emptyNames);
+            $incompleteCount = count($incompleteNames);
+            $warningCount = $emptyCount + $incompleteCount;
+
+            return [
+                'has_warning' => $warningCount > 0,
+                'total_kpm' => $activeKpms->count(),
+                'empty_count' => $emptyCount,
+                'incomplete_count' => $incompleteCount,
+                'warning_kpm_count' => $warningCount,
+                'preview_names' => array_slice(array_merge($emptyNames, $incompleteNames), 0, 5),
             ];
         } catch (\Throwable) {
             return null;

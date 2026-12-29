@@ -481,16 +481,16 @@ async function handleExportKasBankPdf() {
 
             <div class="space-y-5 w-full pb-16">
             <!-- ─── HEADER UTAMA ─── -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs">
-                <div class="flex items-start sm:items-center gap-3.5">
-                    <div class="h-11 w-11 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                <div class="flex items-center gap-3">
+                    <div class="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <Landmark class="h-5 w-5" />
                     </div>
                     <div>
-                        <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                        <h1 class="text-lg font-bold text-slate-900">
                             Kas &amp; Bank
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                        <p class="text-xs text-slate-500">
                             Kelola rekening bank operasional, Virtual Account (VA), dan saldo awal kas/bank SPPG dalam satu tempat.
                         </p>
                     </div>

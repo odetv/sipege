@@ -330,6 +330,37 @@ const warningItems = computed(() => {
         });
     }
 
+    const bnbaWarn = page.props?.bnbaWarning;
+    if (bnbaWarn && bnbaWarn.has_warning && Number(bnbaWarn.warning_kpm_count || 0) > 0) {
+        const emptyCount = Number(bnbaWarn.empty_count || 0);
+        const incompleteCount = Number(bnbaWarn.incomplete_count || 0);
+        const warnCount = Number(bnbaWarn.warning_kpm_count || 0);
+        const previewList = Array.isArray(bnbaWarn.preview_names)
+            ? bnbaWarn.preview_names.filter(Boolean)
+            : [];
+        const extraBnba = warnCount - previewList.length;
+        const previewBnba =
+            previewList.length > 0
+                ? `: ${previewList.join(", ")}${extraBnba > 0 ? ` (+${extraBnba} lainnya)` : ""}`
+                : "";
+        const detailParts = [];
+        if (emptyCount > 0) detailParts.push(`${emptyCount} KPM belum diisi sama sekali`);
+        if (incompleteCount > 0) detailParts.push(`${incompleteCount} KPM belum lengkap sesuai target penerima`);
+
+        items.push({
+            id: "bnba_incomplete",
+            priorityRank: emptyCount > 0 ? 1 : 2,
+            title: `${warnCount} KPM Belum Melengkapi Data BNBA`,
+            statusLabel: emptyCount > 0 && incompleteCount === 0 ? "BNBA Kosong" : `${warnCount} KPM`,
+            tone: emptyCount > 0 ? "rose" : "amber",
+            description: `${detailParts.join(" dan ")}${previewBnba}.`,
+            actionLabel: "Lengkapi Daftar BNBA",
+            href: can("data_master", "menu_daftar_kpm")
+                ? resolveRouteHref("penerima-manfaat.bnba.index")
+                : null,
+        });
+    }
+
     const lapWarn = page.props?.laporanHarianWarning;
     if (lapWarn && Number(lapWarn.incomplete_count || 0) > 0) {
         const periodeLabel = lapWarn.periode_nomor

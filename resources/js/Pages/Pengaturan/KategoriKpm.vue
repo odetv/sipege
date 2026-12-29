@@ -327,16 +327,16 @@ function confirmReset() {
 
             <div class="space-y-5 pb-16">
                 <!-- Header Halaman -->
-                <header class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shadow-2xs">
-                    <div class="flex items-start sm:items-center gap-3.5 min-w-0">
-                        <div class="h-11 w-11 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                <header class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-2xs">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                             <Tag class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div class="min-w-0">
-                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+                            <h1 class="text-lg font-bold text-slate-900">
                                 Kategori Kelompok Penerima Manfaat (KPM)
                             </h1>
-                            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            <p class="text-xs text-slate-500">
                                 Kelola kelompok sasaran penerima manfaat beserta pagu anggaran per porsi operasional SPPG.
                             </p>
                         </div>

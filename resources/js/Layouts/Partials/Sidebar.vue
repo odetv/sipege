@@ -40,6 +40,18 @@ const kpmWarningTooltip = computed(() => {
     if (isKpmEmpty.value) return "Daftar KPM masih kosong, tambahkan minimal 1 KPM";
     return `${kpmMissingSpkCount.value} KPM belum mengunggah file PDF SPK`;
 });
+const bnbaWarning = computed(() => sidebarPage.props?.bnbaWarning || null);
+const bnbaWarningCount = computed(() => Number(bnbaWarning.value?.warning_kpm_count || 0));
+const hasBnbaWarning = computed(() => Boolean(bnbaWarning.value?.has_warning) && bnbaWarningCount.value > 0);
+const bnbaWarningTooltip = computed(() => {
+    if (!hasBnbaWarning.value) return "";
+    const empty = Number(bnbaWarning.value?.empty_count || 0);
+    const inc = Number(bnbaWarning.value?.incomplete_count || 0);
+    const parts = [];
+    if (empty > 0) parts.push(`${empty} belum diisi`);
+    if (inc > 0) parts.push(`${inc} belum lengkap`);
+    return `${bnbaWarningCount.value} KPM data BNBA perlu dilengkapi (${parts.join(", ")})`;
+});
 const isPeriodeEmpty = computed(() => Boolean(setupMandatoryWarning.value?.missing_periode));
 const periodeWarningTooltip = computed(() =>
     isPeriodeEmpty.value ? "Data Periode masih kosong, tambahkan minimal 1 periode" : "",
@@ -76,6 +88,7 @@ const dataMasterWarningCount = computed(
     () =>
         (isPetugasIncomplete.value ? 1 : 0) +
         (hasKpmWarning.value ? 1 : 0) +
+        (hasBnbaWarning.value ? 1 : 0) +
         (hasSupplierWarning.value ? 1 : 0) +
         (isPeriodeEmpty.value ? 1 : 0) +
         (hasKasBankWarning.value ? 1 : 0) +
@@ -85,6 +98,7 @@ const dataMasterWarningTooltip = computed(() =>
     [
         petugasWarningTooltip.value,
         kpmWarningTooltip.value,
+        bnbaWarningTooltip.value,
         supplierWarningTooltip.value,
         periodeWarningTooltip.value,
         rekeningBankWarningTooltip.value,
@@ -242,12 +256,21 @@ const isLaporanPmActive = computed(() => {
     }
 });
 
+const isDaftarBnbaActive = computed(() => {
+    try {
+        return route().current("penerima-manfaat.bnba.*");
+    } catch {
+        return false;
+    }
+});
+
 const isDaftarKpmActive = computed(() => {
     try {
         return (
             route().current("penerima-manfaat.*") &&
             !isKategoriKpmActive.value &&
-            !isLaporanPmActive.value
+            !isLaporanPmActive.value &&
+            !isDaftarBnbaActive.value
         );
     } catch {
         return false;
@@ -472,6 +495,7 @@ const isDataMasterActive = computed(
         isPetugasActive.value ||
         isKategoriKpmActive.value ||
         isDaftarKpmActive.value ||
+        isDaftarBnbaActive.value ||
         isSupplierActive.value ||
         isPeriodeActive.value ||
         isKasBankActive.value ||
@@ -1026,6 +1050,32 @@ function closeMobile() {
                             >
                                 <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
                                 <span>SPK</span>
+                            </span>
+                        </Link>
+
+                        <!-- 3b. Daftar BNBA -->
+                        <Link
+                            v-if="canModule('data_master', 'menu_daftar_kpm')"
+                            :href="route('penerima-manfaat.bnba.index')"
+                            :title="bnbaWarningTooltip || 'Daftar BNBA'"
+                            :class="[
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isDaftarBnbaActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
+                                <span class="whitespace-normal leading-snug break-words">Daftar BNBA</span>
+                            </div>
+                            <span
+                                v-if="bnbaWarningCount > 0"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                                :title="bnbaWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                <span>{{ bnbaWarningCount }}</span>
                             </span>
                         </Link>
 

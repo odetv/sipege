@@ -98,6 +98,18 @@ class PageMetadata
             'title' => 'Kategori KPM',
             'description' => 'Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat.',
         ],
+        'bnba.public-hub' => [
+            'title' => 'Portal Data BNBA Penerima Manfaat',
+            'description' => 'Portal tautan resmi pengisian dan peninjauan data BNBA (By Name By Address) penerima manfaat unit SPPG pada SIPEGE.',
+        ],
+        'bnba.public-show' => [
+            'title' => 'Spreadsheet Data BNBA',
+            'description' => 'Pengisian dan peninjauan data BNBA (By Name By Address) penerima manfaat secara realtime pada SIPEGE.',
+        ],
+        'penerima-manfaat.bnba.*' => [
+            'title' => 'Daftar BNBA',
+            'description' => 'Pengelolaan rincian data By Name By Address (BNBA) per sub-kategori penerima manfaat unit SPPG.',
+        ],
         'penerima-manfaat.rekap-distribusi' => [
             'title' => 'Rekap Distribusi',
             'description' => 'Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat.',

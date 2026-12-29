@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\BnbaPenerimaManfaat;
+use App\Models\BnbaPenerimaManfaatHistory;
 use App\Models\KelompokPenerimaManfaat;
 use App\Models\KelompokPenerimaManfaatHistory;
 use App\Models\Petugas;
@@ -285,7 +287,7 @@ class MasterHistoryService
             'snapshot_full' => $snap,
         ];
 
-        return self::upsertTimelineVersion(
+        $kpmHistory = self::upsertTimelineVersion(
             KelompokPenerimaManfaatHistory::class,
             'kelompok_penerima_manfaat_id',
             (int) $kpm->id,
@@ -295,6 +297,137 @@ class MasterHistoryService
             $alasan,
             $changedBy
         );
+
+        self::syncBnbaWithKpmVersion(
+            $kpm,
+            self::normalizeDate($effectiveDate),
+            $alasan,
+            $changedBy,
+            $rincianOverride
+        );
+
+        return $kpmHistory;
+    }
+
+    /**
+     * Simpan snapshot BNBA sebelum/saat KPM berubah, lalu sesuaikan BNBA aktif
+     * agar tetap menjadi BNBA terbaru yang selaras dengan rincian KPM terbaru.
+     */
+    public static function syncBnbaWithKpmVersion(
+        KelompokPenerimaManfaat $kpm,
+        string $effectiveDate,
+        ?string $alasan = null,
+        ?int $changedBy = null,
+        ?iterable $rincianOverride = null
+    ): void {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('bnba_penerima_manfaat')) {
+            return;
+        }
+
+        $activeBnbaRows = BnbaPenerimaManfaat::query()
+            ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('kelompok_penerima_manfaat_id', $kpm->id)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get();
+
+        // 1. Jadikan data BNBA saat ini sebagai riwayat pada tanggal efektif perubahan KPM
+        if (\Illuminate\Support\Facades\Schema::hasTable('bnba_penerima_manfaat_histories')) {
+            $snapshotPayload = $activeBnbaRows->map(fn (BnbaPenerimaManfaat $row) => [
+                'uid' => $row->uid,
+                'sub_kategori' => $row->sub_kategori,
+                'urutan' => (int) $row->urutan,
+                'nik' => $row->nik,
+                'nisn' => $row->nisn,
+                'nip' => $row->nip,
+                'nama' => $row->nama,
+                'kelas' => $row->kelas,
+                'jabatan' => $row->jabatan,
+                'tanggal_lahir' => $row->tanggal_lahir,
+                'jenis_kelamin' => $row->jenis_kelamin,
+                'agama' => $row->agama,
+                'alergi' => $row->alergi,
+                'nama_orang_tua' => $row->nama_orang_tua,
+                'hpht' => $row->hpht,
+                'nama_anak' => $row->nama_anak,
+                'nik_anak' => $row->nik_anak,
+                'tanggal_lahir_anak' => $row->tanggal_lahir_anak,
+                'nama_ibu' => $row->nama_ibu,
+                'nik_ibu' => $row->nik_ibu,
+            ])->values()->all();
+
+            BnbaPenerimaManfaatHistory::query()
+                ->withoutGlobalScopes()
+                ->updateOrCreate(
+                    [
+                        'kelompok_penerima_manfaat_id' => $kpm->id,
+                        'berlaku_mulai' => $effectiveDate,
+                    ],
+                    [
+                        'unit_sppg_id' => $kpm->unit_sppg_id,
+                        'alasan' => $alasan ?: 'Sinkronisasi perubahan KPM',
+                        'total_bnba' => count($snapshotPayload),
+                        'snapshot_rows' => $snapshotPayload,
+                        'changed_by' => $changedBy,
+                    ]
+                );
+        }
+
+        if ($activeBnbaRows->isEmpty()) {
+            return;
+        }
+
+        // 2. Sesuaikan sub_kategori & kolom kelas pada BNBA terbaru agar selaras dengan rincian KPM terbaru
+        $rincianItems = $rincianOverride !== null
+            ? collect($rincianOverride)
+            : $kpm->rincian()->orderBy('id')->get();
+
+        $newSubKategoris = $rincianItems
+            ->map(fn ($r) => trim((string) (is_array($r) ? ($r['sub_kategori'] ?? '') : ($r->sub_kategori ?? ''))))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($newSubKategoris)) {
+            return;
+        }
+
+        $kelasOptions = array_values(array_filter(
+            $newSubKategoris,
+            fn ($s) => BnbaPenerimaManfaat::detectSubKategoriKind($s) === 'peserta_didik'
+        ));
+
+        foreach ($activeBnbaRows as $row) {
+            $dirty = false;
+            $currentSub = (string) $row->sub_kategori;
+
+            if (!in_array($currentSub, $newSubKategoris, true)) {
+                $kind = BnbaPenerimaManfaat::detectSubKategoriKind($currentSub);
+                $replacement = collect($newSubKategoris)->first(
+                    fn ($s) => BnbaPenerimaManfaat::detectSubKategoriKind($s) === $kind
+                );
+                if ($replacement) {
+                    $row->sub_kategori = $replacement;
+                    $dirty = true;
+                }
+            }
+
+            if (BnbaPenerimaManfaat::detectSubKategoriKind((string) $row->sub_kategori) === 'peserta_didik') {
+                if (!empty($kelasOptions) && (!in_array((string) $row->kelas, $kelasOptions, true))) {
+                    if (in_array((string) $row->sub_kategori, $kelasOptions, true)) {
+                        $row->kelas = $row->sub_kategori;
+                        $dirty = true;
+                    }
+                }
+            }
+
+            if ($dirty) {
+                $row->version = (int) $row->version + 1;
+                $row->save();
+            }
+        }
     }
 
     /**

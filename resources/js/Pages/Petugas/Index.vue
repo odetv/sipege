@@ -1274,20 +1274,18 @@ watch(
 
             <div class="space-y-6 pb-12">
             <!-- ─── Page Header ───────────────────────────────────────────── -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                    <div class="flex items-center gap-2">
-                        <div class="p-2 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-2xs">
-                            <UserCheck class="h-5 w-5" />
-                        </div>
-                        <div>
-                            <h1 class="text-xl font-bold text-slate-900 tracking-tight">
-                                Data Petugas SPPG
-                            </h1>
-                            <p class="text-xs text-slate-500">
-                                Manajemen personil operasional, rentang jam kerja, kontak resmi, dan rincian kompensasi
-                            </p>
-                        </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <UserCheck class="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900">
+                            Data Petugas SPPG
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Manajemen personil operasional, rentang jam kerja, kontak resmi, dan rincian kompensasi.
+                        </p>
                     </div>
                 </div>
 

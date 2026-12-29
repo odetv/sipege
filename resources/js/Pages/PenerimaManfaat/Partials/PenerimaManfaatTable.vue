@@ -19,6 +19,7 @@ import {
     History,
     FileSignature,
     FileCheck2,
+    FileSpreadsheet,
 } from "lucide-vue-next";
 import { getRincianBatasMakanList } from "@/Services/penerimaManfaatConfig";
 
@@ -573,94 +574,118 @@ function formatDateTimeWita(dateString) {
                             </div>
                         </td>
 
-                        <!-- Aksi (Tombol Elegan) -->
-                        <td v-if="visibleColumns.aksi" class="py-4 px-4 text-center">
-                            <div
-                                class="flex items-center justify-center gap-1.5"
-                            >
-                                <button
-                                    v-if="!asOfDate"
-                                    type="button"
-                                    @click="emit('openPks', item)"
-                                    aria-label="Kelola SPK KPM"
-                                    class="h-8 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer border"
-                                    :class="
-                                        item.pks_file
-                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/80'
-                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200'
-                                    "
-                                    :title="
-                                        item.pks_file
-                                            ? 'Lihat / Ganti SPK Tertandatangan (PDF)'
-                                            : 'Unduh Draft & Unggah SPK (PDF)'
-                                    "
-                                >
-                                    <FileCheck2 v-if="item.pks_file" class="h-3.5 w-3.5 shrink-0" />
-                                    <FileSignature v-else class="h-3.5 w-3.5 shrink-0" />
-                                    <span>SPK</span>
-                                </button>
-                                <button
-                                    v-if="!asOfDate"
-                                    type="button"
-                                    @click="emit('openHistory', item)"
-                                    aria-label="Riwayat perubahan kelompok"
-                                    class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                    title="Riwayat Perubahan"
-                                >
-                                    <History class="h-4 w-4" />
-                                </button>
-                                <button
-                                    v-if="!asOfDate"
-                                    type="button"
-                                    @click="emit('toggleStatus', item)"
-                                    aria-label="Ubah status aktif kelompok"
-                                    class="h-8 w-8 rounded-lg flex items-center justify-center shadow-2xs transition-colors cursor-pointer border"
-                                    :class="
-                                        item.is_aktif
-                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200/80'
-                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-600 border-slate-200'
-                                    "
-                                    :title="
-                                        item.is_aktif
-                                            ? 'Setel Nonaktifkan Kelompok'
-                                            : 'Setel Aktifkan Kelompok'
-                                    "
-                                >
-                                    <Power class="h-4 w-4" />
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="emit('openDetail', item)"
-                                    aria-label="Lihat detail rincian kelompok"
-                                    class="h-8 w-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                    title="Lihat Detail Rincian"
-                                >
-                                    <Eye class="h-4 w-4" />
-                                </button>
-                                <Link
-                                    v-if="!asOfDate"
-                                    :href="
-                                        route(
-                                            'penerima-manfaat.edit',
-                                            item.uid || item.id,
-                                        )
-                                    "
-                                    aria-label="Edit data kelompok"
-                                    class="h-8 w-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                    title="Edit Data Kelompok"
-                                >
-                                    <Edit3 class="h-4 w-4" />
-                                </Link>
-                                <button
-                                    v-if="!asOfDate"
-                                    type="button"
-                                    @click="emit('confirmDelete', item)"
-                                    aria-label="Arsipkan kelompok"
-                                    class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                    title="Arsipkan Kelompok"
-                                >
-                                    <Trash2 class="h-4 w-4" />
-                                </button>
+                        <!-- Aksi (Rapi: 2 Baris Terstruktur) -->
+                        <td v-if="visibleColumns.aksi" class="py-3 px-3 text-center">
+                            <div class="inline-flex flex-col items-center gap-1.5">
+                                <!-- Baris 1: Akses Cepat BNBA & SPK -->
+                                <div class="flex items-center justify-center gap-1.5">
+                                    <Link
+                                        :href="
+                                            asOfDate
+                                                ? route('penerima-manfaat.bnba.show', {
+                                                      penerima_manfaat: item.uid || item.id,
+                                                      tanggal: asOfDate,
+                                                  })
+                                                : route(
+                                                      'penerima-manfaat.bnba.show',
+                                                      item.uid || item.id,
+                                                  )
+                                        "
+                                        aria-label="Buka Daftar BNBA KPM"
+                                        title="Buka Spreadsheet BNBA KPM"
+                                        class="h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 shadow-2xs transition-colors"
+                                    >
+                                        <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
+                                        <span>BNBA</span>
+                                    </Link>
+                                    <button
+                                        v-if="!asOfDate"
+                                        type="button"
+                                        @click="emit('openPks', item)"
+                                        aria-label="Kelola SPK KPM"
+                                        class="h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer border"
+                                        :class="
+                                            item.pks_file
+                                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/80'
+                                                : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200'
+                                        "
+                                        :title="
+                                            item.pks_file
+                                                ? 'Lihat / Ganti SPK Tertandatangan (PDF)'
+                                                : 'Unduh Draft & Unggah SPK (PDF)'
+                                        "
+                                    >
+                                        <FileCheck2 v-if="item.pks_file" class="h-3.5 w-3.5 shrink-0" />
+                                        <FileSignature v-else class="h-3.5 w-3.5 shrink-0" />
+                                        <span>SPK</span>
+                                    </button>
+                                </div>
+
+                                <!-- Baris 2: Aksi Pengelolaan KPM -->
+                                <div class="flex items-center justify-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click="emit('openDetail', item)"
+                                        aria-label="Lihat detail rincian kelompok"
+                                        class="h-7 w-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        title="Lihat Detail Rincian"
+                                    >
+                                        <Eye class="h-3.5 w-3.5" />
+                                    </button>
+                                    <Link
+                                        v-if="!asOfDate"
+                                        :href="
+                                            route(
+                                                'penerima-manfaat.edit',
+                                                item.uid || item.id,
+                                            )
+                                        "
+                                        aria-label="Edit data kelompok"
+                                        class="h-7 w-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        title="Edit Data Kelompok"
+                                    >
+                                        <Edit3 class="h-3.5 w-3.5" />
+                                    </Link>
+                                    <button
+                                        v-if="!asOfDate"
+                                        type="button"
+                                        @click="emit('openHistory', item)"
+                                        aria-label="Riwayat perubahan kelompok"
+                                        class="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        title="Riwayat Perubahan"
+                                    >
+                                        <History class="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                        v-if="!asOfDate"
+                                        type="button"
+                                        @click="emit('toggleStatus', item)"
+                                        aria-label="Ubah status aktif kelompok"
+                                        class="h-7 w-7 rounded-lg flex items-center justify-center shadow-2xs transition-colors cursor-pointer border"
+                                        :class="
+                                            item.is_aktif
+                                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200/80'
+                                                : 'bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-600 border-slate-200'
+                                        "
+                                        :title="
+                                            item.is_aktif
+                                                ? 'Setel Nonaktifkan Kelompok'
+                                                : 'Setel Aktifkan Kelompok'
+                                        "
+                                    >
+                                        <Power class="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                        v-if="!asOfDate"
+                                        type="button"
+                                        @click="emit('confirmDelete', item)"
+                                        aria-label="Arsipkan kelompok"
+                                        class="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        title="Arsipkan Kelompok"
+                                    >
+                                        <Trash2 class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
                             </div>
                         </td>
                     </tr>

@@ -1163,17 +1163,17 @@ function hasSchemaAdaptations(obj) {
             <div class="space-y-3.5 max-w-full pb-12">
             <!-- ─── HEADER UTAMA ─── -->
             <div
-                class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-slate-200"
+                class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs"
             >
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="h-10 w-10 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                    <div class="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <DatabaseBackup class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                        <h1 class="text-lg font-bold text-slate-900">
                             Cadangkan &amp; Pulihkan
                         </h1>
-                        <p class="text-xs text-slate-600 mt-0.5 truncate">
+                        <p class="text-xs text-slate-500 truncate">
                             {{
                                 isSuperAdmin
                                     ? "Kelola cadangan platform penuh atau unit SPPG terpilih, pratinjau isi arsip, jadwal otomatis, serta pemulihan."

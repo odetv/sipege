@@ -497,20 +497,20 @@ function updateMyDisposisiStatus(d, nextStatus) {
         <div class="space-y-5">
             <!-- Header Page -->
             <div
-                class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                class="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3"
             >
-                <div class="flex items-start gap-3.5 min-w-0">
+                <div class="flex items-center gap-3 min-w-0">
                     <div
-                        class="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20"
+                        class="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"
                     >
                         <Mail class="w-5 h-5" />
                     </div>
                     <div class="min-w-0">
-                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                            Persuratan & Disposisi SPPG
+                        <h1 class="text-lg font-bold text-slate-900">
+                            Persuratan &amp; Disposisi SPPG
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                            Kelola surat masuk, generator surat keluar ber-kop otomatis, disposisi staf, dan pengingat tenggat agar tidak ada yang terlewat.
+                        <p class="text-xs text-slate-500">
+                            Kelola surat masuk, generator surat keluar ber-kop otomatis, disposisi staf, dan pengingat tenggat.
                         </p>
                     </div>
                 </div>

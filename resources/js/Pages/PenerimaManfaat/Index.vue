@@ -27,6 +27,7 @@ import {
     HeartHandshake,
     Download,
     Upload,
+    FileSpreadsheet,
 } from "lucide-vue-next";
 
 // Partials
@@ -577,7 +578,44 @@ async function handleExportDaftarKpmPdf() {
                 <DataMasterSkeleton variant="penerima-manfaat" />
             </template>
 
-            <div class="space-y-6">
+            <div class="space-y-4">
+            <!-- Header Card (selaras dengan Daftar BNBA) -->
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+            >
+                <div class="flex items-center gap-3">
+                    <div
+                        class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                    >
+                        <Users class="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900">
+                            Daftar KPM (Kelompok Penerima Manfaat)
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Kelola data sekolah &amp; posyandu penerima manfaat, rincian porsi, serta SPK masing-masing KPM.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <Link
+                        :href="
+                            asOfDate
+                                ? route('penerima-manfaat.bnba.index', {
+                                      tanggal: asOfDate,
+                                  })
+                                : route('penerima-manfaat.bnba.index')
+                        "
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                        <FileSpreadsheet class="h-3.5 w-3.5 text-primary" />
+                        Lihat Daftar BNBA
+                    </Link>
+                </div>
+            </div>
+
             <!-- Alert jika Unit SPPG belum dikonfigurasi -->
             <div
                 v-if="!unitSppg"
