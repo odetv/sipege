@@ -11,6 +11,7 @@ use App\Models\KpmBnbaShareAccessLog;
 use App\Models\KpmBnbaShareLink;
 use App\Models\UnitSppg;
 use App\Services\MasterHistoryService;
+use App\Services\TenantPathResolver;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -444,8 +445,8 @@ class BnbaPenerimaManfaatController extends Controller
             $scope = '';
         }
 
-        $templatePath = public_path("templates/sipgn-{$templateKey}.xlsx");
-        if (!is_file($templatePath)) {
+        $templatePath = TenantPathResolver::systemTemplatePath("sipgn-{$templateKey}.xlsx");
+        if (!$templatePath) {
             abort(404, 'File template SIPGN tidak ditemukan.');
         }
 

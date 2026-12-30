@@ -135,8 +135,9 @@ class TenantPathResolver
         $clean = basename($filename);
         $candidates = [
             storage_path("app/system/templates/{$clean}"),
-            public_path("templates/{$clean}"),
+            database_path("data/templates/{$clean}"),
             database_path("data/{$clean}"),
+            public_path("templates/{$clean}"),
         ];
 
         foreach ($candidates as $candidate) {

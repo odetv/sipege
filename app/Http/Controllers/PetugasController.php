@@ -1778,9 +1778,9 @@ class PetugasController extends Controller
             'periode_label' => 'nullable|string',
         ]);
 
-        $templatePath = TenantPathResolver::systemTemplatePath('Template_Daftar_Relawan_Harian.xlsx');
+        $templatePath = TenantPathResolver::systemTemplatePath('sipgn-template-payroll-erp-sipgn.xlsx');
         if (!$templatePath) {
-            return response()->json(['error' => 'Template file Template_Daftar_Relawan_Harian.xlsx tidak ditemukan.'], 404);
+            return response()->json(['error' => 'Template file sipgn-template-payroll-erp-sipgn.xlsx tidak ditemukan.'], 404);
         }
 
         $validRoles = [
