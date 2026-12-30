@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import { router } from "@inertiajs/vue3";
+import { registerPopstateGuard } from "@/Services/formNavigationGuard";
 import axios from "axios";
 import ExcelJS from "exceljs";
 import {
@@ -13,8 +15,11 @@ import {
     CheckCircle2,
     Loader2,
     AlertCircle,
+    AlertTriangle,
     RefreshCw,
     Users,
+    ClipboardPaste,
+    X,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -337,10 +342,25 @@ function normalizeKelas(val, options = []) {
     for (const opt of options) {
         if (opt.toLowerCase() === v) return opt;
     }
-    // Cocokkan angka kelas misal "10" -> "Kelas 10"
+    // Cocokkan angka kelas misal "10" -> "Kelas 10", atau "1-C" / "10A" -> "Kelas 1" / "Kelas 10"
     for (const opt of options) {
         if (opt.toLowerCase().replace(/^kelas\s+/i, "") === v.replace(/^kelas\s+/i, "")) {
             return opt;
+        }
+    }
+    const numMatch = v.match(/\b(\d{1,2})\b/);
+    let gradeNum = numMatch ? numMatch[1] : null;
+    if (!gradeNum) {
+        const romMatch = v.match(/\b(xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\b/i);
+        if (romMatch) {
+            const romMap = { xii: "12", xi: "11", x: "10", ix: "9", viii: "8", vii: "7", vi: "6", v: "5", iv: "4", iii: "3", ii: "2", i: "1" };
+            gradeNum = romMap[romMatch[1].toLowerCase()] || null;
+        }
+    }
+    if (gradeNum) {
+        for (const opt of options) {
+            const optNum = opt.match(/\b(\d{1,2})\b/);
+            if (optNum && optNum[1] === gradeNum) return opt;
         }
     }
     return "";
@@ -458,6 +478,19 @@ function rowHasAnyValue(row) {
     );
 }
 
+const duplicateNikCounts = computed(() => {
+    const counts = {};
+    for (const sName of sheetNames.value) {
+        for (const r of rowsBySheet.value[sName] || []) {
+            const nik = String(r?.data?.nik || "").trim();
+            if (nik && !nik.includes("*")) {
+                counts[nik] = (counts[nik] || 0) + 1;
+            }
+        }
+    }
+    return counts;
+});
+
 function getCellError(row, col) {
     const val = String(row?.data?.[col.key] || "").trim();
     const hasData = rowHasAnyValue(row);
@@ -471,6 +504,9 @@ function getCellError(row, col) {
     if (col.type === "nik" && !val.includes("*")) {
         if (!/^\d{16}$/.test(val)) {
             return "NIK wajib tepat 16 digit angka";
+        }
+        if (!row?._isPreview && (duplicateNikCounts.value[val] || 0) > 1) {
+            return "NIK duplikat / sama dengan baris lain";
         }
     }
     if (col.type === "digits") {
@@ -507,10 +543,21 @@ function getCellError(row, col) {
         const opts = col.options || [];
         const optsLower = new Set(opts.map((o) => o.toLowerCase()));
         const tokens = parseAlergiTokens(val, opts);
-        const unknown = tokens.filter((t) => !optsLower.has(t.toLowerCase()));
-        if (unknown.length > 0) {
-            return `Istilah alergi "${unknown.join(", ")}" belum sesuai daftar standar — pilih saran yang dimaksud`;
+        if (hasAlergiNonCommaSeparator(val, opts) && tokens.length >= 2) {
+            return `Gunakan koma sebagai pemisah — apakah yang dimaksud "${tokens.join(", ")}"?`;
         }
+        // Cek apakah ada token yang merupakan frasa/kata yang sangat dekat dengan opsi resmi (mis. "Seafood (Udang)", "Telor", "Ayam")
+        const closeToStandard = tokens.filter((t) => {
+            if (optsLower.has(t.toLowerCase())) return false;
+            const tl = t.toLowerCase();
+            if (opts.some((o) => tl.includes(o.toLowerCase()))) return true;
+            const matches = getSmartAlergiMatches(t, opts);
+            return matches.some((m) => m.score >= 90 && (m.reason === "Cocok Kata" || m.reason === "Mirip Ejaan"));
+        });
+        if (closeToStandard.length > 0) {
+            return `Istilah alergi "${closeToStandard.join(", ")}" belum sesuai daftar standar — pilih saran yang dimaksud`;
+        }
+        return "";
     }
     return "";
 }
@@ -921,6 +968,20 @@ function splitAlergiRaw(raw, options = []) {
     return out;
 }
 
+function hasAlergiNonCommaSeparator(raw, options = []) {
+    const str = String(raw ?? "").trim();
+    if (!str) return false;
+    let protectedStr = str;
+    const protectedOptions = [...options].sort((a, b) => b.length - a.length);
+    for (const opt of protectedOptions) {
+        if (opt.includes("/") || /\s+dan\s+/i.test(opt)) {
+            const escaped = opt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            protectedStr = protectedStr.replace(new RegExp(escaped, "gi"), "__ALRG__");
+        }
+    }
+    return /(?:\s+(?:dan|serta|sama|atau|dengan|dg)\s+|[;&+|\n]+|\s*\/\s*)/i.test(protectedStr);
+}
+
 function parseAlergiTokens(raw, options = []) {
     const parts = splitAlergiRaw(raw, options);
     const seen = new Set();
@@ -1031,6 +1092,18 @@ const ALERGI_SYNONYM_MAP = {
     tepung: ["Gandum/Tepung Terigu"],
     roti: ["Gandum/Tepung Terigu"],
     mie: ["Gandum/Tepung Terigu"],
+    mi: ["Gandum/Tepung Terigu"],
+    sosis: ["Daging Ayam", "Daging Sapi"],
+    nugget: ["Daging Ayam", "Gandum/Tepung Terigu"],
+    nuget: ["Daging Ayam", "Gandum/Tepung Terigu"],
+    bakso: ["Daging Sapi", "Daging Ayam"],
+    kornet: ["Daging Sapi"],
+    saos: ["Kedelai"],
+    saus: ["Kedelai"],
+    coklat: ["Susu dan produk olahannya", "Kacang-kacangan lainnya"],
+    cokelat: ["Susu dan produk olahannya", "Kacang-kacangan lainnya"],
+    cocoa: ["Susu dan produk olahannya"],
+    kakao: ["Susu dan produk olahannya"],
     pasta: ["Gandum/Tepung Terigu"],
 };
 
@@ -1083,6 +1156,12 @@ function getSmartAlergiMatches(rawToken, options = []) {
         return [];
     }
 
+    const qWords = q
+        .replace(/[()[\]{}.,!?]/g, " ")
+        .split(/\s+/)
+        .map((w) => w.trim())
+        .filter((w) => w.length >= 2);
+
     const scored = new Map();
     const addScore = (opt, score, reason) => {
         if (!options.includes(opt)) return;
@@ -1092,18 +1171,25 @@ function getSmartAlergiMatches(rawToken, options = []) {
         }
     };
 
-    // 1. Cek kamus sinonim / istilah umum / dialek
+    // 1. Cek kamus sinonim / istilah umum / dialek (frasa penuh & per kata)
     if (ALERGI_SYNONYM_MAP[q]) {
         ALERGI_SYNONYM_MAP[q].forEach((opt, idx) => {
             addScore(opt, 100 - idx * 3, "Sinonim");
         });
     }
+    for (const qw of qWords) {
+        if (ALERGI_SYNONYM_MAP[qw]) {
+            ALERGI_SYNONYM_MAP[qw].forEach((opt, idx) => {
+                addScore(opt, 95 - idx * 3, "Sinonim");
+            });
+        }
+    }
     for (const [alias, targets] of Object.entries(ALERGI_SYNONYM_MAP)) {
         if (alias.includes(q) || q.includes(alias)) {
             const dist = levenshteinDistance(q, alias);
-            if (dist <= 2 || alias.startsWith(q)) {
+            if (dist <= 2 || alias.startsWith(q) || qWords.includes(alias)) {
                 targets.forEach((opt, idx) => {
-                    addScore(opt, 86 - dist * 5 - idx * 2, "Sinonim");
+                    addScore(opt, 86 - Math.min(dist, 4) * 4 - idx * 2, "Sinonim");
                 });
             }
         } else {
@@ -1124,6 +1210,10 @@ function getSmartAlergiMatches(rawToken, options = []) {
             addScore(opt, optLower.startsWith(q) ? 92 : 84, "Cocok Kata");
             continue;
         }
+        if (q.includes(optLower) || qWords.some((qw) => qw.length >= 3 && optLower.split(/[\s/\-]+/).includes(qw))) {
+            addScore(opt, 96, "Cocok Kata");
+            continue;
+        }
         const words = optLower.split(/[\s/\-]+/).filter((w) => w.length >= 3);
         for (const w of words) {
             const maxDist = w.length >= 6 ? 2 : 1;
@@ -1131,6 +1221,14 @@ function getSmartAlergiMatches(rawToken, options = []) {
             const sim = 1 - dist / Math.max(q.length, w.length);
             if (dist <= maxDist || sim >= 0.62) {
                 addScore(opt, Math.round(sim * 85), "Mirip Ejaan");
+            }
+            for (const qw of qWords) {
+                if (qw.length < 3) continue;
+                const wDist = levenshteinDistance(qw, w);
+                const wSim = 1 - wDist / Math.max(qw.length, w.length);
+                if (wDist <= maxDist || wSim >= 0.72) {
+                    addScore(opt, Math.round(wSim * 88), "Mirip Ejaan");
+                }
             }
         }
         const fullDist = levenshteinDistance(q, optLower);
@@ -1156,30 +1254,43 @@ const alergiSearchToken = computed(() => {
     return last.toLowerCase();
 });
 
-const alergiSmartSuggestion = computed(() => {
+const alergiCommaProposal = computed(() => {
     if (!alergiPopover.value.open || !alergiPopover.value.row || !alergiPopover.value.col) {
-        return null;
+        return "";
+    }
+    const raw = String(alergiPopover.value.row.data?.[alergiPopover.value.col.key] || "");
+    const opts = alergiPopover.value.col.options || [];
+    if (!hasAlergiNonCommaSeparator(raw, opts)) return "";
+    const tokens = parseAlergiTokens(raw, opts);
+    return tokens.length >= 2 ? tokens.join(", ") : "";
+});
+
+const alergiSmartMatchesList = computed(() => {
+    if (!alergiPopover.value.open || !alergiPopover.value.row || !alergiPopover.value.col) {
+        return [];
     }
     const raw = String(alergiPopover.value.row.data?.[alergiPopover.value.col.key] || "");
     const opts = alergiPopover.value.col.options || [];
     const tokens = parseAlergiTokens(raw, opts);
     const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+    const list = [];
 
-    // Cari token yang belum cocok persis dengan opsi resmi (prioritaskan token yang sedang diketik di akhir)
-    for (let i = tokens.length - 1; i >= 0; i--) {
-        const tok = tokens[i];
+    for (const tok of tokens) {
         if (!optsLower.has(tok.toLowerCase())) {
             const matches = getSmartAlergiMatches(tok, opts);
             if (matches.length > 0) {
-                return {
-                    token: tok,
-                    matches,
-                };
+                list.push({ token: tok, matches });
             }
         }
     }
-    return null;
+    return list;
 });
+
+function applyAlergiCommaProposal() {
+    const { row, rowIdx, col } = alergiPopover.value;
+    if (!row || !col || !props.canEdit || !alergiCommaProposal.value) return;
+    handleCellInput(row, rowIdx, col, alergiCommaProposal.value);
+}
 
 const filteredAlergiOptions = computed(() => {
     const opts = alergiPopover.value.col?.options || [];
@@ -1299,6 +1410,1125 @@ function setAlergiNone() {
     if (!row || !col || !props.canEdit) return;
     handleCellInput(row, rowIdx, col, "-");
     alergiPopover.value.open = false;
+}
+
+// ─── Paste Gabungan Multi-Sheet (Auto-Klasifikasi Akurat) ─────────────────────
+const showCombinedPasteModal = ref(false);
+const combinedPasteText = ref("");
+const combinedPasteMode = ref("append"); // 'append' | 'replace'
+const combinedPasteApplying = ref(false);
+const combinedPasteError = ref("");
+const combinedPasteProgress = ref({ current: 0, total: 0, label: "" });
+const showCombinedSuccessModal = ref(false);
+const combinedSuccessInfo = ref({ count: 0, sheets: 0 });
+const combinedRowOverrides = ref({});
+const combinedCellOverrides = ref({});
+const combinedAcceptedCustomAlergi = ref({});
+const editingCombinedCell = ref(null);
+const combinedPreviewOnlyInvalid = ref(false);
+const combinedAlergiCustomInput = ref("");
+const combinedAlergiPopover = ref({
+    open: false,
+    rIdx: null,
+    colKey: null,
+    col: null,
+    top: null,
+    bottom: null,
+    left: 0,
+    width: 320,
+});
+
+const showCombinedCloseConfirm = ref(false);
+const combinedCloseConfirmMode = ref("close"); // 'close' | 'navigate' | 'back'
+const pendingInertiaVisit = ref(null);
+let combinedHistoryGuardPushed = false;
+let ignoringNextGuardPopstate = false;
+let modalBaseUrl = "";
+let modalBasePathname = "";
+let backStepsToPrevious = 2;
+
+const hasCombinedPasteDirtyWork = computed(() => {
+    if (!showCombinedPasteModal.value || combinedPasteApplying.value) return false;
+    return (
+        combinedPasteText.value.trim().length > 0 ||
+        Object.keys(combinedRowOverrides.value).length > 0 ||
+        Object.keys(combinedCellOverrides.value).length > 0
+    );
+});
+
+function pushCombinedHistoryGuard() {
+    if (combinedHistoryGuardPushed) return;
+    try {
+        const base = modalBaseUrl || window.location.href.split("#")[0];
+        window.history.pushState(
+            { bnbaCombinedGuard: true },
+            document.title,
+            base
+        );
+        combinedHistoryGuardPushed = true;
+    } catch {
+        // ignore history API errors
+    }
+}
+
+function releaseCombinedHistoryGuard() {
+    if (!combinedHistoryGuardPushed) return;
+    combinedHistoryGuardPushed = false;
+    ignoringNextGuardPopstate = true;
+    try {
+        window.history.back();
+    } catch {
+        ignoringNextGuardPopstate = false;
+    }
+}
+
+function openCombinedPasteModal() {
+    combinedPasteText.value = "";
+    combinedRowOverrides.value = {};
+    combinedCellOverrides.value = {};
+    combinedAcceptedCustomAlergi.value = {};
+    editingCombinedCell.value = null;
+    combinedPreviewOnlyInvalid.value = false;
+    combinedAlergiCustomInput.value = "";
+    combinedPasteMode.value = "append";
+    combinedPasteError.value = "";
+    combinedAlergiPopover.value.open = false;
+    showCombinedCloseConfirm.value = false;
+    combinedCloseConfirmMode.value = "close";
+    pendingInertiaVisit.value = null;
+    modalBaseUrl = window.location.href.split("#")[0];
+    modalBasePathname = window.location.pathname;
+    backStepsToPrevious = 2;
+    showCombinedPasteModal.value = true;
+    pushCombinedHistoryGuard();
+}
+
+function closeCombinedPasteModal(skipHistoryRelease = false) {
+    combinedAlergiPopover.value.open = false;
+    editingCombinedCell.value = null;
+    showCombinedCloseConfirm.value = false;
+    pendingInertiaVisit.value = null;
+    showCombinedPasteModal.value = false;
+    if (!skipHistoryRelease) {
+        releaseCombinedHistoryGuard();
+    }
+}
+
+function requestCloseCombinedPasteModal() {
+    combinedAlergiPopover.value.open = false;
+    if (hasCombinedPasteDirtyWork.value) {
+        combinedCloseConfirmMode.value = "close";
+        pendingInertiaVisit.value = null;
+        showCombinedCloseConfirm.value = true;
+        return;
+    }
+    closeCombinedPasteModal();
+}
+
+function confirmCloseCombinedPasteModal() {
+    const mode = combinedCloseConfirmMode.value;
+    const visit = pendingInertiaVisit.value;
+    if (mode === "back") {
+        const steps = combinedHistoryGuardPushed ? backStepsToPrevious : 1;
+        combinedHistoryGuardPushed = false;
+        closeCombinedPasteModal(true);
+        window.history.go(-steps);
+        return;
+    }
+    closeCombinedPasteModal();
+    if (mode === "navigate" && visit?.url) {
+        router.visit(visit.url, {
+            method: visit.method || "get",
+            data: visit.data || {},
+        });
+    }
+}
+
+function handleCombinedPopstate() {
+    if (ignoringNextGuardPopstate) {
+        ignoringNextGuardPopstate = false;
+        return true;
+    }
+    if (!showCombinedPasteModal.value) return false;
+
+    const samePage = window.location.pathname === modalBasePathname;
+
+    if (!hasCombinedPasteDirtyWork.value) {
+        combinedHistoryGuardPushed = false;
+        closeCombinedPasteModal(true);
+        if (!samePage) {
+            window.history.back();
+        }
+        return true;
+    }
+
+    backStepsToPrevious = samePage ? 2 : 1;
+    combinedHistoryGuardPushed = false;
+    pushCombinedHistoryGuard();
+    combinedCloseConfirmMode.value = "back";
+    pendingInertiaVisit.value = null;
+    showCombinedCloseConfirm.value = true;
+    return true;
+}
+
+function handleCombinedBeforeUnload(e) {
+    if (!hasCombinedPasteDirtyWork.value) return;
+    e.preventDefault();
+    e.returnValue = "";
+}
+
+function handleCombinedKeydown(e) {
+    if (e.key !== "Escape" || !showCombinedPasteModal.value) return;
+    if (showCombinedCloseConfirm.value) {
+        showCombinedCloseConfirm.value = false;
+        return;
+    }
+    if (combinedAlergiPopover.value.open) {
+        combinedAlergiPopover.value.open = false;
+        return;
+    }
+    requestCloseCombinedPasteModal();
+}
+
+function handleCombinedPreviewCellClick(item, pColKey, event) {
+    const ac = getCombinedRowActualCol(item, pColKey);
+    if (!ac) return;
+    editingCombinedCell.value = `${item.idx}-${pColKey}`;
+    if (ac.type === "alergi" && combinedAlergiPopover.value.open) {
+        event?.stopPropagation?.();
+        openCombinedAlergiPopover(item, ac, event);
+    }
+}
+
+function getCombinedRowActualCol(item, pColKey) {
+    const cm = item?.colMap || {};
+    return cm[pColKey] || null;
+}
+
+function updateCombinedCell(rIdx, colKey, val, colDef = null, prevVal = "") {
+    const nextVal = colDef ? sanitizeCellValue(colDef, val, prevVal) : String(val ?? "");
+    combinedCellOverrides.value = {
+        ...combinedCellOverrides.value,
+        [rIdx]: {
+            ...(combinedCellOverrides.value[rIdx] || {}),
+            [colKey]: nextVal,
+        },
+    };
+}
+
+function acceptCombinedCustomAlergi(rIdx, colKey, customVal = null) {
+    if (customVal !== null) {
+        const col = combinedAlergiPopover.value.col;
+        const tokens = parseAlergiTokens(customVal, col?.options || []);
+        const formatted = tokens.length > 0 ? tokens.join(", ") : String(customVal).trim();
+        updateCombinedCell(rIdx, colKey, formatted);
+    }
+    combinedAcceptedCustomAlergi.value = {
+        ...combinedAcceptedCustomAlergi.value,
+        [`${rIdx}-${colKey}`]: true,
+    };
+    combinedAlergiPopover.value.open = false;
+}
+
+function addCombinedCustomAlergi() {
+    const { rIdx, colKey, col } = combinedAlergiPopover.value;
+    const rawCustom = String(combinedAlergiCustomInput.value || "").trim();
+    if (rIdx === null || !colKey || !rawCustom) return;
+
+    const opts = col?.options || [];
+    const existingTokens = parseAlergiTokens(combinedAlergiCurrentValue.value, opts);
+    const newTokens = parseAlergiTokens(rawCustom, opts);
+    const merged = [];
+    const seen = new Set();
+
+    for (const tok of [...existingTokens, ...newTokens]) {
+        const l = tok.toLowerCase();
+        if (l === "-" || l === "tidak ada") continue;
+        if (!seen.has(l)) {
+            seen.add(l);
+            merged.push(tok);
+        }
+    }
+
+    updateCombinedCell(rIdx, colKey, merged.length > 0 ? merged.join(", ") : "-");
+    combinedAcceptedCustomAlergi.value = {
+        ...combinedAcceptedCustomAlergi.value,
+        [`${rIdx}-${colKey}`]: true,
+    };
+    combinedAlergiCustomInput.value = "";
+}
+
+function getCombinedAlergiSuggestions(item, actualCol) {
+    if (!actualCol || actualCol.type !== "alergi") return [];
+    const raw = String(item?.data?.[actualCol.key] || "");
+    const opts = actualCol.options || [];
+    const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+    const tokens = parseAlergiTokens(raw, opts);
+    const results = [];
+    const seenPair = new Set();
+
+    for (const tok of tokens) {
+        if (optsLower.has(tok.toLowerCase())) continue;
+        const matches = getSmartAlergiMatches(tok, opts);
+        for (const m of matches.slice(0, 2)) {
+            const pairKey = `${tok.toLowerCase()}->${m.option.toLowerCase()}`;
+            if (!seenPair.has(pairKey)) {
+                seenPair.add(pairKey);
+                results.push({
+                    unknownToken: tok,
+                    option: m.option,
+                    reason: m.reason,
+                });
+            }
+        }
+    }
+    return results.slice(0, 4);
+}
+
+function applyCombinedAlergiSuggestion(item, actualCol, unknownToken, targetOption) {
+    if (!item || !actualCol) return;
+    const raw = String(item.data?.[actualCol.key] || "");
+    const opts = actualCol.options || [];
+    const tokens = parseAlergiTokens(raw, opts);
+    const out = [];
+    const seen = new Set();
+    let replaced = false;
+
+    for (const tok of tokens) {
+        const val =
+            tok.toLowerCase() === unknownToken.toLowerCase() && !replaced
+                ? ((replaced = true), targetOption)
+                : tok;
+        const l = val.toLowerCase();
+        if (l === "-" || l === "tidak ada") continue;
+        if (!seen.has(l)) {
+            seen.add(l);
+            out.push(val);
+        }
+    }
+    if (!replaced) out.push(targetOption);
+    updateCombinedCell(item.idx, actualCol.key, out.join(", "));
+}
+
+function openCombinedAlergiPopover(item, actualCol, event) {
+    if (!item || !actualCol) return;
+    const rect = event?.currentTarget?.getBoundingClientRect?.();
+    const maxPopHeight = 360;
+    const spaceBelow = rect ? window.innerHeight - rect.bottom - 12 : 360;
+    const spaceAbove = rect ? rect.top - 12 : 360;
+    const openAbove = rect ? spaceBelow < 320 && spaceAbove > spaceBelow : false;
+
+    combinedAlergiCustomInput.value = "";
+    combinedAlergiPopover.value = {
+        open: true,
+        rIdx: item.idx,
+        colKey: actualCol.key,
+        col: actualCol,
+        top: openAbove
+            ? null
+            : rect
+              ? Math.max(12, Math.min(rect.bottom + 4, window.innerHeight - maxPopHeight - 12))
+              : 120,
+        bottom: openAbove && rect ? Math.max(12, window.innerHeight - rect.top + 4) : null,
+        left: rect ? Math.min(rect.left, Math.max(12, window.innerWidth - 336)) : 120,
+        width: 324,
+    };
+}
+
+const combinedAlergiCurrentValue = computed(() => {
+    const { open, rIdx, colKey } = combinedAlergiPopover.value;
+    if (!open || rIdx === null || !colKey) return "";
+    const item = combinedPastePreview.value.items.find((it) => it.idx === rIdx);
+    return String(item?.data?.[colKey] || "");
+});
+
+const combinedAlergiSelectedTokens = computed(() => {
+    const col = combinedAlergiPopover.value.col;
+    if (!col) return [];
+    return parseAlergiTokens(combinedAlergiCurrentValue.value, col.options || []).map((t) =>
+        t.toLowerCase()
+    );
+});
+
+const combinedAlergiCommaProposal = computed(() => {
+    const { open, col } = combinedAlergiPopover.value;
+    if (!open || !col) return "";
+    const raw = combinedAlergiCurrentValue.value;
+    if (!hasAlergiNonCommaSeparator(raw, col.options || [])) return "";
+    const tokens = parseAlergiTokens(raw, col.options || []);
+    return tokens.length >= 2 ? tokens.join(", ") : "";
+});
+
+const combinedAlergiSmartMatchesList = computed(() => {
+    const { open, col } = combinedAlergiPopover.value;
+    if (!open || !col) return [];
+    const opts = col.options || [];
+    const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+    const tokens = parseAlergiTokens(combinedAlergiCurrentValue.value, opts);
+    const list = [];
+    for (const tok of tokens) {
+        if (!optsLower.has(tok.toLowerCase())) {
+            const matches = getSmartAlergiMatches(tok, opts);
+            if (matches.length > 0) {
+                list.push({ token: tok, matches });
+            }
+        }
+    }
+    return list;
+});
+
+function toggleCombinedAlergiOption(opt) {
+    const { rIdx, colKey, col } = combinedAlergiPopover.value;
+    if (rIdx === null || !colKey || !col) return;
+    const raw = combinedAlergiCurrentValue.value;
+    const parts = splitAlergiRaw(raw, col.options || []);
+    const cleanTokens = [];
+    const seen = new Set();
+
+    for (const p of parts) {
+        const l = p.toLowerCase();
+        if (l === "-" || l === "tidak ada" || l === "nihil" || l === "none") continue;
+        if (!seen.has(l)) {
+            seen.add(l);
+            cleanTokens.push(p);
+        }
+    }
+
+    const targetLower = opt.toLowerCase();
+    const existingIdx = cleanTokens.findIndex((t) => t.toLowerCase() === targetLower);
+    if (existingIdx !== -1) {
+        cleanTokens.splice(existingIdx, 1);
+    } else {
+        cleanTokens.push(opt);
+    }
+    updateCombinedCell(rIdx, colKey, cleanTokens.length > 0 ? cleanTokens.join(", ") : "-");
+}
+
+function setCombinedAlergiNone() {
+    const { rIdx, colKey } = combinedAlergiPopover.value;
+    if (rIdx === null || !colKey) return;
+    updateCombinedCell(rIdx, colKey, "-");
+    combinedAlergiPopover.value.open = false;
+}
+
+function parseClipboardTsvMatrix(rawText) {
+    const text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (!text.trim()) return [];
+
+    const rows = [];
+    let currentRow = [];
+    let currentCell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (ch === '"') {
+            if (inQuotes && next === '"') {
+                currentCell += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === "\t" && !inQuotes) {
+            currentRow.push(currentCell.trim());
+            currentCell = "";
+        } else if (ch === "\n" && !inQuotes) {
+            currentRow.push(currentCell.trim());
+            if (currentRow.some((c) => c !== "")) {
+                rows.push(currentRow);
+            }
+            currentRow = [];
+            currentCell = "";
+        } else {
+            currentCell += ch;
+        }
+    }
+    if (currentCell !== "" || currentRow.length > 0) {
+        currentRow.push(currentCell.trim());
+        if (currentRow.some((c) => c !== "")) {
+            rows.push(currentRow);
+        }
+    }
+    return rows;
+}
+
+function detectSheetKindClient(sheetName) {
+    const s = String(sheetName || "").toLowerCase();
+    if (s.includes("bumil") || s.includes("hamil")) return "bumil";
+    if (s.includes("busui") || s.includes("menyusui")) return "busui";
+    if (s.includes("balita") || s.includes("paud")) return "balita";
+    if (s.includes("kader")) return "kader";
+    if (s.includes("guru")) return "guru";
+    if (s.includes("tendik") || s.includes("kependidikan")) return "tenaga_kependidikan";
+    return "peserta_didik";
+}
+
+function romanToNumberStr(token) {
+    const map = {
+        XII: "12",
+        XI: "11",
+        X: "10",
+        IX: "9",
+        VIII: "8",
+        VII: "7",
+        VI: "6",
+        V: "5",
+        IV: "4",
+        III: "3",
+        II: "2",
+        I: "1",
+    };
+    const up = String(token || "").trim().toUpperCase();
+    return map[up] || null;
+}
+
+function classifyRowToTargetSheet(fields, availableSheets) {
+    const rawRole = String(fields.kelas_jabatan || fields.kelas || fields.jabatan || fields.kategori || "").trim();
+    const roleLower = rawRole.toLowerCase();
+    const namaStr = String(fields.nama || "").trim();
+    const idDigits = String(fields.nisn_nip || fields.nip || fields.nisn || "").replace(/\D/g, "");
+    const hasNisn = Boolean(String(fields.nisn || "").replace(/\D/g, "")) || (idDigits.length >= 8 && idDigits.length <= 12);
+    const hasNip = Boolean(String(fields.nip || "").replace(/\D/g, "")) || idDigits.length >= 15;
+    const hasOrtu = Boolean(fields.nama_orang_tua && fields.nama_orang_tua !== "-");
+    const hasHpht = Boolean(fields.hpht && fields.hpht !== "-");
+    const hasAnak = Boolean(fields.nama_anak || fields.nik_anak);
+    const hasIbu = Boolean(fields.nama_ibu || fields.nik_ibu);
+    const hasAcademicDegree = /(?:,\s*(?:s\.?\s*pd|s\.?\s*ag|s\.?\s*hum|s\.?\s*kom|s\.?\s*si|s\.?\s*sos|s\.?\s*h|s\.?\s*e|se|s\.?\s*ak|s\.?\s*psi|s\.?\s*kes|m\.?\s*pd|m\.?\s*ag|m\.?\s*si|m\.?\s*kom|a\.?\s*md|s\.?\s*tr|dr\.|drs\.|dra\.)\b)/i.test(namaStr);
+
+    const byKind = {};
+    for (const sName of availableSheets) {
+        const k = detectSheetKindClient(sName);
+        if (!byKind[k]) byKind[k] = [];
+        byKind[k].push(sName);
+    }
+
+    // 1. Posyandu classification
+    if (byKind.bumil || byKind.busui || byKind.balita || byKind.kader) {
+        if (roleLower.includes("bumil") || roleLower.includes("hamil") || hasHpht) {
+            if (byKind.bumil?.[0]) return { sheet: byKind.bumil[0], confidence: "high" };
+        }
+        if (roleLower.includes("busui") || roleLower.includes("menyusui") || hasAnak) {
+            if (byKind.busui?.[0]) return { sheet: byKind.busui[0], confidence: "high" };
+        }
+        if (roleLower.includes("balita") || hasIbu) {
+            if (byKind.balita?.[0]) return { sheet: byKind.balita[0], confidence: "high" };
+        }
+        if (roleLower.includes("kader") || roleLower.includes("ketua") || roleLower.includes("pengurus")) {
+            if (byKind.kader?.[0]) return { sheet: byKind.kader[0], confidence: "high" };
+        }
+    }
+
+    // 2. Tenaga Kependidikan (cek lebih dulu sebelum Guru agar "Staff TU / Bendahara" tidak nyasar ke Guru)
+    const tendikKeywords = [
+        "tendik",
+        "tenaga kependidikan",
+        "tata usaha",
+        "staff tu",
+        "staf tu",
+        "operator",
+        "satpam",
+        "security",
+        "penjaga",
+        "pustakawan",
+        "laboran",
+        "kebersihan",
+        "cleaning",
+        "keamanan",
+        "koperasi",
+        "pengadministrasi",
+        "perkantoran",
+        "penata",
+        "pengelola",
+        "layanan",
+        "operasional",
+        "operasioanl",
+        "petugas",
+        "pramu",
+        "analis",
+        "arsiparis",
+        "teknisi",
+        "bendahara",
+        "administrasi",
+        "admin",
+        "pesuruh",
+        "sopir",
+        "driver",
+        "pegawai",
+        "karyawan",
+    ];
+    if (
+        roleLower === "tu" ||
+        /\btu\b/.test(roleLower) ||
+        tendikKeywords.some((kw) => roleLower.includes(kw))
+    ) {
+        if (byKind.tenaga_kependidikan?.[0]) {
+            return { sheet: byKind.tenaga_kependidikan[0], confidence: "high" };
+        }
+    }
+
+    // 3. Guru
+    const guruKeywords = [
+        "guru",
+        "kepala sekolah",
+        "kepala madrasah",
+        "kepsek",
+        "kamad",
+        "waka",
+        "wakasek",
+        "wakamad",
+        "wali kelas",
+        "pendidik",
+        "ustadz",
+        "ustadzah",
+        "pengajar",
+        "konselor",
+        "guru bk",
+    ];
+    if (guruKeywords.some((kw) => roleLower.includes(kw))) {
+        if (byKind.guru?.[0]) {
+            return { sheet: byKind.guru[0], confidence: "high" };
+        }
+    }
+
+    // 4. Peserta Didik (cocokkan angka kelas atau nama sheet)
+    const pdSheets = byKind.peserta_didik || [];
+    if (pdSheets.length > 0) {
+        // Exact match sheet name
+        const exactSheet = pdSheets.find((s) => s.toLowerCase() === roleLower);
+        if (exactSheet) return { sheet: exactSheet, confidence: "high" };
+
+        // Ekstrak nomor kelas (angka atau romawi)
+        let gradeNum = null;
+        const numMatch = rawRole.match(/\b(\d{1,2})\b/);
+        if (numMatch) {
+            gradeNum = numMatch[1];
+        } else {
+            const romMatch = rawRole.match(/\b(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/i);
+            if (romMatch) {
+                gradeNum = romanToNumberStr(romMatch[1]);
+            }
+        }
+        if (gradeNum) {
+            const matchedGradeSheet = pdSheets.find((s) => {
+                const m = s.match(/\b(\d{1,2})\b/);
+                return m && m[1] === gradeNum;
+            });
+            if (matchedGradeSheet) {
+                return { sheet: matchedGradeSheet, confidence: "high" };
+            }
+        }
+
+        // TK A / TK B / RA / PAUD / Pelajar
+        if (roleLower.includes("tk a") || roleLower === "a") {
+            const s = pdSheets.find((n) => n.toLowerCase().includes("tk a"));
+            if (s) return { sheet: s, confidence: "high" };
+        }
+        if (roleLower.includes("tk b") || roleLower === "b") {
+            const s = pdSheets.find((n) => n.toLowerCase().includes("tk b"));
+            if (s) return { sheet: s, confidence: "high" };
+        }
+        if (
+            roleLower.includes("siswa") ||
+            roleLower.includes("siswi") ||
+            roleLower.includes("peserta didik") ||
+            roleLower.includes("pelajar") ||
+            roleLower.includes("murid") ||
+            roleLower.includes("santri")
+        ) {
+            return { sheet: pdSheets[0], confidence: pdSheets.length === 1 ? "high" : "medium" };
+        }
+
+        // Fallback sinyal kuat peserta didik (ada NISN atau Nama Ortu, dan bukan ASN/bergelar sarjana)
+        if ((hasNisn || hasOrtu) && !hasNip && !hasAcademicDegree) {
+            return { sheet: pdSheets[0], confidence: pdSheets.length === 1 ? "high" : "medium" };
+        }
+    }
+
+    // Fallback sinyal NIP / gelar akademik tanpa kata kunci jabatan eksplisit
+    if (hasNip || hasAcademicDegree) {
+        if (roleLower && !/\b\d{1,2}\b/.test(roleLower) && byKind.tenaga_kependidikan?.[0]) {
+            const isEduDegree = /\b(?:s\.?\s*pd|m\.?\s*pd|ustadz)\b/i.test(namaStr);
+            if (!isEduDegree) {
+                return { sheet: byKind.tenaga_kependidikan[0], confidence: "medium" };
+            }
+        }
+        if (byKind.guru?.[0]) {
+            return { sheet: byKind.guru[0], confidence: "medium" };
+        }
+        if (byKind.tenaga_kependidikan?.[0]) {
+            return { sheet: byKind.tenaga_kependidikan[0], confidence: "medium" };
+        }
+    }
+
+    return {
+        sheet: activeSheet.value || availableSheets[0],
+        confidence: "low",
+    };
+}
+
+function mapHeaderToFieldKey(headerText) {
+    const h = String(headerText || "").toLowerCase().trim();
+    if (!h) return null;
+    if (/^(no|no\.|nomor|#)$/.test(h)) return "__no__";
+    if (h.includes("nik") && h.includes("anak")) return "nik_anak";
+    if (h.includes("nik") && h.includes("ibu")) return "nik_ibu";
+    if (h.includes("nik")) return "nik";
+    if (h.includes("nisn") && h.includes("nip")) return "nisn_nip";
+    if (h.includes("nisn")) return "nisn";
+    if (h.includes("nip")) return "nip";
+    if (h.includes("orang tua") || h.includes("ortu") || h.includes("wali")) return "nama_orang_tua";
+    if (h.includes("nama") && h.includes("anak")) return "nama_anak";
+    if (h.includes("nama") && h.includes("ibu")) return "nama_ibu";
+    if (h.includes("nama")) return "nama";
+    if ((h.includes("kelas") && h.includes("jabatan")) || h === "kelas/jabatan") return "kelas_jabatan";
+    if (h.includes("kelas")) return "kelas";
+    if (h.includes("jabatan")) return "jabatan";
+    if (h.includes("kategori") || h.includes("jenis pm")) return "kategori";
+    if (h.includes("hpht")) return "hpht";
+    if ((h.includes("tanggal") || h.includes("tgl")) && h.includes("anak")) return "tanggal_lahir_anak";
+    if (h.includes("tanggal") || h.includes("tgl") || h.includes("lahir")) return "tanggal_lahir";
+    if (h.includes("kelamin") || h === "jk" || h.includes("l/p") || h.includes("gender")) return "jenis_kelamin";
+    if (h.includes("agama")) return "agama";
+    if (h.includes("alergi")) return "alergi";
+    return null;
+}
+
+const combinedPreviewColumns = computed(() => {
+    const sheets = props.schema?.sheets || {};
+    const seen = new Set();
+    const cols = [];
+    for (const sName of sheetNames.value) {
+        for (const col of sheets[sName] || []) {
+            if (!seen.has(col.key)) {
+                seen.add(col.key);
+                cols.push({
+                    key: col.key,
+                    label:
+                        col.key === "nisn" && seen.has("nip")
+                            ? "NISN/NIP"
+                            : col.label,
+                });
+            }
+        }
+    }
+    return cols;
+});
+
+function getCombinedPreviewCellValue(item, colKey) {
+    const d = item?.data || {};
+    if (d[colKey] !== undefined && d[colKey] !== "") return d[colKey];
+    return "";
+}
+
+const combinedPastePreview = computed(() => {
+    const matrix = parseClipboardTsvMatrix(combinedPasteText.value);
+    if (matrix.length === 0) {
+        return {
+            items: [],
+            summaryBySheet: {},
+            sheetTargetSummaries: [],
+            lowConfidenceCount: 0,
+            invalidCellCount: 0,
+            invalidRowCount: 0,
+        };
+    }
+
+    const firstRow = matrix[0] || [];
+    const mappedHeaders = firstRow.map(mapHeaderToFieldKey);
+    const hasHeaderRow =
+        mappedHeaders.filter((m) => m && m !== "__no__").length >= 2;
+
+    const dataRows = hasHeaderRow ? matrix.slice(1) : matrix;
+
+    // Jika tanpa header, deteksi apakah kolom 0 adalah kolom No (angka urut kecil <= 4 digit)
+    let skipCol0 = false;
+    if (!hasHeaderRow && dataRows.length > 0) {
+        const sample = dataRows.slice(0, 5);
+        skipCol0 = sample.every((r) => /^\d{1,4}$/.test(String(r[0] || "").trim()));
+    }
+
+    const availableSheets = sheetNames.value;
+    const items = [];
+    const summaryBySheet = {};
+    let lowConfidenceCount = 0;
+    let invalidCellCount = 0;
+    let invalidRowCount = 0;
+    let fixedRowCount = 0;
+    let hadErrorRowCount = 0;
+
+    const existingNikSet = new Set();
+    if (combinedPasteMode.value === "append") {
+        for (const sName of availableSheets) {
+            for (const r of rowsBySheet.value[sName] || []) {
+                const n = String(r?.data?.nik || "").trim();
+                if (n && !n.includes("*")) {
+                    existingNikSet.add(n);
+                }
+            }
+        }
+    }
+
+    const previewNikCounts = {};
+    const rawPreviewNikCounts = {};
+    const preparedItems = [];
+
+    dataRows.forEach((rawCells, rIdx) => {
+        const fields = {};
+        if (hasHeaderRow) {
+            mappedHeaders.forEach((fKey, cIdx) => {
+                if (!fKey || fKey === "__no__") return;
+                fields[fKey] = rawCells[cIdx] ?? "";
+            });
+        } else {
+            const cells = skipCol0 ? rawCells.slice(1) : rawCells;
+            // Urutan standar Rekap / Peserta Didik: NIK | NISN/NIP | Nama | Kelas/Jabatan | Tgl Lahir | JK | Agama | Alergi | Ortu
+            fields.nik = cells[0] ?? "";
+            fields.nisn_nip = cells[1] ?? "";
+            fields.nama = cells[2] ?? "";
+            fields.kelas_jabatan = cells[3] ?? "";
+            fields.tanggal_lahir = cells[4] ?? "";
+            fields.jenis_kelamin = cells[5] ?? "";
+            fields.agama = cells[6] ?? "";
+            fields.alergi = cells[7] ?? "";
+            fields.nama_orang_tua = cells[8] ?? "";
+        }
+
+        const classified = classifyRowToTargetSheet(fields, availableSheets);
+        const finalSheet = combinedRowOverrides.value[rIdx] || classified.sheet;
+        const kind = detectSheetKindClient(finalSheet);
+        const targetCols = props.schema?.sheets?.[finalSheet] || [];
+
+        const rawRowData = {};
+        const rowData = {};
+        const colMap = {};
+        const rowOverrides = combinedCellOverrides.value[rIdx];
+        for (const col of targetCols) {
+            colMap[col.key] = col;
+            let rawVal = fields[col.key] ?? "";
+            if (col.key === "nisn" && !rawVal && fields.nisn_nip) {
+                rawVal = fields.nisn_nip;
+            }
+            if (col.key === "nip" && !rawVal && fields.nisn_nip) {
+                rawVal = fields.nisn_nip;
+            }
+            if (col.key === "kelas" && !rawVal && fields.kelas_jabatan) {
+                rawVal = fields.kelas_jabatan;
+            }
+            if (col.key === "jabatan" && !rawVal && fields.kelas_jabatan) {
+                rawVal = fields.kelas_jabatan;
+            }
+            if (col.key === "kelas" && kind === "peserta_didik" && !rawVal) {
+                rawVal = finalSheet;
+            }
+            const sanitizedRaw = sanitizeCellValue(col, rawVal);
+            rawRowData[col.key] = sanitizedRaw;
+            rowData[col.key] =
+                rowOverrides && rowOverrides[col.key] !== undefined
+                    ? String(rowOverrides[col.key])
+                    : sanitizedRaw;
+        }
+
+        const curNik = String(rowData.nik || "").trim();
+        if (curNik && !curNik.includes("*")) {
+            previewNikCounts[curNik] = (previewNikCounts[curNik] || 0) + 1;
+        }
+        const rawNik = String(rawRowData.nik || "").trim();
+        if (rawNik && !rawNik.includes("*")) {
+            rawPreviewNikCounts[rawNik] = (rawPreviewNikCounts[rawNik] || 0) + 1;
+        }
+
+        preparedItems.push({
+            rIdx,
+            fields,
+            classified,
+            finalSheet,
+            targetCols,
+            rawRowData,
+            rowData,
+            colMap,
+            rowOverrides,
+        });
+    });
+
+    preparedItems.forEach(({
+        rIdx,
+        fields,
+        classified,
+        finalSheet,
+        targetCols,
+        rawRowData,
+        rowData,
+        colMap,
+        rowOverrides,
+    }) => {
+        const cellErrors = {};
+        const cellNotices = {};
+        let rowErrCnt = 0;
+        let hasInitialError = false;
+        for (const col of targetCols) {
+            const isAcceptedCustom =
+                col.type === "alergi" &&
+                Boolean(combinedAcceptedCustomAlergi.value[`${rIdx}-${col.key}`]);
+            let errMsg = isAcceptedCustom
+                ? ""
+                : getCellError({ data: rowData, _isPreview: true }, col);
+            if (!errMsg && col.type === "nik" && rowData.nik && !String(rowData.nik).includes("*")) {
+                const nikVal = String(rowData.nik).trim();
+                if ((previewNikCounts[nikVal] || 0) > 1) {
+                    errMsg = "NIK duplikat / sama dengan baris lain";
+                } else if (existingNikSet.has(nikVal)) {
+                    errMsg = "NIK sudah terdaftar di sheet";
+                }
+            }
+            if (errMsg) {
+                cellErrors[col.key] = errMsg;
+                rowErrCnt++;
+            } else if (col.type === "alergi" && rowData[col.key]) {
+                const opts = col.options || [];
+                const optsLower = new Set(opts.map((o) => o.toLowerCase()));
+                const toks = parseAlergiTokens(rowData[col.key], opts);
+                const unknown = toks.filter((t) => !optsLower.has(t.toLowerCase()));
+                if (unknown.length > 0) {
+                    cellNotices[col.key] = `Aman (dipisah koma) • Periksa: ${unknown.join(", ")}`;
+                }
+            }
+            if (!hasInitialError && (rowOverrides || isAcceptedCustom)) {
+                let rawErr = getCellError({ data: rawRowData, _isPreview: true }, col);
+                if (!rawErr && col.type === "nik" && rawRowData.nik && !String(rawRowData.nik).includes("*")) {
+                    const rNik = String(rawRowData.nik).trim();
+                    if ((rawPreviewNikCounts[rNik] || 0) > 1 || existingNikSet.has(rNik)) {
+                        rawErr = "NIK duplikat";
+                    }
+                }
+                if (rawErr) {
+                    hasInitialError = true;
+                }
+            }
+        }
+        const hadError = hasInitialError || rowErrCnt > 0;
+        const isFixed = hadError && rowErrCnt === 0;
+        if (rowErrCnt > 0) {
+            invalidCellCount += rowErrCnt;
+            invalidRowCount++;
+        }
+        if (hadError) hadErrorRowCount++;
+        if (isFixed) fixedRowCount++;
+
+        if (classified.confidence === "low" && !combinedRowOverrides.value[rIdx]) {
+            lowConfidenceCount++;
+        }
+
+        summaryBySheet[finalSheet] = (summaryBySheet[finalSheet] || 0) + 1;
+        items.push({
+            idx: rIdx,
+            rawRole: fields.kelas_jabatan || fields.kelas || fields.jabatan || fields.kategori || "-",
+            nama: rowData.nama || fields.nama || "(Tanpa Nama)",
+            nik: rowData.nik || "-",
+            targetSheet: finalSheet,
+            confidence: combinedRowOverrides.value[rIdx] ? "high" : classified.confidence,
+            colMap,
+            cellErrors,
+            cellNotices,
+            hasError: rowErrCnt > 0,
+            hadError,
+            isFixed,
+            data: rowData,
+        });
+    });
+
+    const sheetTargetSummaries = availableSheets.map((sName) => {
+        const pasted = summaryBySheet[sName] || 0;
+        const existing = combinedPasteApplying.value
+            ? 0
+            : combinedPasteMode.value === "replace"
+              ? 0
+              : (rowsBySheet.value[sName] || []).filter(rowHasAnyValue).length;
+        const projected = existing + pasted;
+        const target = Number(props.schema?.targets_by_sheet?.[sName] || 0);
+        const diff = projected - target;
+        let status = "pass";
+        if (target > 0) {
+            if (diff < 0) status = "kurang";
+            else if (diff > 0) status = "lebih";
+        } else if (projected > 0) {
+            status = "lebih";
+        }
+        return {
+            sheet: sName,
+            pasted,
+            existing,
+            projected,
+            target,
+            diff,
+            status,
+        };
+    });
+
+    return {
+        items,
+        summaryBySheet,
+        sheetTargetSummaries,
+        lowConfidenceCount,
+        invalidCellCount,
+        invalidRowCount,
+        fixedRowCount,
+        hadErrorRowCount,
+    };
+});
+
+const combinedFilteredPreviewItems = computed(() => {
+    const items = combinedPastePreview.value.items;
+    if (!combinedPreviewOnlyInvalid.value) return items;
+    return items.filter((it) => it.hadError);
+});
+
+async function applyCombinedPaste() {
+    const items = combinedPastePreview.value.items;
+    if (items.length === 0 || combinedPasteApplying.value || !props.canAdd) {
+        return;
+    }
+
+    combinedPasteApplying.value = true;
+    combinedPasteError.value = "";
+    combinedPasteProgress.value = { current: 0, total: 0, label: "Menyiapkan data..." };
+    try {
+        const grouped = {};
+        for (const item of items) {
+            if (!grouped[item.targetSheet]) grouped[item.targetSheet] = [];
+            grouped[item.targetSheet].push(item.data);
+        }
+
+        const affectedSheets = Object.keys(grouped);
+        const preparedBySheet = {};
+        let totalBatches = 0;
+
+        for (const sName of affectedSheets) {
+            const existing = rowsBySheet.value[sName] || [];
+            pushUndoSnapshot(sName, cloneSheetRows(existing));
+
+            const newRows = grouped[sName].map((dataObj, idx) => ({
+                _localKey: nextLocalKey(),
+                uid: null,
+                client_key: makeClientKey(),
+                sub_kategori: sName,
+                urutan: (combinedPasteMode.value === "replace" ? 0 : existing.length) + idx + 1,
+                version: 1,
+                data: dataObj,
+            }));
+
+            let nextSheetRows;
+            if (combinedPasteMode.value === "replace") {
+                nextSheetRows = newRows;
+            } else {
+                const trimmedExisting = existing.filter((r) => rowHasAnyValue(r));
+                nextSheetRows = [
+                    ...trimmedExisting,
+                    ...newRows.map((nr, i) => ({
+                        ...nr,
+                        urutan: trimmedExisting.length + i + 1,
+                    })),
+                ];
+            }
+            preparedBySheet[sName] = { existing, nextSheetRows };
+            totalBatches += Math.max(1, Math.ceil(nextSheetRows.length / 150));
+        }
+
+        combinedPasteProgress.value = {
+            current: 0,
+            total: totalBatches,
+            label: "Memulai penyimpanan...",
+        };
+
+        let completedBatches = 0;
+        for (const sName of affectedSheets) {
+            const { existing, nextSheetRows } = preparedBySheet[sName];
+
+            if (combinedPasteMode.value === "replace") {
+                const toDeleteUids = existing.map((r) => r.uid).filter(Boolean);
+                if (toDeleteUids.length > 0 && props.canDelete) {
+                    combinedPasteProgress.value = {
+                        current: completedBatches,
+                        total: totalBatches,
+                        label: `Membersihkan data lama ${sName}...`,
+                    };
+                    await axios.delete(props.destroyRowsUrl, {
+                        data: { uids: toDeleteUids },
+                    });
+                }
+            }
+
+            // Simpan ke server per batch (150 baris per request)
+            for (let i = 0; i < nextSheetRows.length; i += 150) {
+                combinedPasteProgress.value = {
+                    current: completedBatches,
+                    total: totalBatches,
+                    label: `Menyimpan ${sName}...`,
+                };
+                const chunk = nextSheetRows.slice(i, i + 150);
+                const payloadRows = chunk.map((r, cIdx) => ({
+                    uid: r.uid || undefined,
+                    client_key: r.client_key || undefined,
+                    urutan: i + cIdx + 1,
+                    version: r.version || 1,
+                    data: r.data,
+                }));
+                const { data } = await axios.post(props.bulkUpsertUrl, {
+                    sub_kategori: sName,
+                    rows: payloadRows,
+                    editor_name: props.editorName || "Admin",
+                });
+                if (Array.isArray(data?.saved)) {
+                    for (const saved of data.saved) {
+                        const target = nextSheetRows.find(
+                            (r) =>
+                                (saved.uid && r.uid === saved.uid) ||
+                                (saved.client_key && r.client_key === saved.client_key)
+                        );
+                        if (target) {
+                            target.uid = saved.uid;
+                            target.version = saved.version;
+                            delete target.client_key;
+                        }
+                    }
+                }
+                if (data?.syncTimestamp) {
+                    syncTimestamp.value = data.syncTimestamp;
+                }
+                completedBatches++;
+                combinedPasteProgress.value = {
+                    current: completedBatches,
+                    total: totalBatches,
+                    label: `Menyimpan ${sName}...`,
+                };
+            }
+
+            rowsBySheet.value[sName] = nextSheetRows;
+        }
+
+        if (affectedSheets.length > 0 && !grouped[activeSheet.value]) {
+            activeSheet.value = affectedSheets[0];
+        }
+        saveState.value = "saved";
+        saveMessage.value = `${items.length} baris berhasil dikelompokkan & disimpan`;
+        emit("rows-updated", rowsBySheet.value);
+        combinedSuccessInfo.value = {
+            count: items.length,
+            sheets: affectedSheets.length,
+        };
+        closeCombinedPasteModal();
+        showCombinedSuccessModal.value = true;
+    } catch (err) {
+        const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            "Gagal memproses paste gabungan";
+        combinedPasteError.value = msg;
+        saveState.value = "error";
+        saveMessage.value = msg;
+    } finally {
+        combinedPasteApplying.value = false;
+    }
 }
 
 function handleCellInput(row, rowIdx, col, value, inputEl = null) {
@@ -1807,10 +3037,38 @@ function handleVisibilityChange() {
     }
 }
 
+let removeInertiaBeforeListener = null;
+let removePopstateGuardListener = null;
+
 onMounted(() => {
     pollChanges().then(() => scheduleNextPoll());
     window.addEventListener("click", closeRowContextMenu);
+    window.addEventListener("beforeunload", handleCombinedBeforeUnload);
+    window.addEventListener("keydown", handleCombinedKeydown);
+    removePopstateGuardListener = registerPopstateGuard(handleCombinedPopstate);
     document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    if (typeof router?.on === "function") {
+        removeInertiaBeforeListener = router.on("before", (event) => {
+            if (!hasCombinedPasteDirtyWork.value) return true;
+            if (typeof event?.preventDefault === "function") {
+                event.preventDefault();
+            }
+            const visit = event?.detail?.visit;
+            if (visit) {
+                pendingInertiaVisit.value = {
+                    url: visit.url?.href || String(visit.url || ""),
+                    method: visit.method || "get",
+                    data: visit.data || {},
+                };
+            } else {
+                pendingInertiaVisit.value = null;
+            }
+            combinedCloseConfirmMode.value = "navigate";
+            showCombinedCloseConfirm.value = true;
+            return false;
+        });
+    }
 
     try {
         const params = new URLSearchParams(window.location.search);
@@ -1845,7 +3103,17 @@ onBeforeUnmount(() => {
     clearTimeout(flushTimer);
     clearTimeout(pollTimer);
     window.removeEventListener("click", closeRowContextMenu);
+    window.removeEventListener("beforeunload", handleCombinedBeforeUnload);
+    window.removeEventListener("keydown", handleCombinedKeydown);
+    if (typeof removePopstateGuardListener === "function") {
+        removePopstateGuardListener();
+        removePopstateGuardListener = null;
+    }
     document.removeEventListener("visibilitychange", handleVisibilityChange);
+    if (typeof removeInertiaBeforeListener === "function") {
+        removeInertiaBeforeListener();
+        removeInertiaBeforeListener = null;
+    }
     if (pendingQueue.size > 0) {
         flushPending();
     }
@@ -2104,25 +3372,17 @@ onBeforeUnmount(() => {
                     Hapus ({{ selectedUids.size }})
                 </button>
 
-                <button
-                    type="button"
-                    @click="copyAllToClipboard"
-                    class="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                    <Copy class="h-3.5 w-3.5" />
-                    Salin TSV
-                </button>
-
-                <button
-                    type="button"
-                    @click="exportExcel"
-                    class="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                    <Download class="h-3.5 w-3.5" />
-                    Excel
-                </button>
-
                 <template v-if="canAdd">
+                    <button
+                        type="button"
+                        @click="openCombinedPasteModal"
+                        title="Paste data gabungan dari Excel (campuran berbagai kelas, guru, tendik, dll) untuk dikelompokkan otomatis"
+                        class="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                    >
+                        <ClipboardPaste class="h-3.5 w-3.5" />
+                        <span>Paste Gabungan</span>
+                    </button>
+
                     <button
                         v-if="activeCell.rowIdx !== null"
                         type="button"
@@ -2628,27 +3888,49 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <!-- Tawaran Koreksi Pintar ("Apakah yang dimaksud?") -->
+                <!-- Tawaran Koreksi Pintar ("Apakah yang dimaksud?") & Pisah Koma -->
                 <div
-                    v-if="alergiSmartSuggestion"
-                    class="border-b border-amber-200 bg-amber-50/90 px-2.5 py-2 space-y-1.5"
+                    v-if="alergiCommaProposal || alergiSmartMatchesList.length > 0"
+                    class="border-b border-amber-200 bg-amber-50/90 px-2.5 py-2 space-y-2 max-h-40 overflow-y-auto"
                 >
-                    <div class="text-[10px] font-bold text-amber-900">
-                        Apakah yang dimaksud untuk "<span class="underline">{{ alergiSmartSuggestion.token }}</span>"?
-                    </div>
-                    <div class="flex flex-wrap gap-1">
+                    <div v-if="alergiCommaProposal" class="space-y-1">
+                        <div class="text-[10px] font-bold text-amber-900">
+                            Apakah yang dimaksud dipisah dengan koma?
+                        </div>
                         <button
-                            v-for="m in alergiSmartSuggestion.matches"
-                            :key="'smart-' + m.option"
                             type="button"
-                            @click="applyAlergiSuggestion(alergiSmartSuggestion.token, m.option)"
+                            @click="applyAlergiCommaProposal"
                             class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer shadow-2xs"
                         >
-                            <span>{{ m.option }}</span>
+                            <span>{{ alergiCommaProposal }}</span>
                             <span class="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-700">
-                                {{ m.reason }}
+                                Pisah Koma
                             </span>
                         </button>
+                    </div>
+
+                    <div
+                        v-for="grp in alergiSmartMatchesList"
+                        :key="'smart-grp-' + grp.token"
+                        class="space-y-1"
+                    >
+                        <div class="text-[10px] font-bold text-amber-900">
+                            Apakah yang dimaksud untuk "<span class="underline">{{ grp.token }}</span>"?
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                            <button
+                                v-for="m in grp.matches"
+                                :key="'smart-' + grp.token + '-' + m.option"
+                                type="button"
+                                @click="applyAlergiSuggestion(grp.token, m.option)"
+                                class="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer shadow-2xs"
+                            >
+                                <span>{{ m.option }}</span>
+                                <span class="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-700">
+                                    {{ m.reason }}
+                                </span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -2679,6 +3961,662 @@ onBeforeUnmount(() => {
                     >
                         Tidak ada di daftar saran — Anda tetap dapat mengetik alergi kustom dan memisahkannya dengan koma (,).
                     </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Paste Gabungan Multi-Sheet -->
+        <Teleport to="body">
+            <div
+                v-if="showCombinedPasteModal"
+                @click="combinedAlergiPopover.open = false"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 backdrop-blur-xs"
+            >
+                <div class="w-full max-w-[96vw] rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+                    <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                                <ClipboardPaste class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">
+                                    Paste Data Gabungan (Auto-Kelompokkan ke Semua Sheet)
+                                </h3>
+                                <p class="text-xs text-slate-500">
+                                    Tempel data Excel campuran (berbagai kelas, Guru, Tendik, atau Posyandu) — sistem otomatis mengenali kolom dan mengelompokkan ke sheet masing-masing.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="requestCloseCombinedPasteModal"
+                            class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                        <div>
+                            <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                                <label class="text-xs font-bold text-slate-700">
+                                    Tempel (Ctrl+V) Data dari Excel di Sini
+                                </label>
+                                <div class="flex items-center gap-3 text-xs">
+                                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                        <input
+                                            v-model="combinedPasteMode"
+                                            type="radio"
+                                            value="append"
+                                            class="text-primary"
+                                        />
+                                        <span>Tambahkan ke baris yang ada</span>
+                                    </label>
+                                    <label
+                                        v-if="canDelete"
+                                        class="inline-flex items-center gap-1.5 cursor-pointer text-rose-700"
+                                    >
+                                        <input
+                                            v-model="combinedPasteMode"
+                                            type="radio"
+                                            value="replace"
+                                            class="text-rose-600"
+                                        />
+                                        <span>Ganti isi sheet yang cocok</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <textarea
+                                v-model="combinedPasteText"
+                                @input="combinedRowOverrides = {}; combinedCellOverrides = {}; combinedAcceptedCustomAlergi = {}; editingCombinedCell = null; combinedAlergiPopover.open = false"
+                                rows="5"
+                                autofocus
+                                wrap="off"
+                                placeholder="Salin baris dari Excel (boleh sertakan baris header No, NIK, NISN/NIP, Nama, Kelas/Jabatan, Tanggal Lahir, Jenis Kelamin, Agama, Alergi, Nama Orang Tua/Wali) lalu Ctrl+V di sini..."
+                                class="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800 whitespace-pre overflow-x-auto focus:border-primary focus:bg-white focus:outline-none"
+                            ></textarea>
+                        </div>
+
+                        <!-- Ringkasan & Pratinjau Klasifikasi -->
+                        <div v-if="combinedPastePreview.items.length > 0" class="space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xs font-bold text-slate-800">
+                                        Pratinjau Pengelompokan ({{ combinedPastePreview.items.length }} baris terdeteksi)
+                                    </span>
+                                    <span
+                                        v-if="combinedPastePreview.invalidCellCount > 0"
+                                        class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700"
+                                    >
+                                        <AlertCircle class="h-3.5 w-3.5" />
+                                        {{ combinedPastePreview.invalidCellCount }} sel tidak valid pada {{ combinedPastePreview.invalidRowCount }} baris
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700"
+                                    >
+                                        <CheckCircle2 class="h-3.5 w-3.5" />
+                                        Semua data valid
+                                    </span>
+                                    <span
+                                        v-if="combinedPastePreview.fixedRowCount > 0"
+                                        class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700"
+                                    >
+                                        <CheckCircle2 class="h-3.5 w-3.5" />
+                                        {{ combinedPastePreview.fixedRowCount }} baris sudah diperbaiki
+                                    </span>
+                                    <span
+                                        v-if="combinedPastePreview.lowConfidenceCount > 0"
+                                        class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800"
+                                    >
+                                        {{ combinedPastePreview.lowConfidenceCount }} baris perlu dicek sheet tujuannya
+                                    </span>
+                                </div>
+
+                                <label
+                                    v-if="combinedPastePreview.hadErrorRowCount > 0"
+                                    class="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
+                                >
+                                    <input
+                                        v-model="combinedPreviewOnlyInvalid"
+                                        type="checkbox"
+                                        class="h-3.5 w-3.5 rounded border-rose-300 text-rose-600"
+                                    />
+                                    Hanya tampilkan baris bermasalah ({{ combinedPastePreview.hadErrorRowCount }})
+                                </label>
+                            </div>
+
+                            <!-- Ringkasan Target per Sub-Kategori KPM -->
+                            <div class="flex flex-wrap gap-1.5">
+                                <div
+                                    v-for="st in combinedPastePreview.sheetTargetSummaries"
+                                    :key="'sum-' + st.sheet"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums"
+                                    :class="
+                                        st.status === 'pass'
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                            : st.status === 'kurang'
+                                              ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                              : 'border-rose-200 bg-rose-50 text-rose-800'
+                                    "
+                                >
+                                    <span>{{ st.sheet }}:</span>
+                                    <strong>+{{ st.pasted }}</strong>
+                                    <span class="text-[11px] opacity-90">
+                                        ({{ st.projected }}/{{ st.target }} •
+                                        {{
+                                            st.status === "pass"
+                                                ? "Pas"
+                                                : st.status === "kurang"
+                                                  ? `Kurang ${Math.abs(st.diff)}`
+                                                  : `Lebih ${st.diff}`
+                                        }})
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div
+                                @scroll.passive="combinedAlergiPopover.open = false"
+                                class="max-h-80 overflow-auto rounded-xl border border-slate-200"
+                            >
+                                <table class="w-full text-left text-xs whitespace-nowrap">
+                                    <thead class="sticky top-0 z-10 bg-slate-100 text-[11px] font-bold text-slate-700 border-b border-slate-200">
+                                        <tr>
+                                            <th class="px-3 py-2">#</th>
+                                            <th class="px-3 py-2">Masuk ke Sheet</th>
+                                            <th
+                                                v-for="pCol in combinedPreviewColumns"
+                                                :key="'phead-' + pCol.key"
+                                                class="px-3 py-2"
+                                            >
+                                                {{ pCol.label }}
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        <tr
+                                            v-for="item in combinedFilteredPreviewItems"
+                                            :key="'prev-' + item.idx"
+                                            :class="
+                                                item.hasError
+                                                    ? 'bg-rose-50/40'
+                                                    : item.isFixed
+                                                      ? 'bg-emerald-50/40'
+                                                      : item.confidence === 'low'
+                                                        ? 'bg-amber-50/70'
+                                                        : 'hover:bg-slate-50/70'
+                                            "
+                                        >
+                                            <td class="px-3 py-1.5 font-mono text-slate-500">
+                                                <div>{{ item.idx + 1 }}</div>
+                                                <div
+                                                    v-if="item.hasError"
+                                                    class="mt-1 inline-flex rounded-full border border-rose-200 bg-rose-100 px-1.5 py-0.5 font-sans text-[10px] font-bold text-rose-700"
+                                                >
+                                                    Belum diperbaiki
+                                                </div>
+                                                <div
+                                                    v-else-if="item.isFixed"
+                                                    class="mt-1 inline-flex rounded-full border border-emerald-200 bg-emerald-100 px-1.5 py-0.5 font-sans text-[10px] font-bold text-emerald-700"
+                                                >
+                                                    Sudah diperbaiki
+                                                </div>
+                                            </td>
+                                            <td class="px-3 py-1.5">
+                                                <select
+                                                    :value="item.targetSheet"
+                                                    @change="combinedRowOverrides[item.idx] = $event.target.value"
+                                                    class="h-8 min-w-[190px] rounded-lg border border-slate-200 bg-white py-0 pl-2.5 pr-8 text-xs font-semibold leading-normal text-slate-800 focus:border-primary focus:outline-none"
+                                                >
+                                                    <option
+                                                        v-for="s in sheetNames"
+                                                        :key="'opt-' + item.idx + '-' + s"
+                                                        :value="s"
+                                                    >
+                                                        {{ s }}
+                                                    </option>
+                                                </select>
+                                            </td>
+                                            <td
+                                                v-for="pCol in combinedPreviewColumns"
+                                                :key="'pcell-' + item.idx + '-' + pCol.key"
+                                                :title="(getCombinedRowActualCol(item, pCol.key) && (item.cellErrors?.[getCombinedRowActualCol(item, pCol.key).key] || item.cellNotices?.[getCombinedRowActualCol(item, pCol.key).key])) || ''"
+                                                @click="handleCombinedPreviewCellClick(item, pCol.key, $event)"
+                                                class="px-2.5 py-1.5 align-top text-slate-700"
+                                                :class="[
+                                                    getCombinedRowActualCol(item, pCol.key) && item.cellErrors?.[getCombinedRowActualCol(item, pCol.key).key]
+                                                        ? 'bg-rose-100/80 text-rose-900 ring-1 ring-inset ring-rose-300'
+                                                        : getCombinedRowActualCol(item, pCol.key) && item.cellNotices?.[getCombinedRowActualCol(item, pCol.key).key]
+                                                          ? 'bg-amber-50/70 text-amber-900'
+                                                          : pCol.key === 'nama'
+                                                            ? 'font-semibold text-slate-900'
+                                                            : '',
+                                                    ['nik', 'nisn', 'nip', 'nik_anak', 'nik_ibu', 'tanggal_lahir', 'hpht', 'tanggal_lahir_anak'].includes(pCol.key)
+                                                        ? 'font-mono tabular-nums'
+                                                        : '',
+                                                    getCombinedRowActualCol(item, pCol.key) ? 'cursor-pointer' : '',
+                                                ]"
+                                            >
+                                                <template
+                                                    v-for="actualCol in [getCombinedRowActualCol(item, pCol.key)]"
+                                                    :key="'ac-' + item.idx + '-' + pCol.key"
+                                                >
+                                                    <template v-if="!actualCol">
+                                                        <span class="text-slate-400">—</span>
+                                                    </template>
+                                                    <template
+                                                        v-else-if="
+                                                            item.cellErrors?.[actualCol.key] ||
+                                                            item.cellNotices?.[actualCol.key] ||
+                                                            editingCombinedCell === `${item.idx}-${pCol.key}`
+                                                        "
+                                                    >
+                                                        <!-- Select untuk Jenis Kelamin, Agama, Kelas -->
+                                                        <select
+                                                            v-if="actualCol.type === 'gender' || actualCol.type === 'agama' || (actualCol.type === 'kelas' && (actualCol.options || []).length > 0)"
+                                                            :value="item.data?.[actualCol.key] || ''"
+                                                            @change="updateCombinedCell(item.idx, actualCol.key, $event.target.value, actualCol)"
+                                                            @click.stop
+                                                            class="h-7 min-w-[120px] rounded-md border bg-white px-2 text-xs text-slate-800 focus:outline-none"
+                                                            :class="
+                                                                item.cellErrors?.[actualCol.key]
+                                                                    ? 'border-rose-400 focus:border-rose-600'
+                                                                    : 'border-slate-300 focus:border-primary'
+                                                            "
+                                                        >
+                                                            <option
+                                                                v-if="
+                                                                    item.data?.[actualCol.key] &&
+                                                                    !(actualCol.type === 'gender'
+                                                                        ? ['L', 'P']
+                                                                        : actualCol.options || []
+                                                                    ).includes(item.data?.[actualCol.key])
+                                                                "
+                                                                :value="item.data?.[actualCol.key]"
+                                                            >
+                                                                {{ item.data?.[actualCol.key] }} (Tidak valid)
+                                                            </option>
+                                                            <option value="">— Pilih —</option>
+                                                            <option
+                                                                v-for="opt in actualCol.type === 'gender' ? ['L', 'P'] : actualCol.options || []"
+                                                                :key="'pcopt-' + item.idx + '-' + actualCol.key + '-' + opt"
+                                                                :value="opt"
+                                                            >
+                                                                {{ opt }}
+                                                            </option>
+                                                        </select>
+
+                                                        <!-- Editor khusus Alergi + tombol Ganti & Set - -->
+                                                        <div v-else-if="actualCol.type === 'alergi'" class="space-y-1 min-w-[230px]">
+                                                            <div class="flex items-center gap-1">
+                                                                <input
+                                                                    type="text"
+                                                                    :value="item.data?.[actualCol.key] || ''"
+                                                                    @input="updateCombinedCell(item.idx, actualCol.key, $event.target.value, actualCol, item.data?.[actualCol.key] || '')"
+                                                                    @focus="combinedAlergiPopover.open && combinedAlergiPopover.rIdx !== item.idx && openCombinedAlergiPopover(item, actualCol, $event)"
+                                                                    @click.stop="combinedAlergiPopover.open && combinedAlergiPopover.rIdx !== item.idx && openCombinedAlergiPopover(item, actualCol, $event)"
+                                                                    placeholder="Ketik alergi (pisah koma) atau -"
+                                                                    class="h-7 w-full min-w-[140px] rounded-md border bg-white px-2 text-xs text-slate-800 focus:outline-none"
+                                                                    :class="
+                                                                        item.cellErrors?.[actualCol.key]
+                                                                            ? 'border-rose-400 focus:border-rose-600'
+                                                                            : 'border-slate-300 focus:border-primary'
+                                                                    "
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    @click.stop="openCombinedAlergiPopover(item, actualCol, $event)"
+                                                                    title="Ganti atau ketik alergi standar/kustom"
+                                                                    class="h-7 shrink-0 rounded-md border px-2 text-[11px] font-semibold cursor-pointer"
+                                                                    :class="
+                                                                        item.cellErrors?.[actualCol.key]
+                                                                            ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                                                    "
+                                                                >
+                                                                    Ganti
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    @click.stop="updateCombinedCell(item.idx, actualCol.key, '-')"
+                                                                    title="Set Tidak Ada (-)"
+                                                                    class="h-7 shrink-0 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                                                >
+                                                                    -
+                                                                </button>
+                                                            </div>
+                                                            <div
+                                                                v-if="item.cellErrors?.[actualCol.key]"
+                                                                class="text-[10px] font-medium text-rose-700 whitespace-normal leading-snug"
+                                                            >
+                                                                {{ item.cellErrors[actualCol.key] }}
+                                                            </div>
+                                                            <div
+                                                                v-else-if="item.cellNotices?.[actualCol.key]"
+                                                                class="text-[10px] font-medium text-amber-700 whitespace-normal leading-snug"
+                                                            >
+                                                                {{ item.cellNotices[actualCol.key] }}
+                                                            </div>
+                                                        </div>
+
+                                                        <!-- Input teks/angka/tanggal standar -->
+                                                        <div v-else class="space-y-0.5">
+                                                            <input
+                                                                type="text"
+                                                                :value="item.data?.[actualCol.key] || ''"
+                                                                @input="updateCombinedCell(item.idx, actualCol.key, $event.target.value, actualCol, item.data?.[actualCol.key] || '')"
+                                                                @click.stop
+                                                                class="h-7 min-w-[130px] rounded-md border bg-white px-2 text-xs text-slate-800 focus:outline-none"
+                                                                :class="
+                                                                    item.cellErrors?.[actualCol.key]
+                                                                        ? 'border-rose-400 focus:border-rose-600'
+                                                                        : 'border-slate-300 focus:border-primary'
+                                                                "
+                                                            />
+                                                            <div
+                                                                v-if="item.cellErrors?.[actualCol.key]"
+                                                                class="text-[10px] font-medium text-rose-700"
+                                                            >
+                                                                {{ item.cellErrors[actualCol.key] }}
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                    <template v-else>
+                                                        <div class="py-0.5">
+                                                            {{ getCombinedPreviewCellValue(item, pCol.key) || "—" }}
+                                                        </div>
+                                                    </template>
+                                                </template>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 space-y-2.5">
+                        <div
+                            v-if="combinedPasteApplying && combinedPasteProgress.total > 0"
+                            class="space-y-1"
+                        >
+                            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                                <span>{{ combinedPasteProgress.label }}</span>
+                                <span class="tabular-nums">
+                                    {{ combinedPasteProgress.current }} / {{ combinedPasteProgress.total }} batch
+                                    ({{ Math.round((combinedPasteProgress.current / combinedPasteProgress.total) * 100) }}%)
+                                </span>
+                            </div>
+                            <div class="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                                <div
+                                    class="h-full rounded-full bg-primary transition-all duration-300"
+                                    :style="{
+                                        width: `${Math.round((combinedPasteProgress.current / combinedPasteProgress.total) * 100)}%`,
+                                    }"
+                                ></div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                            <p
+                                v-if="combinedPasteError"
+                                class="text-xs font-semibold text-rose-600"
+                            >
+                                {{ combinedPasteError }}
+                            </p>
+                            <p
+                                v-else-if="combinedPastePreview.invalidCellCount > 0"
+                                class="text-xs font-medium text-amber-700"
+                            >
+                                Terdapat {{ combinedPastePreview.invalidRowCount }} baris perlu diperbaiki — Anda tetap dapat memasukkannya ke sheet sekarang dan memperbaikinya nanti di tabel.
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="requestCloseCombinedPasteModal"
+                                class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="
+                                    combinedPastePreview.items.length === 0 ||
+                                    combinedPasteApplying
+                                "
+                                @click="applyCombinedPaste"
+                                class="h-9 rounded-xl bg-primary px-4 text-xs font-semibold text-white shadow-2xs hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                {{
+                                    combinedPasteApplying
+                                        ? "Mengelompokkan & Menyimpan..."
+                                        : `Masukkan ${combinedPastePreview.items.length} Baris ke Sheet`
+                                }}
+                            </button>
+                        </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Popover Multi-Alergi di dalam Modal Paste Gabungan -->
+        <Teleport to="body">
+            <div
+                v-if="showCombinedPasteModal && combinedAlergiPopover.open && combinedAlergiPopover.col"
+                class="fixed z-[70] flex max-h-[min(360px,calc(100vh-24px))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+                :style="{
+                    ...(combinedAlergiPopover.top !== null ? { top: `${combinedAlergiPopover.top}px` } : {}),
+                    ...(combinedAlergiPopover.bottom !== null ? { bottom: `${combinedAlergiPopover.bottom}px` } : {}),
+                    left: `${combinedAlergiPopover.left}px`,
+                    width: `${combinedAlergiPopover.width}px`,
+                }"
+                @mousedown.stop
+                @click.stop
+            >
+                <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 py-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Pilih Multi Alergi
+                    </span>
+                    <div class="flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            @click="setCombinedAlergiNone"
+                            class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                            Tidak Ada (-)
+                        </button>
+                        <button
+                            type="button"
+                            @click="combinedAlergiPopover.open = false"
+                            class="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Input Ketik Alergi Sendiri (jika tidak ada di daftar, pisah koma otomatis) -->
+                <div class="shrink-0 border-b border-slate-100 bg-slate-50/70 px-3 py-2 space-y-1.5">
+                    <div class="flex items-center gap-1">
+                        <input
+                            v-model="combinedAlergiCustomInput"
+                            type="text"
+                            @keydown.enter.prevent="addCombinedCustomAlergi"
+                            placeholder="Ketik alergi sendiri (pisah koma jika > 1)..."
+                            class="h-7 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 focus:border-primary focus:outline-none"
+                        />
+                        <button
+                            type="button"
+                            @click="addCombinedCustomAlergi"
+                            :disabled="!combinedAlergiCustomInput.trim()"
+                            class="h-7 shrink-0 rounded-md bg-primary px-2.5 text-[11px] font-semibold text-white hover:bg-primary/90 disabled:opacity-40 cursor-pointer"
+                        >
+                            Tambah
+                        </button>
+                    </div>
+                    <button
+                        v-if="combinedAlergiCurrentValue && combinedAlergiCurrentValue !== '-' && combinedAlergiSmartMatchesList.length > 0"
+                        type="button"
+                        @click="acceptCombinedCustomAlergi(combinedAlergiPopover.rIdx, combinedAlergiPopover.colKey, combinedAlergiCurrentValue)"
+                        class="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Gunakan teks sendiri: <span class="text-slate-900">"{{ combinedAlergiCurrentValue }}"</span>
+                    </button>
+                </div>
+
+                <div
+                    v-if="combinedAlergiCommaProposal || combinedAlergiSmartMatchesList.length > 0"
+                    class="shrink-0 border-b border-amber-100 bg-amber-50/90 px-3 py-2 space-y-2 max-h-36 overflow-y-auto"
+                >
+                    <div v-if="combinedAlergiCommaProposal">
+                        <p class="mb-1 text-[11px] font-semibold text-amber-900">
+                            Apakah yang dimaksud dipisah dengan koma?
+                        </p>
+                        <button
+                            type="button"
+                            @click="updateCombinedCell(combinedAlergiPopover.rIdx, combinedAlergiPopover.colKey, combinedAlergiCommaProposal)"
+                            class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                        >
+                            <span>{{ combinedAlergiCommaProposal }}</span>
+                            <span class="rounded bg-amber-100 px-1 py-0.2 text-[9px] text-amber-700">
+                                Pisah Koma
+                            </span>
+                        </button>
+                    </div>
+                    <div
+                        v-for="grp in combinedAlergiSmartMatchesList"
+                        :key="'cm-grp-' + grp.token"
+                    >
+                        <p class="mb-1 text-[11px] font-semibold text-amber-900">
+                            Apakah yang dimaksud untuk
+                            <span class="underline">"{{ grp.token }}"</span>?
+                        </p>
+                        <div class="flex flex-wrap gap-1">
+                            <button
+                                v-for="m in grp.matches"
+                                :key="'cm-smart-' + grp.token + '-' + m.option"
+                                type="button"
+                                @click="
+                                    applyCombinedAlergiSuggestion(
+                                        combinedPastePreview.items.find((it) => it.idx === combinedAlergiPopover.rIdx),
+                                        combinedAlergiPopover.col,
+                                        grp.token,
+                                        m.option
+                                    )
+                                "
+                                class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                            >
+                                <span>{{ m.option }}</span>
+                                <span class="rounded bg-amber-100 px-1 py-0.2 text-[9px] text-amber-700">
+                                    {{ m.reason }}
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="min-h-0 flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                    <button
+                        v-for="opt in combinedAlergiPopover.col.options || []"
+                        :key="'cm-alg-' + opt"
+                        type="button"
+                        @click="toggleCombinedAlergiOption(opt)"
+                        class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors cursor-pointer"
+                        :class="
+                            combinedAlergiSelectedTokens.includes(opt.toLowerCase())
+                                ? 'bg-primary/10 font-semibold text-primary'
+                                : 'text-slate-700 hover:bg-slate-50'
+                        "
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="combinedAlergiSelectedTokens.includes(opt.toLowerCase())"
+                            tabindex="-1"
+                            class="pointer-events-none h-3.5 w-3.5 rounded border-slate-300 text-primary"
+                        />
+                        <span class="truncate">{{ opt }}</span>
+                    </button>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Konfirmasi Tutup / Tinggalkan Modal Paste Gabungan -->
+        <Teleport to="body">
+            <div
+                v-if="showCombinedCloseConfirm"
+                class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+            >
+                <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                            <AlertTriangle class="h-5 w-5" />
+                        </div>
+                        <div class="space-y-1">
+                            <h4 class="text-sm font-bold text-slate-900">
+                                {{
+                                    combinedCloseConfirmMode === "navigate" || combinedCloseConfirmMode === "back"
+                                        ? "Tinggalkan Halaman Ini?"
+                                        : "Tutup Paste Data Gabungan?"
+                                }}
+                            </h4>
+                            <p class="text-xs leading-relaxed text-slate-600">
+                                Data yang sudah ditempel atau diperbaiki di modal ini belum dimasukkan ke sheet. Jika dilanjutkan sekarang, perubahan tersebut akan hilang.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <button
+                            type="button"
+                            @click="showCombinedCloseConfirm = false"
+                            class="h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                            Lanjutkan Mengisi
+                        </button>
+                        <button
+                            type="button"
+                            @click="confirmCloseCombinedPasteModal"
+                            class="h-9 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white shadow-2xs hover:bg-rose-700 cursor-pointer"
+                        >
+                            {{
+                                combinedCloseConfirmMode === "navigate" || combinedCloseConfirmMode === "back"
+                                    ? "Ya, Tinggalkan & Buang"
+                                    : "Ya, Tutup & Buang"
+                            }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Berhasil Paste Gabungan -->
+        <Teleport to="body">
+            <div
+                v-if="showCombinedSuccessModal"
+                class="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+            >
+                <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl space-y-4">
+                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                        <CheckCircle2 class="h-7 w-7" />
+                    </div>
+                    <div class="space-y-1">
+                        <h4 class="text-base font-bold text-slate-900">
+                            Data Berhasil Ditambahkan!
+                        </h4>
+                        <p class="text-xs leading-relaxed text-slate-600">
+                            Sebanyak <strong class="text-slate-900">{{ combinedSuccessInfo.count }} baris</strong> data BNBA telah berhasil dikelompokkan dan disimpan ke <strong class="text-slate-900">{{ combinedSuccessInfo.sheets }} sheet</strong>.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showCombinedSuccessModal = false"
+                        class="h-9 w-full rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 cursor-pointer"
+                    >
+                        Selesai
+                    </button>
                 </div>
             </div>
         </Teleport>

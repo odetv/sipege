@@ -670,7 +670,10 @@ class BnbaPenerimaManfaat extends Model
                     }
                 }
             }
-            $rawParts = preg_split('/(?:[,;&+|\n]+|\s+(?:dan|serta|sama|atau|dengan|dg)\s+|\s*\/\s*)/i', $protected) ?: [];
+            $sepPattern = '/(?:[,;&+|\n]+|\s+(?:dan|serta|sama|atau|dengan|dg)\s+|\s*\/\s*)/i';
+            $hasAltSep = (bool) preg_match('/(?:\s+(?:dan|serta|sama|atau|dengan|dg)\s+|[;&+|\n]+|\s*\/\s*)/i', $protected);
+            $rawParts = preg_split($sepPattern, $protected) ?: [];
+            $tokens = [];
             $unknown = [];
             foreach ($rawParts as $rp) {
                 $rp = trim(strtr($rp, $placeholders));
@@ -678,12 +681,29 @@ class BnbaPenerimaManfaat extends Model
                 if ($rp === '' || in_array($lower, ['-', 'tidak ada', 'nihil', 'none', 'normal'], true)) {
                     continue;
                 }
+                $tokens[] = $rp;
                 if (!isset($optionLowerSet[$lower])) {
                     $unknown[] = $rp;
                 }
             }
-            if (!empty($unknown)) {
-                return 'Istilah alergi "' . implode(', ', $unknown) . '" belum sesuai daftar standar';
+            $closeToStandard = [];
+            foreach ($tokens as $tok) {
+                $tl = mb_strtolower($tok);
+                if (isset($optionLowerSet[$tl])) {
+                    continue;
+                }
+                foreach ($opts as $opt) {
+                    if (str_contains($tl, mb_strtolower($opt))) {
+                        $closeToStandard[] = $tok;
+                        break;
+                    }
+                }
+            }
+            if ($hasAltSep && count($tokens) >= 2) {
+                return 'Gunakan koma sebagai pemisah — apakah yang dimaksud "' . implode(', ', $tokens) . '"?';
+            }
+            if (!empty($closeToStandard)) {
+                return 'Istilah alergi "' . implode(', ', $closeToStandard) . '" belum sesuai daftar standar';
             }
             return null;
         }
@@ -701,6 +721,7 @@ class BnbaPenerimaManfaat extends Model
     {
         $sheets = $schema['sheets'] ?? [];
         $grouped = [];
+        $nikCounts = [];
         foreach ($rows as $row) {
             $arr = is_array($row) ? $row : $row->toArray();
             $sub = (string) ($arr['sub_kategori'] ?? '');
@@ -708,6 +729,10 @@ class BnbaPenerimaManfaat extends Model
                 continue;
             }
             $grouped[$sub][] = $arr;
+            $nikVal = trim((string) ($arr['nik'] ?? ''));
+            if ($nikVal !== '' && !str_contains($nikVal, '*')) {
+                $nikCounts[$nikVal] = ($nikCounts[$nikVal] ?? 0) + 1;
+            }
         }
 
         $invalidCount = 0;
@@ -719,7 +744,11 @@ class BnbaPenerimaManfaat extends Model
                 $nama = trim((string) ($rowArr['nama'] ?? '')) ?: 'Tanpa Nama';
                 foreach ($cols as $col) {
                     $key = $col['key'];
-                    $issue = self::validateCellIssue($col, isset($rowArr[$key]) ? (string) $rowArr[$key] : '');
+                    $valStr = isset($rowArr[$key]) ? trim((string) $rowArr[$key]) : '';
+                    $issue = self::validateCellIssue($col, $valStr);
+                    if ($issue === null && $key === 'nik' && $valStr !== '' && !str_contains($valStr, '*') && ($nikCounts[$valStr] ?? 0) > 1) {
+                        $issue = 'NIK duplikat / sama dengan baris lain';
+                    }
                     if ($issue !== null) {
                         $invalidCount++;
                         if (count($invalidItems) < $limit) {

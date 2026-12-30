@@ -1349,22 +1349,26 @@ class BnbaPenerimaManfaatController extends Controller
                 }
 
                 $created = null;
-                if (!empty($payload['nik']) && !str_contains($payload['nik'], '*')) {
-                    $recentDup = BnbaPenerimaManfaat::query()
-                        ->withoutGlobalScopes()
-                        ->whereNull('deleted_at')
-                        ->where('kelompok_penerima_manfaat_id', $kpm->id)
-                        ->where('sub_kategori', $subKategori)
-                        ->where('nik', $payload['nik'])
-                        ->where('created_at', '>=', now()->subSeconds(15))
-                        ->first();
-                    if ($recentDup) {
-                        $recentDup->fill($payload);
-                        $recentDup->urutan = $urutan;
-                        $recentDup->updated_by_name = $actorName;
-                        $recentDup->version = $recentDup->version + 1;
-                        $recentDup->save();
-                        $created = $recentDup;
+                $clientKey = trim((string) ($item['client_key'] ?? ''));
+                if ($clientKey !== '') {
+                    $ckCacheKey = "bnba_ck_{$kpm->id}_{$subKategori}_{$clientKey}";
+                    $existingUidByCk = Cache::get($ckCacheKey);
+                    if ($existingUidByCk) {
+                        $existingByCk = BnbaPenerimaManfaat::query()
+                            ->withoutGlobalScopes()
+                            ->whereNull('deleted_at')
+                            ->where('kelompok_penerima_manfaat_id', $kpm->id)
+                            ->where('sub_kategori', $subKategori)
+                            ->where('uid', $existingUidByCk)
+                            ->first();
+                        if ($existingByCk) {
+                            $existingByCk->fill($payload);
+                            $existingByCk->urutan = $urutan;
+                            $existingByCk->updated_by_name = $actorName;
+                            $existingByCk->version = $existingByCk->version + 1;
+                            $existingByCk->save();
+                            $created = $existingByCk;
+                        }
                     }
                 }
 
@@ -1377,6 +1381,9 @@ class BnbaPenerimaManfaatController extends Controller
                         'updated_by_name' => $actorName,
                         'version' => 1,
                     ]));
+                    if ($clientKey !== '') {
+                        Cache::put("bnba_ck_{$kpm->id}_{$subKategori}_{$clientKey}", $created->uid, now()->addSeconds(60));
+                    }
                 }
 
                 $savedRows[] = array_merge(
