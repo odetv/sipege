@@ -1018,16 +1018,16 @@ onBeforeUnmount(() => {
 
             <div class="space-y-4 w-full min-w-0 overflow-x-clip">
             <!-- Header Page -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs">
-                <div class="flex items-start sm:items-center gap-3 min-w-0">
-                    <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs shrink-0">
-                        <PackageCheck class="h-6 w-6" />
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <PackageCheck class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <h1 class="text-sm sm:text-lg font-extrabold text-slate-900 tracking-tight leading-snug">
+                        <h1 class="text-lg font-bold text-slate-900">
                             Penerimaan Bahan Baku &amp; Operasional
                         </h1>
-                        <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 leading-relaxed">
+                        <p class="text-xs text-slate-500">
                             Catat barang masuk beserta supplier, kondisi, penerima, keterkaitan Work Order, dan bukti foto (1–10 foto).
                         </p>
                     </div>

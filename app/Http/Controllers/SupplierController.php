@@ -156,7 +156,7 @@ class SupplierController extends Controller
             $kepalaSppg = (string) ($kepalaPetugas?->nama ?: ($unitSppg->user?->nama ?? ''));
         }
 
-        return Inertia::render('Supplier/Index', [
+        return Inertia::render('DataMaster/Supplier/Index', [
             'suppliers' => Inertia::defer(fn () => $resolve()['suppliers']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'historyDates' => Inertia::defer(fn () => $resolve()['historyDates']),

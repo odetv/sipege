@@ -1417,23 +1417,23 @@ async function downloadPdf() {
 <template>
     <div class="space-y-6">
         <div
-            class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center gap-3"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
         >
-            <div
-                class="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200"
-            >
-                <ClipboardList class="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div>
-                <h1
-                    class="text-xl font-bold text-slate-900 tracking-tight"
+            <div class="flex items-center gap-3 min-w-0">
+                <div
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
                 >
-                    Survei Harga Pasar
-                </h1>
-                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
-                    Pemantauan & telaah harga bahan baku pasar lokal untuk
-                    penentuan estimasi food cost SPPG.
-                </p>
+                    <ClipboardList class="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-lg font-bold text-slate-900">
+                        Survei Harga Pasar
+                    </h1>
+                    <p class="text-xs text-slate-500">
+                        Pemantauan &amp; telaah harga bahan baku pasar lokal untuk
+                        penentuan estimasi food cost SPPG.
+                    </p>
+                </div>
             </div>
         </div>
 

@@ -26,6 +26,11 @@ class BnbaPenerimaManfaat extends Model
         'Konghucu',
     ];
 
+    public const STATUS_PENERIMA_OPTIONS = [
+        'Aktif',
+        'Nonaktif',
+    ];
+
     public const ALERGI_OPTIONS = [
         'Nasi/Beras',
         'Telur',
@@ -186,6 +191,7 @@ class BnbaPenerimaManfaat extends Model
         return [
             'satuan_label' => $satuanType === 'posyandu' ? 'Satuan Posyandu' : 'Satuan Pendidikan',
             'agama_options' => self::AGAMA_OPTIONS,
+            'status_penerima_options' => self::STATUS_PENERIMA_OPTIONS,
             'kelas_options' => $kelasOptions,
             'targets_by_sheet' => $targetsBySheet,
             'sheets' => $sheets,
@@ -208,6 +214,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
                 ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'hpht', 'label' => 'HPHT Hari Pertama Haid Terakhir (DD-MM-YYYY)', 'width' => 240, 'type' => 'date', 'required' => true, 'mono' => true],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
             'busui' => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -219,6 +226,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'nama_anak', 'label' => 'Nama Lengkap Anak', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_anak', 'label' => 'NIK Anak', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
                 ['key' => 'tanggal_lahir_anak', 'label' => 'Tanggal Lahir Anak (DD-MM-YYYY)', 'width' => 195, 'type' => 'date', 'required' => true, 'mono' => true],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
             'balita' => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -229,6 +237,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'nama_ibu', 'label' => 'Nama Lengkap Ibu', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_ibu', 'label' => 'NIK Ibu', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
             'kader' => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -237,6 +246,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true, 'locked' => true, 'default' => 'Nonaktif'],
             ],
             'guru', 'tenaga_kependidikan' => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -247,6 +257,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
                 ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
             default => [
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
@@ -258,6 +269,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
                 ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
                 ['key' => 'nama_orang_tua', 'label' => 'Nama Orang Tua/Wali', 'width' => 185, 'type' => 'name'],
+                ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
         };
     }
@@ -321,6 +333,7 @@ class BnbaPenerimaManfaat extends Model
             'jenis_kelamin',
             'agama',
             'alergi',
+            'status_penerima',
             'nama_orang_tua',
             'hpht',
             'nama_anak',
@@ -647,6 +660,10 @@ class BnbaPenerimaManfaat extends Model
         if ($type === 'agama') {
             $opts = $col['options'] ?? self::AGAMA_OPTIONS;
             return in_array($val, $opts, true) ? null : 'Agama tidak sesuai daftar';
+        }
+        if ($type === 'status_penerima') {
+            $opts = $col['options'] ?? self::STATUS_PENERIMA_OPTIONS;
+            return in_array($val, $opts, true) ? null : 'Status Penerima wajib Aktif atau Nonaktif';
         }
         if ($type === 'kelas') {
             $opts = $col['options'] ?? [];

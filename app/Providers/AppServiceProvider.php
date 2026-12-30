@@ -97,7 +97,7 @@ class AppServiceProvider extends ServiceProvider
         if (class_exists(Proposal::class)) {
             $registerUnitCacheReset(Proposal::class, ['setup_warn']);
         }
-        $registerUnitCacheReset(KelompokPenerimaManfaat::class, ['kpm_spk_warn']);
+        $registerUnitCacheReset(KelompokPenerimaManfaat::class, ['kpm_spk_warn', 'bnba_warn']);
         $registerUnitCacheReset(TenantFile::class, ['lh_warn', 'logos']);
         $registerUnitCacheReset(SettingKopDokumen::class, ['logos']);
         $registerUnitCacheReset(RekeningBank::class, ['kas_bank']);

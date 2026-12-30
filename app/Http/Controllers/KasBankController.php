@@ -74,7 +74,7 @@ class KasBankController extends Controller
             ];
         };
 
-        return Inertia::render('KasBank/Index', [
+        return Inertia::render('DataMaster/KasBank/Index', [
             'unitSppg' => $unitSppg,
             'rekeningList' => Inertia::defer(fn () => $resolve()['rekeningList']),
             'saldoAwal' => Inertia::defer(fn () => $resolve()['saldoAwal']),

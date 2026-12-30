@@ -128,7 +128,7 @@ class PetugasController extends Controller
             ];
         };
 
-        return Inertia::render('Petugas/Index', [
+        return Inertia::render('DataMaster/Petugas/Index', [
             'petugas' => Inertia::defer(fn () => $resolve()['petugas']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'daftarJabatan' => Inertia::defer(fn () => $resolve()['daftarJabatan']),
@@ -303,7 +303,7 @@ class PetugasController extends Controller
             }
         }
 
-        return Inertia::render('Petugas/RekapKehadiran', [
+        return Inertia::render('Laporan/Petugas/RekapKehadiran', [
             'petugas' => $petugas,
             'summary' => $summary,
             'daftarJabatan' => $daftarJabatan,
@@ -470,7 +470,7 @@ class PetugasController extends Controller
             }
         }
 
-        return Inertia::render('Petugas/RekapBonus', [
+        return Inertia::render('Laporan/Petugas/RekapBonus', [
             'petugas' => $petugas,
             'summary' => $summary,
             'daftarJabatan' => $daftarJabatan,
@@ -1372,7 +1372,7 @@ class PetugasController extends Controller
             'nominal' => (float) $latestTrx->nominal,
         ] : null;
 
-        return Inertia::render('Petugas/PembayaranGaji', [
+        return Inertia::render('Laporan/Petugas/PembayaranGaji', [
             'petugas' => $petugas,
             'summary' => $summary,
             'gajiScope' => $gajiScope,

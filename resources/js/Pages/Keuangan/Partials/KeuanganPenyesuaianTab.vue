@@ -752,15 +752,15 @@ const totalSaldoBerjalan = computed(() => {
 
 <template>
     <div class="space-y-6">
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-            <div class="flex items-center gap-3.5">
-                <div class="h-11 w-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Wallet class="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h1 class="text-xs sm:text-sm font-bold text-slate-900">Saldo Awal Kas / Bank:</h1>
-                        <span class="text-base sm:text-lg font-bold text-emerald-700 font-mono tabular-nums">{{ formatRupiah(props.saldoAwal?.nominal) }}</span>
+                        <h1 class="text-lg font-bold text-slate-900">Saldo Awal Kas / Bank:</h1>
+                        <span class="text-lg font-bold text-emerald-700 font-mono tabular-nums">{{ formatRupiah(props.saldoAwal?.nominal) }}</span>
                         <span v-if="props.saldoAwal" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
                             <CheckCircle2 class="h-3 w-3 text-emerald-700" aria-hidden="true" /> Ditetapkan
                         </span>
@@ -768,8 +768,8 @@ const totalSaldoBerjalan = computed(() => {
                             Belum Ditetapkan
                         </span>
                     </div>
-                    <p class="text-xs text-slate-600 mt-0.5">
-                        Fitur kelola Saldo Awal kini dikelola terpusat di menu <strong class="text-slate-800">Kas & Bank &gt; Saldo Awal</strong>. Halaman ini khusus untuk penyesuaian koreksi saldo.
+                    <p class="text-xs text-slate-500">
+                        Fitur kelola Saldo Awal kini dikelola terpusat di menu <strong class="text-slate-700">Kas & Bank &gt; Saldo Awal</strong>. Halaman ini khusus untuk penyesuaian koreksi saldo.
                     </p>
                 </div>
             </div>

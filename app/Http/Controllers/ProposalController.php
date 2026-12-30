@@ -30,7 +30,7 @@ class ProposalController extends Controller
             : 'dokumen';
 
         if (!$unitSppg) {
-            return Inertia::render('DataMaster/Proposal', [
+            return Inertia::render('DataMaster/Proposal/Index', [
                 'selectedYear' => $selectedYear,
                 'activeTab' => $activeTab,
                 'proposal' => null,
@@ -106,7 +106,7 @@ class ProposalController extends Controller
         $paguHarian = ($totalPorsiKecil * 8000) + ($totalPorsiBesar * 10000);
         $hariEfektifBulan = 22;
 
-        return Inertia::render('DataMaster/Proposal', [
+        return Inertia::render('DataMaster/Proposal/Index', [
             'selectedYear' => $selectedYear,
             'activeTab' => $activeTab,
             'proposal' => $proposal,

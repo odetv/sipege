@@ -1,6 +1,21 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { Deferred, Head } from "@inertiajs/vue3";
+import {
+    Calculator,
+    ShoppingCart,
+    CreditCard,
+    BookOpen,
+    Landmark,
+    Banknote,
+    ShoppingBag,
+    Fuel,
+    Building2,
+    FileCheck2,
+    FileText,
+    FileSignature,
+    BookMarked,
+} from "lucide-vue-next";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import KeuanganSkeleton from "@/Components/Skeletons/KeuanganSkeleton.vue";
 
@@ -407,6 +422,94 @@ const pageTitle = computed(() => {
             return "Keuangan - SIPEGE";
     }
 });
+
+const tabHeaderMeta = computed(() => {
+    const tab = props.activeTab;
+    if (tab && tab.startsWith("buku-bantu-")) {
+        const label = pageTitle.value.replace(" - SIPEGE", "");
+        return {
+            title: label,
+            subtitle: "Rincian mutasi, arus kas, dan rekonsiliasi transaksi per pos anggaran SPPG.",
+            icon: BookMarked,
+        };
+    }
+    switch (tab) {
+        case "anggaran":
+            return {
+                title: "Anggaran & Biaya Per Porsi",
+                subtitle: "Ringkasan estimasi belanja harian dan alokasi pagu anggaran per kelompok sasaran.",
+                icon: Calculator,
+            };
+        case "daftar_po":
+            return {
+                title: "Daftar Purchase Order (PO)",
+                subtitle: "Monitoring pengajuan, status verifikasi, dan rekapitulasi Purchase Order bahan pangan.",
+                icon: ShoppingCart,
+            };
+        case "transaksi":
+            return {
+                title: "Transaksi Keuangan",
+                subtitle: "Pencatatan seluruh mutasi kas masuk, pengeluaran belanja, dan pembayaran tagihan SPPG.",
+                icon: CreditCard,
+            };
+        case "bku":
+            return {
+                title: "Buku Kas Umum (BKU) SPPG",
+                subtitle: "Pembukuan kas induk mencatat seluruh mutasi debit, kredit, dan saldo kumulatif dari transaksi disetujui.",
+                icon: BookOpen,
+            };
+        case "bp_bank":
+            return {
+                title: "Buku Pembantu (BP) Bank Unit SPPG",
+                subtitle: "Pencatatan mutasi rekening bank/transfer unit SPPG BGN dari transaksi disetujui.",
+                icon: Landmark,
+            };
+        case "bp_petty_cash":
+            return {
+                title: "Buku Pembantu (BP) Petty Cash / Kas Kecil Dapur",
+                subtitle: "Pengeluaran operasional tunai dapur SPPG harian dari transaksi disetujui.",
+                icon: Banknote,
+            };
+        case "bp_bahan_baku":
+            return {
+                title: "Buku Pembantu (BP) Bahan Baku",
+                subtitle: "Realisasi pengeluaran pengadaan bahan baku pangan dari transaksi yang telah disetujui.",
+                icon: ShoppingBag,
+            };
+        case "bp_operasional":
+            return {
+                title: "Buku Pembantu (BP) Operasional",
+                subtitle: "Realisasi pengeluaran biaya operasional dapur dan distribusi dari transaksi disetujui.",
+                icon: Fuel,
+            };
+        case "bp_fasilitas":
+            return {
+                title: "Buku Pembantu (BP) Fasilitas",
+                subtitle: "Realisasi pengeluaran sarana, prasarana, dan insentif fasilitas dari transaksi disetujui.",
+                icon: Building2,
+            };
+        case "lpa":
+            return {
+                title: "Laporan Pertanggungjawaban Anggaran (LPA)",
+                subtitle: "Ikhtisar pertanggungjawaban realisasi penggunaan anggaran SPPG.",
+                icon: FileCheck2,
+            };
+        case "sptj":
+            return {
+                title: "Surat Pernyataan Tanggung Jawab (SPTJ) Belanja",
+                subtitle: "Dokumen formal pertanggungjawaban atas penggunaan dana operasional SPPG.",
+                icon: FileText,
+            };
+        case "bapsd":
+            return {
+                title: "Berita Acara Pembayaran & Serah Terima Dokumen (BAPSD)",
+                subtitle: "Berita acara serah terima penerimaan barang pangan dan tagihan rekanan vendor dari PO terverifikasi.",
+                icon: FileSignature,
+            };
+        default:
+            return null;
+    }
+});
 </script>
 
 <template>
@@ -423,6 +526,25 @@ const pageTitle = computed(() => {
             </template>
 
             <div class="space-y-6">
+            <div
+                v-if="tabHeaderMeta"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+            >
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <component :is="tabHeaderMeta.icon" class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-lg font-bold text-slate-900">
+                            {{ tabHeaderMeta.title }}
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            {{ tabHeaderMeta.subtitle }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- 0. PENYESUAIAN KEUANGAN & SALDO AWAL -->
             <KeuanganPenyesuaianTab
                 v-if="activeTab === 'penyesuaian'"

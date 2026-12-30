@@ -161,7 +161,7 @@ class LabelController extends Controller
             return $memo ??= $this->getLabelPageData($request);
         };
 
-        return Inertia::render('Label/Index', [
+        return Inertia::render('LabelKemasan/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
             'kelompokList' => Inertia::defer(fn () => $resolve()['kelompokList']),

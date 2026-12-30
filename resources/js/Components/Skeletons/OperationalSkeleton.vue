@@ -12,6 +12,15 @@ defineProps({
     <div class="space-y-5 animate-pulse" aria-busy="true" aria-label="Memuat Halaman Operasional">
         <!-- LABEL SPPG -->
         <template v-if="variant === 'label'">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-44 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+            </div>
             <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
                     <div class="h-9 w-32 rounded-xl bg-slate-200/80"></div>
@@ -43,20 +52,22 @@ defineProps({
             </div>
         </template>
 
-        <!-- LAPORAN HARIAN & MINGGUAN (Dark Hero Banner Style) -->
+        <!-- LAPORAN HARIAN & MINGGUAN (Standard White Header Card) -->
         <template v-else-if="variant === 'laporan-harian' || variant === 'laporan-mingguan'">
-            <div class="p-5 sm:p-6 rounded-2xl bg-slate-800/95 border border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div class="space-y-2.5 flex-1">
-                    <div class="flex items-center gap-2">
-                        <div class="h-5 w-36 rounded-full bg-slate-700"></div>
-                        <div class="h-5 w-28 rounded-full bg-slate-700/70"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <div class="h-5 w-56 max-w-full rounded-md bg-slate-200/90"></div>
+                            <div class="h-5 w-28 rounded-full bg-slate-100"></div>
+                        </div>
+                        <div class="h-3 w-96 max-w-full rounded bg-slate-100"></div>
                     </div>
-                    <div class="h-7 w-72 max-w-full rounded-lg bg-slate-600/80"></div>
-                    <div class="h-3.5 w-96 max-w-full rounded bg-slate-700/80"></div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <div class="h-10 w-32 rounded-xl bg-slate-700"></div>
-                    <div class="h-10 w-36 rounded-xl bg-slate-600"></div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <div class="h-9 w-28 rounded-xl bg-slate-100 border border-slate-200/70"></div>
+                    <div class="h-9 w-32 rounded-xl bg-slate-200/80"></div>
                 </div>
             </div>
 
@@ -150,10 +161,13 @@ defineProps({
 
         <!-- PERSURATAN -->
         <template v-else-if="variant === 'persuratan'">
-            <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="space-y-2">
-                    <div class="h-6 w-56 rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-80 max-w-full rounded bg-slate-100"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="h-9 w-32 rounded-xl bg-slate-100"></div>
@@ -184,10 +198,13 @@ defineProps({
 
         <!-- RESIDU / PENERIMAAN / KEAMANAN -->
         <template v-else>
-            <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="space-y-2">
-                    <div class="h-6 w-52 rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-80 max-w-full rounded bg-slate-100"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="h-9 w-28 rounded-xl bg-slate-100"></div>

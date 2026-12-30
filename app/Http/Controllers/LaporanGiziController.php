@@ -129,7 +129,7 @@ class LaporanGiziController extends Controller
             ];
         })->values();
 
-        return Inertia::render('Laporan/LaporanGiziChecklist', [
+        return Inertia::render('Laporan/Gizi/LaporanGiziChecklist', [
             'reportType' => $reportType,
             'tanggal' => $tanggal,
             'unitMeta' => [

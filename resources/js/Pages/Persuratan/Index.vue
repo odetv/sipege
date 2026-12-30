@@ -85,7 +85,7 @@ const deleteTarget = ref(null);
 const deletingSurat = ref(false);
 
 // Klasifikasi CRUD
-const DEFAULT_FORMAT_NOMOR = "{NO}/{SINGKATAN_SPPG}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}";
+const DEFAULT_FORMAT_NOMOR = "{NO}/{KLASIFIKASI}/{SINGKATAN_SPPG}/{BULAN_ROMAWI}/{TAHUN}";
 
 const klasForm = ref({
     id: null,

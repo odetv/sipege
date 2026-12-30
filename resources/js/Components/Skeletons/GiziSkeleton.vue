@@ -11,14 +11,13 @@ defineProps({
     <div class="space-y-5 animate-pulse" aria-busy="true" aria-label="Memuat Modul Gizi">
         <!-- Gizi Kalender Menu -->
         <template v-if="activeTab === 'kalender-menu'">
-            <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-                <div class="space-y-2 min-w-0">
-                    <div class="h-6 w-52 max-w-full rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-full sm:w-72 max-w-full rounded bg-slate-100"></div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="h-9 w-36 rounded-xl bg-slate-100"></div>
-                    <div class="h-9 w-40 rounded-xl bg-slate-200/80"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-44 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
                 </div>
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-4">
@@ -41,13 +40,16 @@ defineProps({
 
         <!-- Gizi Bank Resep -->
         <template v-else-if="activeTab === 'resep' || activeTab === 'resep-makanan'">
-            <div class="p-6 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-6">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                    <div class="space-y-2 flex-1">
-                        <div class="h-7 w-64 max-w-full rounded-lg bg-slate-200/90"></div>
-                        <div class="h-4 w-96 max-w-full rounded bg-slate-100"></div>
+            <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                        <div class="space-y-2 min-w-0 flex-1">
+                            <div class="h-5 w-60 max-w-full rounded-md bg-slate-200/90"></div>
+                            <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex items-center gap-2.5 shrink-0">
                         <div class="h-10 w-28 rounded-xl bg-slate-100 border border-slate-200/80"></div>
                         <div class="h-10 w-40 rounded-xl bg-slate-200/80"></div>
                     </div>
@@ -80,6 +82,15 @@ defineProps({
 
         <!-- Gizi Rancang Menu (Otomatis / Manual) -->
         <template v-else-if="['rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'].includes(activeTab)">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+            </div>
             <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="space-y-1.5">
@@ -107,6 +118,15 @@ defineProps({
 
         <!-- Database Pangan / Analisa PM / Daftar Menu -->
         <template v-else>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+            </div>
             <div
                 v-if="activeTab === 'database-pangan' || activeTab === 'tkpi'"
                 class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center gap-2"

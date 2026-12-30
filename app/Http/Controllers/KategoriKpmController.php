@@ -54,7 +54,7 @@ class KategoriKpmController extends Controller
             return $memo = ['kategoriList' => $kategoriList, 'summary' => $summary];
         };
 
-        return Inertia::render('Pengaturan/KategoriKpm', [
+        return Inertia::render('DataMaster/PenerimaManfaat/KategoriKpm', [
             'kategoriList' => Inertia::defer(fn () => $resolve()['kategoriList']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'unitSppg' => $unitSppg,

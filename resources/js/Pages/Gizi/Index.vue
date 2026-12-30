@@ -1,6 +1,14 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { Deferred, Head, router } from "@inertiajs/vue3";
+import {
+    Database,
+    PieChart,
+    ClipboardList,
+    Sparkles,
+    PenTool,
+    CalendarDays,
+} from "lucide-vue-next";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import GiziSkeleton from "@/Components/Skeletons/GiziSkeleton.vue";
 
@@ -181,6 +189,52 @@ const pageTitle = computed(() => {
             return "Gizi - SIPEGE";
     }
 });
+
+const tabHeaderMeta = computed(() => {
+    switch (activeSubMenu.value) {
+        case "database-pangan":
+        case "tkpi":
+            return {
+                title: "Database Pangan",
+                subtitle: "Master acuan nilai gizi bahan pangan TKPI dan NutriSurvey untuk formulasi menu SPPG.",
+                icon: Database,
+            };
+        case "analisa-pm":
+            return {
+                title: "Analisa Penerima Manfaat (PM)",
+                subtitle: "Pemetaan sasaran penerima manfaat, standar porsi, dan kebutuhan kalori per kelompok.",
+                icon: PieChart,
+            };
+        case "daftar-menu":
+            return {
+                title: "Daftar Menu",
+                subtitle: "Daftar Work Order menu harian, ringkasan paket gizi, dan status produksi SPPG.",
+                icon: ClipboardList,
+            };
+        case "rancang-menu":
+        case "rancang-menu-otomatis":
+        case "buat-menu":
+            return {
+                title: "Rancang Menu Otomatis",
+                subtitle: "Perencanaan produksi, formulasi gizi terukur, dan kalkulasi kebutuhan bahan baku otomatis.",
+                icon: Sparkles,
+            };
+        case "rancang-menu-manual":
+            return {
+                title: "Rancang Menu Manual",
+                subtitle: "Penyusunan menu produksi, rincian sub menu, dan formulasi makanan secara manual per Work Order.",
+                icon: PenTool,
+            };
+        case "kalender-menu":
+            return {
+                title: "Kalender Menu",
+                subtitle: "Jadwal rotasi siklus menu harian, distribusi, dan status produksi SPPG.",
+                icon: CalendarDays,
+            };
+        default:
+            return null;
+    }
+});
 </script>
 
 <template>
@@ -198,6 +252,25 @@ const pageTitle = computed(() => {
             </template>
 
             <div class="space-y-6">
+            <div
+                v-if="tabHeaderMeta"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+            >
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <component :is="tabHeaderMeta.icon" class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-lg font-bold text-slate-900">
+                            {{ tabHeaderMeta.title }}
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            {{ tabHeaderMeta.subtitle }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- 1. SUB MENU 1: DATABASE PANGAN -->
             <GiziDatabasePanganTab
                 v-if="activeSubMenu === 'database-pangan' || activeSubMenu === 'tkpi'"

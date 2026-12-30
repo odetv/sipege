@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BnbaPenerimaManfaat;
 use App\Models\DistribusiPenerimaManfaat;
 use App\Models\KelompokPenerimaManfaat;
 use App\Models\Periode;
@@ -38,7 +39,7 @@ class KelompokPenerimaManfaatController extends Controller
         $unitSppg = $user->getCachedUnitSppg();
 
         if (!$unitSppg) {
-            return Inertia::render('PenerimaManfaat/Index', [
+            return Inertia::render('DataMaster/PenerimaManfaat/Index', [
                 'user' => $user,
                 'unitSppg' => null,
                 'kelompokList' => [],
@@ -136,8 +137,41 @@ class KelompokPenerimaManfaatController extends Controller
                     ];
                 }
             }
-            $kelompokList = $kelompokList->map(function ($k) use ($pksFileMap) {
+            $bnbaAggMap = [];
+            if (!$asOfDate && $allKelompok->isNotEmpty()) {
+                $kpmIds = $allKelompok->pluck('id')->all();
+                $aggRows = BnbaPenerimaManfaat::whereIn('kelompok_penerima_manfaat_id', $kpmIds)
+                    ->selectRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, '')) as sub_kategori, UPPER(TRIM(COALESCE(jenis_kelamin, ''))) as jk, COUNT(*) as cnt")
+                    ->groupByRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, '')), UPPER(TRIM(COALESCE(jenis_kelamin, '')))")
+                    ->get();
+                foreach ($aggRows as $ar) {
+                    $kid = (int) $ar->kelompok_penerima_manfaat_id;
+                    $sheet = trim((string) $ar->sub_kategori);
+                    if ($sheet === '') {
+                        continue;
+                    }
+                    $jk = strtoupper(trim((string) $ar->jk));
+                    if (!isset($bnbaAggMap[$kid][$sheet])) {
+                        $bnbaAggMap[$kid][$sheet] = ['l' => 0, 'p' => 0, 'unknown' => 0, 'total' => 0];
+                    }
+                    $cnt = (int) $ar->cnt;
+                    if ($jk === 'L') {
+                        $bnbaAggMap[$kid][$sheet]['l'] += $cnt;
+                    } elseif ($jk === 'P') {
+                        $bnbaAggMap[$kid][$sheet]['p'] += $cnt;
+                    } else {
+                        $bnbaAggMap[$kid][$sheet]['unknown'] += $cnt;
+                    }
+                    $bnbaAggMap[$kid][$sheet]['total'] += $cnt;
+                }
+            }
+
+            $kelompokList = $kelompokList->map(function ($k) use ($pksFileMap, $bnbaAggMap, $asOfDate) {
                 $k->setAttribute('pks_file', $k->pks_file_uuid ? ($pksFileMap[$k->pks_file_uuid] ?? null) : null);
+                $k->setAttribute(
+                    'bnba_sync',
+                    $asOfDate ? null : self::buildBnbaSyncComparison($k, $bnbaAggMap[$k->id] ?? [])
+                );
                 return $k;
             });
 
@@ -197,7 +231,7 @@ class KelompokPenerimaManfaatController extends Controller
             ->first();
         $kepalaSppg = (string) ($kepalaPetugas?->nama ?: ($unitSppg->user?->nama ?? ''));
 
-        return Inertia::render('PenerimaManfaat/Index', [
+        return Inertia::render('DataMaster/PenerimaManfaat/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
             'kepalaSppg' => $kepalaSppg,
@@ -228,7 +262,7 @@ class KelompokPenerimaManfaatController extends Controller
             return redirect()->route('dashboard')->with('error', 'Silakan lengkapi profil Unit SPPG terlebih dahulu.');
         }
 
-        return Inertia::render('PenerimaManfaat/Create', [
+        return Inertia::render('DataMaster/PenerimaManfaat/Create', [
             'user' => $user,
             'unitSppg' => $unitSppg,
         ]);
@@ -415,10 +449,11 @@ class KelompokPenerimaManfaatController extends Controller
 
         $penerima_manfaat->load('rincian');
 
-        return Inertia::render('PenerimaManfaat/Edit', [
+        return Inertia::render('DataMaster/PenerimaManfaat/Edit', [
             'user' => $user,
             'unitSppg' => $unitSppg,
             'kelompok' => $penerima_manfaat,
+            'bnbaSync' => self::buildBnbaSyncComparison($penerima_manfaat),
         ]);
     }
 
@@ -774,6 +809,245 @@ class KelompokPenerimaManfaatController extends Controller
 
         $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
         return back()->with('success', "Kelompok {$penerima_manfaat->nama_kelompok} berhasil {$statusText}.");
+    }
+
+    /**
+     * Hitung perbandingan jumlah rincian sub-kategori KPM vs data BNBA saat ini.
+     */
+    public static function buildBnbaSyncComparison(KelompokPenerimaManfaat $kpm, ?array $sheetStats = null): array
+    {
+        if ($sheetStats === null) {
+            $sheetStats = [];
+            $aggRows = BnbaPenerimaManfaat::where('kelompok_penerima_manfaat_id', $kpm->id)
+                ->selectRaw("TRIM(COALESCE(sub_kategori, '')) as sub_kategori, UPPER(TRIM(COALESCE(jenis_kelamin, ''))) as jk, COUNT(*) as cnt")
+                ->groupByRaw("TRIM(COALESCE(sub_kategori, '')), UPPER(TRIM(COALESCE(jenis_kelamin, '')))")
+                ->get();
+            foreach ($aggRows as $ar) {
+                $sheet = trim((string) $ar->sub_kategori);
+                if ($sheet === '') {
+                    continue;
+                }
+                $jk = strtoupper(trim((string) $ar->jk));
+                if (!isset($sheetStats[$sheet])) {
+                    $sheetStats[$sheet] = ['l' => 0, 'p' => 0, 'unknown' => 0, 'total' => 0];
+                }
+                $cnt = (int) $ar->cnt;
+                if ($jk === 'L') {
+                    $sheetStats[$sheet]['l'] += $cnt;
+                } elseif ($jk === 'P') {
+                    $sheetStats[$sheet]['p'] += $cnt;
+                } else {
+                    $sheetStats[$sheet]['unknown'] += $cnt;
+                }
+                $sheetStats[$sheet]['total'] += $cnt;
+            }
+        }
+
+        $rincianList = $kpm->relationLoaded('rincian')
+            ? $kpm->rincian
+            : $kpm->rincian()->orderBy('id')->get();
+
+        $schemaSheets = array_keys(BnbaPenerimaManfaat::getSchemaForKelompok($kpm)['sheets']);
+        $sheetStats = array_intersect_key($sheetStats, array_flip($schemaSheets));
+
+        $rincianMap = [];
+        foreach ($rincianList as $r) {
+            $key = trim((string) $r->sub_kategori);
+            if ($key !== '') {
+                $rincianMap[$key] = $r;
+            }
+        }
+
+        $allSubs = array_values(array_unique(array_merge(array_keys($rincianMap), array_keys($sheetStats))));
+        if ($kpm->kategori === 'Posyandu' && (int) $kpm->jumlah_kader > 0 && !in_array('Kader', $allSubs, true)) {
+            $allSubs[] = 'Kader';
+        }
+        $allSubs = BnbaPenerimaManfaat::sortSubKategoris($allSubs);
+
+        $rows = [];
+        $bnbaTotalRows = 0;
+        $bnbaTotalL = 0;
+        $bnbaTotalP = 0;
+        $kpmTotalRows = 0;
+        $diffSubCount = 0;
+        $unknownGenderCount = 0;
+        $zeroSheetCount = 0;
+
+        foreach ($allSubs as $sub) {
+            $r = $rincianMap[$sub] ?? null;
+            $st = $sheetStats[$sub] ?? ['l' => 0, 'p' => 0, 'unknown' => 0, 'total' => 0];
+            $isKader = $kpm->kategori === 'Posyandu' && strcasecmp($sub, 'Kader') === 0 && !$r;
+
+            $kpmL = $isKader ? 0 : ($r ? (int) $r->jumlah_laki_laki : 0);
+            $kpmP = $isKader ? 0 : ($r ? (int) $r->jumlah_perempuan : 0);
+            $kpmTot = $isKader ? (int) $kpm->jumlah_kader : ($r ? (int) $r->total : 0);
+
+            $bnbaL = (int) ($st['l'] ?? 0);
+            $bnbaP = (int) ($st['p'] ?? 0);
+            $bnbaUnknown = (int) ($st['unknown'] ?? 0);
+            $bnbaTot = (int) ($st['total'] ?? 0);
+
+            $hasDiff = $isKader
+                ? ($kpmTot !== $bnbaTot)
+                : (($kpmL !== $bnbaL) || ($kpmP !== $bnbaP) || ($kpmTot !== $bnbaTot) || (!$r && $bnbaTot > 0));
+
+            if ($hasDiff) {
+                $diffSubCount++;
+            }
+            if ($kpmTot > 0 && $bnbaTot === 0) {
+                $zeroSheetCount++;
+            }
+
+            if (!$isKader) {
+                $bnbaTotalRows += $bnbaTot;
+                $bnbaTotalL += $bnbaL;
+                $bnbaTotalP += $bnbaP;
+                $kpmTotalRows += $kpmTot;
+                $unknownGenderCount += $bnbaUnknown;
+            }
+
+            $rows[] = [
+                'sub_kategori' => $sub,
+                'is_kader' => $isKader,
+                'in_kpm' => (bool) $r || $isKader,
+                'jenis_porsi' => $r?->jenis_porsi ?: self::determineJenisPorsi($sub, (string) $kpm->kategori),
+                'waktu_batas_makan' => $r?->waktu_batas_makan ?: '11:00',
+                'kpm_l' => $kpmL,
+                'kpm_p' => $kpmP,
+                'kpm_total' => $kpmTot,
+                'bnba_l' => $bnbaL,
+                'bnba_p' => $bnbaP,
+                'bnba_unknown' => $bnbaUnknown,
+                'bnba_total' => $bnbaTot,
+                'diff_l' => $bnbaL - $kpmL,
+                'diff_p' => $bnbaP - $kpmP,
+                'diff_total' => $bnbaTot - $kpmTot,
+                'has_diff' => $hasDiff,
+            ];
+        }
+
+        return [
+            'bnba_total' => $bnbaTotalRows,
+            'bnba_l' => $bnbaTotalL,
+            'bnba_p' => $bnbaTotalP,
+            'kpm_total' => $kpmTotalRows,
+            'has_diff' => $bnbaTotalRows > 0 && $diffSubCount > 0,
+            'diff_sub_count' => $diffSubCount,
+            'unknown_gender_count' => $unknownGenderCount,
+            'zero_sheet_count' => $zeroSheetCount,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Sinkronkan jumlah rincian sub-kategori KPM dari data BNBA saat ini.
+     */
+    public function syncFromBnba(Request $request, KelompokPenerimaManfaat $penerima_manfaat): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || $penerima_manfaat->unit_sppg_id !== $unitSppg->id) {
+            return redirect()->route('penerima-manfaat.index')->with('error', 'Akses tidak diizinkan.');
+        }
+
+        $penerima_manfaat->load('rincian');
+        $comparison = self::buildBnbaSyncComparison($penerima_manfaat);
+
+        if (($comparison['bnba_total'] ?? 0) === 0) {
+            return back()->with('error', "Data BNBA untuk {$penerima_manfaat->nama_kelompok} masih kosong, sehingga belum dapat disinkronkan.");
+        }
+        if (($comparison['unknown_gender_count'] ?? 0) > 0) {
+            return back()->with('error', "Terdapat {$comparison['unknown_gender_count']} baris BNBA yang belum memiliki Jenis Kelamin (L/P). Lengkapi kolom Jenis Kelamin di BNBA terlebih dahulu.");
+        }
+
+        $effectiveDate = MasterHistoryService::normalizeDate($request->input('berlaku_mulai'));
+        $historyMode = in_array($request->input('history_mode'), ['versioned', 'corrective'], true)
+            ? $request->input('history_mode')
+            : 'versioned';
+        $alasan = trim((string) $request->input('alasan_perubahan', ''))
+            ?: 'Sinkronisasi jumlah rincian sub-kategori dari data BNBA';
+
+        DB::transaction(function () use ($penerima_manfaat, $comparison, $effectiveDate, $historyMode, $alasan, $user, $unitSppg) {
+            $newRincianItems = [];
+            $newJumlahKader = (int) $penerima_manfaat->jumlah_kader;
+
+            foreach ($comparison['rows'] as $row) {
+                if (!empty($row['is_kader'])) {
+                    $newJumlahKader = (int) $row['bnba_total'];
+                    continue;
+                }
+                if (empty($row['in_kpm']) && (int) $row['bnba_total'] === 0) {
+                    continue;
+                }
+                $newRincianItems[] = [
+                    'sub_kategori' => $row['sub_kategori'],
+                    'waktu_batas_makan' => $row['waktu_batas_makan'] ?: '11:00',
+                    'jumlah_laki_laki' => (int) $row['bnba_l'],
+                    'jumlah_perempuan' => (int) $row['bnba_p'],
+                    'total' => (int) $row['bnba_total'],
+                ];
+            }
+
+            $totalLakiLaki = 0;
+            $totalPerempuan = 0;
+            $totalPorsiKecil = 0;
+            $totalPorsiBesar = 0;
+
+            foreach ($newRincianItems as $item) {
+                $l = (int) $item['jumlah_laki_laki'];
+                $p = (int) $item['jumlah_perempuan'];
+                $tot = (int) $item['total'];
+                $totalLakiLaki += $l;
+                $totalPerempuan += $p;
+
+                $jenisPorsi = self::determineJenisPorsi($item['sub_kategori'], (string) $penerima_manfaat->kategori);
+                if ($jenisPorsi === 'Porsi Kecil') {
+                    $totalPorsiKecil += $tot;
+                } else {
+                    $totalPorsiBesar += $tot;
+                }
+            }
+
+            $penerima_manfaat->update([
+                'jumlah_kader' => $penerima_manfaat->kategori === 'Posyandu' ? $newJumlahKader : 0,
+                'total_laki_laki' => $totalLakiLaki,
+                'total_perempuan' => $totalPerempuan,
+                'total_porsi_kecil' => $totalPorsiKecil,
+                'total_porsi_besar' => $totalPorsiBesar,
+                'total_penerima' => $totalLakiLaki + $totalPerempuan,
+            ]);
+
+            $penerima_manfaat->rincian()->delete();
+            $sortedRincian = self::sortRincianArray($newRincianItems, (string) $penerima_manfaat->kategori);
+            foreach ($sortedRincian as $item) {
+                $l = (int) $item['jumlah_laki_laki'];
+                $p = (int) $item['jumlah_perempuan'];
+                $tot = (int) $item['total'];
+                $jenisPorsi = self::determineJenisPorsi($item['sub_kategori'], (string) $penerima_manfaat->kategori);
+
+                RincianPenerimaManfaat::create([
+                    'kelompok_penerima_manfaat_id' => $penerima_manfaat->id,
+                    'sub_kategori' => $item['sub_kategori'],
+                    'jenis_porsi' => $jenisPorsi,
+                    'waktu_batas_makan' => $item['waktu_batas_makan'] ?: '11:00',
+                    'jumlah_laki_laki' => $l,
+                    'jumlah_perempuan' => $p,
+                    'total' => $tot,
+                ]);
+            }
+
+            MasterHistoryService::recordKpmVersion(
+                $penerima_manfaat->fresh(['rincian']),
+                $effectiveDate,
+                $historyMode,
+                $alasan,
+                $user->id
+            );
+            KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+        });
+
+        return back()->with('success', "Rincian KPM {$penerima_manfaat->nama_kelompok} berhasil disinkronkan dengan data BNBA ({$comparison['bnba_total']} PM).");
     }
 
     /**
@@ -1310,7 +1584,7 @@ class KelompokPenerimaManfaatController extends Controller
             'rata_rata_porsi_per_kelompok' => $distribusiList->count() > 0 ? round($totalPorsiHarian / $distribusiList->count()) : 0,
         ];
 
-        return Inertia::render('PenerimaManfaat/RekapDistribusi', [
+        return Inertia::render('Laporan/Penyaluran/RekapDistribusi', [
             'user' => $user,
             'unitSppg' => $unitSppg,
             'periodes' => $periodes,
@@ -2203,7 +2477,7 @@ class KelompokPenerimaManfaatController extends Controller
             'nominal' => (float) $latestTrx->nominal,
         ] : null;
 
-        return Inertia::render('PenerimaManfaat/PembayaranInsentif', [
+        return Inertia::render('Laporan/Penyaluran/PembayaranInsentif', [
             'user' => $user,
             'unitSppg' => $unitSppg,
             'periodes' => $periodes,

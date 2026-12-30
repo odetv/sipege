@@ -64,8 +64,8 @@ const resolvedSpec = computed(() => {
         /^\/data-master\/penerima-manfaat\/[^/]+\/edit/.test(path) ||
         path === "/penerima-manfaat/create" ||
         /^\/penerima-manfaat\/[^/]+\/edit/.test(path) ||
-        comp === "PenerimaManfaat/Create" ||
-        comp === "PenerimaManfaat/Edit"
+        comp === "DataMaster/PenerimaManfaat/Create" ||
+        comp === "DataMaster/PenerimaManfaat/Edit"
     ) {
         return { kind: "master", variant: "penerima-manfaat-form" };
     }
@@ -73,7 +73,7 @@ const resolvedSpec = computed(() => {
         path.startsWith("/laporan-pm/rekap-distribusi") ||
         path.startsWith("/laporan-penyaluran/rekap-distribusi") ||
         path.startsWith("/penerima-manfaat/rekap-distribusi") ||
-        comp === "PenerimaManfaat/RekapDistribusi"
+        comp === "Laporan/Penyaluran/RekapDistribusi"
     ) {
         return { kind: "master", variant: "rekap-matrix" };
     }
@@ -81,14 +81,28 @@ const resolvedSpec = computed(() => {
         path.startsWith("/laporan-pm/pembayaran-insentif") ||
         path.startsWith("/laporan-penyaluran/pembayaran-insentif") ||
         path.startsWith("/penerima-manfaat/pembayaran-insentif") ||
-        comp === "PenerimaManfaat/PembayaranInsentif"
+        comp === "Laporan/Penyaluran/PembayaranInsentif"
     ) {
         return { kind: "master", variant: "pembayaran-gaji" };
     }
-    if (path.startsWith("/data-master/kategori-kpm") || path.startsWith("/penerima-manfaat/kategori-kpm") || comp === "Pengaturan/KategoriKpm") {
+    if (
+        path.startsWith("/data-master/penerima-manfaat/kategori-kpm") ||
+        path.startsWith("/data-master/kategori-kpm") ||
+        path.startsWith("/penerima-manfaat/kategori-kpm") ||
+        comp === "DataMaster/PenerimaManfaat/KategoriKpm"
+    ) {
         return { kind: "master", variant: "kategori-kpm" };
     }
-    if (path.startsWith("/data-master/daftar-kpm") || path.startsWith("/data-master/penerima-manfaat") || path.startsWith("/penerima-manfaat") || comp.startsWith("PenerimaManfaat/")) {
+    if (
+        path.startsWith("/data-master/penerima-manfaat/daftar-bnba") ||
+        path.startsWith("/data-master/daftar-bnba") ||
+        path.startsWith("/data-master/penerima-manfaat/bnba") ||
+        path.startsWith("/penerima-manfaat/bnba") ||
+        comp === "DataMaster/PenerimaManfaat/BnbaIndex"
+    ) {
+        return { kind: "master", variant: "daftar-bnba" };
+    }
+    if (path.startsWith("/data-master/daftar-kpm") || path.startsWith("/data-master/penerima-manfaat") || path.startsWith("/penerima-manfaat") || comp.startsWith("DataMaster/PenerimaManfaat/")) {
         return { kind: "master", variant: "penerima-manfaat" };
     }
 
@@ -107,10 +121,10 @@ const resolvedSpec = computed(() => {
     }
 
     // 6. Kas & Bank, Proposal, Persuratan
-    if (path.startsWith("/data-master/kas-bank") || path.startsWith("/kas-bank") || comp.startsWith("KasBank/")) {
+    if (path.startsWith("/data-master/kas-bank") || path.startsWith("/kas-bank") || comp.startsWith("DataMaster/KasBank/")) {
         return { kind: "master", variant: "kas-bank" };
     }
-    if (path.startsWith("/data-master/proposal") || path.startsWith("/proposal") || comp.startsWith("Proposal/")) {
+    if (path.startsWith("/data-master/proposal") || path.startsWith("/proposal") || comp.startsWith("DataMaster/Proposal")) {
         return { kind: "keuangan", activeTab: "rab" };
     }
     if (path.startsWith("/persuratan") || comp.startsWith("Persuratan/")) {
@@ -118,7 +132,7 @@ const resolvedSpec = computed(() => {
     }
 
     // 7. Keuangan & Laporan Keuangan
-    if (path.startsWith("/laporan-keuangan") || comp.startsWith("LaporanPenggunaanDana/")) {
+    if (path.startsWith("/laporan-keuangan") || comp.startsWith("Laporan/Keuangan/")) {
         const sub = path.includes("harian") ? "laporan-harian" : "laporan-periodik";
         return { kind: "keuangan", activeTab: sub };
     }
@@ -140,7 +154,7 @@ const resolvedSpec = computed(() => {
     }
 
     // 8. Supplier & Petugas
-    if (path.startsWith("/data-master/supplier") || path.startsWith("/supplier") || comp.startsWith("Supplier/")) {
+    if (path.startsWith("/data-master/supplier") || path.startsWith("/supplier") || comp.startsWith("DataMaster/Supplier/")) {
         return { kind: "master", variant: "supplier" };
     }
     if (
@@ -150,23 +164,23 @@ const resolvedSpec = computed(() => {
         path.startsWith("/petugas/rekap-kehadiran") ||
         path.startsWith("/petugas/kehadiran") ||
         path.startsWith("/petugas/rekap-bonus") ||
-        comp === "Petugas/RekapKehadiran" ||
-        comp === "Petugas/RekapBonus"
+        comp === "Laporan/Petugas/RekapKehadiran" ||
+        comp === "Laporan/Petugas/RekapBonus"
     ) {
         return { kind: "master", variant: "rekap-matrix" };
     }
-    if (path.startsWith("/laporan-petugas/pembayaran-gaji") || path.startsWith("/petugas/pembayaran-gaji") || comp === "Petugas/PembayaranGaji") {
+    if (path.startsWith("/laporan-petugas/pembayaran-gaji") || path.startsWith("/petugas/pembayaran-gaji") || comp === "Laporan/Petugas/PembayaranGaji") {
         return { kind: "master", variant: "pembayaran-gaji" };
     }
-    if (path.startsWith("/data-master/petugas") || path.startsWith("/petugas") || comp.startsWith("Petugas/")) {
+    if (path.startsWith("/data-master/petugas") || path.startsWith("/petugas") || comp.startsWith("DataMaster/Petugas/")) {
         return { kind: "master", variant: "petugas" };
     }
 
     // 9. Label Kemasan, Residu, Penerimaan, Keamanan, Surat, Laporan, Periode, Petunjuk
-    if (path.startsWith("/label-kemasan") || path.startsWith("/label") || comp.startsWith("Label/")) {
+    if (path.startsWith("/label-kemasan") || path.startsWith("/label") || comp.startsWith("LabelKemasan/")) {
         return { kind: "operational", variant: "label" };
     }
-    if (path.startsWith("/laporan-residu") || path.startsWith("/residu") || comp.startsWith("Residu/")) {
+    if (path.startsWith("/laporan-residu") || path.startsWith("/residu") || comp.startsWith("Laporan/Residu/")) {
         return { kind: "operational", variant: "residu" };
     }
     if (path.startsWith("/lapor-penerimaan") || comp === "Penerimaan/PublicForm") {
@@ -187,21 +201,21 @@ const resolvedSpec = computed(() => {
     if (path.startsWith("/keamanan") || comp.startsWith("Keamanan/")) {
         return { kind: "operational", variant: "keamanan" };
     }
-    if (path.startsWith("/laporan-gizi") || comp.startsWith("LaporanGizi/")) {
+    if (path.startsWith("/laporan-gizi") || comp.startsWith("Laporan/Gizi/")) {
         return { kind: "master", variant: "table-standard" };
     }
     if (
         path.startsWith("/laporan-umum/mingguan") ||
         path.startsWith("/laporan/mingguan") ||
         path.startsWith("/laporan/laporan-mingguan") ||
-        comp === "Laporan/Mingguan"
+        comp === "Laporan/Umum/Mingguan"
     ) {
         return { kind: "operational", variant: "laporan-mingguan" };
     }
-    if (path.startsWith("/laporan-umum") || path.startsWith("/laporan/") || path === "/laporan" || comp.startsWith("Laporan/")) {
+    if (path.startsWith("/laporan-umum") || path.startsWith("/laporan/") || path === "/laporan" || comp.startsWith("Laporan/Umum/")) {
         return { kind: "operational", variant: "laporan-harian" };
     }
-    if (path.startsWith("/data-master/periode") || path.startsWith("/periode") || comp.startsWith("Periode/")) {
+    if (path.startsWith("/data-master/periode") || path.startsWith("/periode") || comp.startsWith("DataMaster/Periode/")) {
         return { kind: "master", variant: "periode" };
     }
     if (path.startsWith("/petunjuk") || path.startsWith("/sop") || comp.startsWith("Petunjuk/") || comp.startsWith("Sop/")) {

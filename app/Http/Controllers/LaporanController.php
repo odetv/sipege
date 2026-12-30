@@ -131,7 +131,7 @@ class LaporanController extends Controller
             ];
         };
 
-        return Inertia::render('Laporan/HarianLintasSektor', [
+        return Inertia::render('Laporan/Umum/HarianLintasSektor', [
             'unitSppg' => $unitSppg,
             'kopConfig' => Inertia::defer(fn () => $resolveHarian()['kopConfig']),
             'kepalaSppg' => Inertia::defer(fn () => $resolveHarian()['kepalaSppg']),
@@ -340,7 +340,7 @@ class LaporanController extends Controller
             ];
         };
 
-        return Inertia::render('Laporan/Mingguan', [
+        return Inertia::render('Laporan/Umum/Mingguan', [
             'unitSppg' => fn () => $unitSppg,
             'kopConfig' => fn () => $kopConfig,
             'kepalaSppg' => Inertia::defer(fn () => $resolveMingguan()['kepalaSppg']),

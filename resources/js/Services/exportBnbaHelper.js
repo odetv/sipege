@@ -135,13 +135,40 @@ function prepareGroups(payload) {
           ];
 
     const allRows = isPosyandu
-        ? [...groups.bumil, ...groups.busui, ...groups.balita, ...groups.kader]
+        ? [...groups.bumil, ...groups.busui, ...groups.balita]
         : [...groups.peserta_didik, ...groups.guru, ...groups.tendik];
+    const kaderRows = isPosyandu ? [...groups.kader] : [];
 
     const totalStat = countGender(allRows);
     summaryStats.push(["Total Penerima Manfaat", totalStat]);
 
-    return { isPosyandu, groups, summaryStats, allRows };
+    return { isPosyandu, groups, summaryStats, allRows, kaderRows };
+}
+
+function buildPosyanduKaderTableData(kaderRows) {
+    const headers = [
+        "No",
+        "NIK",
+        "Nama",
+        "Jabatan",
+        "Tanggal Lahir (DD-MM-YYYY)",
+        "Jenis Kelamin (L/P)",
+        "Agama",
+        "Alergi",
+        "Status Penerima",
+    ];
+    const body = kaderRows.map((r, idx) => [
+        idx + 1,
+        safeVal(r.nik),
+        safeVal(r.nama),
+        safeVal(r.jabatan, "Kader"),
+        safeVal(r.tanggal_lahir),
+        safeVal(r.jenis_kelamin),
+        safeVal(r.agama),
+        safeVal(r.alergi, "-"),
+        safeVal(r.status_penerima, "Nonaktif"),
+    ]);
+    return { headers, body, textCols: [1, 4], centerCols: [0, 3, 4, 5, 8] };
 }
 
 function buildRekapTableData(isPosyandu, allRows) {
@@ -151,49 +178,46 @@ function buildRekapTableData(isPosyandu, allRows) {
             "NIK",
             "Kategori",
             "Nama",
-            "Jabatan / Keterangan",
             "Tanggal Lahir (DD-MM-YYYY)",
             "Jenis Kelamin (L/P)",
             "Agama",
             "Alergi",
-            "Info Tambahan (HPHT / Anak / Ibu)",
+            "HPHT",
+            "Nama Anak",
+            "NIK Anak",
+            "Tgl Lahir Anak",
+            "Nama Ibu",
+            "NIK Ibu",
+            "Status Penerima",
         ];
         const kindLabels = {
             bumil: "Ibu Hamil",
             busui: "Ibu Menyusui",
             balita: "Balita",
-            kader: "Kader",
         };
-        const body = allRows.map((r, idx) => {
-            let extra = "-";
-            if (r._kind === "bumil") {
-                extra = r.hpht ? `HPHT: ${r.hpht}` : "-";
-            } else if (r._kind === "busui") {
-                const parts = [];
-                if (r.nama_anak) parts.push(`Anak: ${r.nama_anak}`);
-                if (r.nik_anak) parts.push(`NIK: ${r.nik_anak}`);
-                if (r.tanggal_lahir_anak) parts.push(`Lahir: ${r.tanggal_lahir_anak}`);
-                extra = parts.length ? parts.join(" | ") : "-";
-            } else if (r._kind === "balita") {
-                const parts = [];
-                if (r.nama_ibu) parts.push(`Ibu: ${r.nama_ibu}`);
-                if (r.nik_ibu) parts.push(`NIK: ${r.nik_ibu}`);
-                extra = parts.length ? parts.join(" | ") : "-";
-            }
-            return [
-                idx + 1,
-                safeVal(r.nik),
-                kindLabels[r._kind] || r._sheetName,
-                safeVal(r.nama),
-                r._kind === "kader" ? safeVal(r.jabatan, "Kader") : safeVal(r._sheetName),
-                safeVal(r.tanggal_lahir),
-                safeVal(r.jenis_kelamin),
-                safeVal(r.agama),
-                safeVal(r.alergi, "-"),
-                extra,
-            ];
-        });
-        return { headers, body, textCols: [1, 5] };
+        const body = allRows.map((r, idx) => [
+            idx + 1,
+            safeVal(r.nik),
+            kindLabels[r._kind] || r._sheetName,
+            safeVal(r.nama),
+            safeVal(r.tanggal_lahir),
+            safeVal(r.jenis_kelamin),
+            safeVal(r.agama),
+            safeVal(r.alergi, "-"),
+            r._kind === "bumil" ? safeVal(r.hpht, "-") : "-",
+            r._kind === "busui" ? safeVal(r.nama_anak, "-") : "-",
+            r._kind === "busui" ? safeVal(r.nik_anak, "-") : "-",
+            r._kind === "busui" ? safeVal(r.tanggal_lahir_anak, "-") : "-",
+            r._kind === "balita" ? safeVal(r.nama_ibu, "-") : "-",
+            r._kind === "balita" ? safeVal(r.nik_ibu, "-") : "-",
+            safeVal(r.status_penerima, "-"),
+        ]);
+        return {
+            headers,
+            body,
+            textCols: [1, 4, 8, 10, 11, 13],
+            centerCols: [0, 4, 5, 8, 11, 14],
+        };
     }
 
     const headers = [
@@ -207,6 +231,7 @@ function buildRekapTableData(isPosyandu, allRows) {
         "Agama",
         "Alergi",
         "Nama Orang Tua/Wali",
+        "Status Penerima",
     ];
     const body = allRows.map((r, idx) => {
         const isPd = r._kind === "peserta_didik";
@@ -223,16 +248,22 @@ function buildRekapTableData(isPosyandu, allRows) {
             safeVal(r.agama),
             safeVal(r.alergi, "-"),
             isPd ? safeVal(r.nama_orang_tua, "-") : "-",
+            safeVal(r.status_penerima, "-"),
         ];
     });
-    return { headers, body, textCols: [1, 2, 5] };
+    return {
+        headers,
+        body,
+        textCols: [1, 2, 5],
+        centerCols: [0, 4, 5, 6, 10],
+    };
 }
 
 function styleDataSheet(ws, headers, rows, colWidths, textColIndices = []) {
     const headerRow = ws.addRow(headers);
     headerRow.height = 24;
     headerRow.eachCell((cell) => {
-        cell.font = { bold: true, size: 10, name: "Calibri" };
+        cell.font = { bold: true, size: 10, name: "Times New Roman" };
         cell.fill = {
             type: "pattern",
             pattern: "solid",
@@ -256,7 +287,7 @@ function styleDataSheet(ws, headers, rows, colWidths, textColIndices = []) {
         r.height = 19;
         r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
             const idx = colNumber - 1;
-            cell.font = { size: 10, name: "Calibri" };
+            cell.font = { size: 10, name: "Times New Roman" };
             cell.alignment = {
                 vertical: "middle",
                 horizontal:
@@ -298,7 +329,7 @@ function triggerDownload(blob, filename) {
 
 export async function exportBnbaExcel(payload) {
     const { unitSppg, kelompok, asOfDate } = payload;
-    const { isPosyandu, groups, summaryStats, allRows } = prepareGroups(payload);
+    const { isPosyandu, groups, summaryStats, allRows, kaderRows } = prepareGroups(payload);
     const profileEntries = buildProfileEntries(kelompok);
 
     const wb = new ExcelJS.Workbook();
@@ -343,6 +374,7 @@ export async function exportBnbaExcel(payload) {
             "Agama",
             "Alergi",
             "Nama Orang Tua/Wali",
+            "Status Penerima",
         ];
         const pdRows = groups.peserta_didik.map((r, i) => [
             i + 1,
@@ -355,8 +387,9 @@ export async function exportBnbaExcel(payload) {
             safeVal(r.agama),
             safeVal(r.alergi, "-"),
             safeVal(r.nama_orang_tua, "-"),
+            safeVal(r.status_penerima, "-"),
         ]);
-        styleDataSheet(wsPd, pdHeaders, pdRows, [6, 20, 15, 28, 12, 24, 18, 12, 14, 26], [1, 2, 5]);
+        styleDataSheet(wsPd, pdHeaders, pdRows, [6, 20, 15, 28, 12, 24, 18, 12, 14, 26, 16], [1, 2, 5]);
 
         // Guru
         const wsGuru = wb.addWorksheet("Guru");
@@ -370,6 +403,7 @@ export async function exportBnbaExcel(payload) {
             "Jenis Kelamin (L/P)",
             "Agama",
             "Alergi",
+            "Status Penerima",
         ];
         const guruRows = groups.guru.map((r, i) => [
             i + 1,
@@ -381,8 +415,9 @@ export async function exportBnbaExcel(payload) {
             safeVal(r.jenis_kelamin),
             safeVal(r.agama),
             safeVal(r.alergi, "-"),
+            safeVal(r.status_penerima, "-"),
         ]);
-        styleDataSheet(wsGuru, staffHeaders, guruRows, [6, 20, 22, 28, 18, 24, 18, 12, 14], [1, 2, 5]);
+        styleDataSheet(wsGuru, staffHeaders, guruRows, [6, 20, 22, 28, 18, 24, 18, 12, 14, 16], [1, 2, 5]);
 
         // Tendik
         const wsTendik = wb.addWorksheet("Tendik");
@@ -396,14 +431,15 @@ export async function exportBnbaExcel(payload) {
             safeVal(r.jenis_kelamin),
             safeVal(r.agama),
             safeVal(r.alergi, "-"),
+            safeVal(r.status_penerima, "-"),
         ]);
-        styleDataSheet(wsTendik, staffHeaders, tendikRows, [6, 20, 22, 28, 18, 24, 18, 12, 14], [1, 2, 5]);
+        styleDataSheet(wsTendik, staffHeaders, tendikRows, [6, 20, 22, 28, 18, 24, 18, 12, 14, 16], [1, 2, 5]);
     } else {
         // Satuan Posyandu sheets
         const wsBumil = wb.addWorksheet("Bumil");
         styleDataSheet(
             wsBumil,
-            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "HPHT (DD-MM-YYYY)"],
+            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "HPHT (DD-MM-YYYY)", "Status Penerima"],
             groups.bumil.map((r, i) => [
                 i + 1,
                 safeVal(r.nik),
@@ -413,15 +449,16 @@ export async function exportBnbaExcel(payload) {
                 safeVal(r.agama),
                 safeVal(r.alergi, "-"),
                 safeVal(r.hpht),
+                safeVal(r.status_penerima, "-"),
             ]),
-            [6, 20, 28, 24, 18, 12, 16, 22],
+            [6, 20, 28, 24, 18, 12, 16, 22, 16],
             [1, 3, 7]
         );
 
         const wsBusui = wb.addWorksheet("Busui");
         styleDataSheet(
             wsBusui,
-            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "Nama Lengkap Anak", "NIK Anak", "Tanggal Lahir Anak"],
+            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "Nama Lengkap Anak", "NIK Anak", "Tanggal Lahir Anak", "Status Penerima"],
             groups.busui.map((r, i) => [
                 i + 1,
                 safeVal(r.nik),
@@ -433,15 +470,16 @@ export async function exportBnbaExcel(payload) {
                 safeVal(r.nama_anak),
                 safeVal(r.nik_anak),
                 safeVal(r.tanggal_lahir_anak),
+                safeVal(r.status_penerima, "-"),
             ]),
-            [6, 20, 26, 24, 18, 12, 14, 24, 20, 20],
+            [6, 20, 26, 24, 18, 12, 14, 24, 20, 20, 16],
             [1, 3, 8, 9]
         );
 
         const wsBalita = wb.addWorksheet("Balita");
         styleDataSheet(
             wsBalita,
-            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "Nama Lengkap Ibu", "NIK Ibu"],
+            ["No", "NIK", "Nama", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Alergi", "Nama Lengkap Ibu", "NIK Ibu", "Status Penerima"],
             groups.balita.map((r, i) => [
                 i + 1,
                 safeVal(r.nik),
@@ -452,15 +490,16 @@ export async function exportBnbaExcel(payload) {
                 safeVal(r.alergi, "-"),
                 safeVal(r.nama_ibu),
                 safeVal(r.nik_ibu),
+                safeVal(r.status_penerima, "-"),
             ]),
-            [6, 20, 26, 24, 18, 12, 14, 24, 20],
+            [6, 20, 26, 24, 18, 12, 14, 24, 20, 16],
             [1, 3, 8]
         );
 
         const wsKader = wb.addWorksheet("Kader");
         styleDataSheet(
             wsKader,
-            ["No", "NIK", "Nama", "Jabatan", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama"],
+            ["No", "NIK", "Nama", "Jabatan", "Tanggal Lahir (DD-MM-YYYY)", "Jenis Kelamin (L/P)", "Agama", "Status Penerima"],
             groups.kader.map((r, i) => [
                 i + 1,
                 safeVal(r.nik),
@@ -469,18 +508,22 @@ export async function exportBnbaExcel(payload) {
                 safeVal(r.tanggal_lahir),
                 safeVal(r.jenis_kelamin),
                 safeVal(r.agama),
+                safeVal(r.status_penerima, "Nonaktif"),
             ]),
-            [6, 20, 28, 20, 24, 18, 12],
+            [6, 20, 28, 20, 24, 18, 12, 16],
             [1, 4]
         );
     }
 
     // 3. Sheet Rekap
     const wsRekap = wb.addWorksheet("Rekap");
+    wsRekap.properties.outlineProperties = { summaryBelow: false };
+    const titleLastCol = isPosyandu ? "O" : "K";
+
     const r1 = wsRekap.addRow([
         `DATA PENERIMA MANFAAT ${(kelompok.satuan_label || "").toUpperCase()} ${(kelompok.nama_kelompok || "").toUpperCase()}`,
     ]);
-    wsRekap.mergeCells("A1:J1");
+    wsRekap.mergeCells(`A1:${titleLastCol}1`);
     r1.height = 20;
     r1.getCell(1).font = { bold: true, size: 12, name: "Times New Roman" };
     r1.getCell(1).alignment = { vertical: "middle", horizontal: "center" };
@@ -488,7 +531,7 @@ export async function exportBnbaExcel(payload) {
     const r2 = wsRekap.addRow([
         `PROGRAM MAKAN BERGIZI GRATIS ${(unitSppg?.nama || "SPPG").toUpperCase()}`,
     ]);
-    wsRekap.mergeCells("A2:J2");
+    wsRekap.mergeCells(`A2:${titleLastCol}2`);
     r2.height = 20;
     r2.getCell(1).font = { bold: true, size: 11, name: "Times New Roman" };
     r2.getCell(1).alignment = { vertical: "middle", horizontal: "center" };
@@ -528,10 +571,19 @@ export async function exportBnbaExcel(payload) {
     wsRekap.addRow([]);
 
     const rekapData = buildRekapTableData(isPosyandu, allRows);
+    if (isPosyandu) {
+        const pmTitleRow = wsRekap.addRow(["Data Penerima Manfaat Posyandu"]);
+        pmTitleRow.getCell(1).font = {
+            bold: true,
+            size: 11,
+            name: "Times New Roman",
+        };
+    }
     const rekapHeaderRowIndex = wsRekap.rowCount + 1;
     const hRow = wsRekap.addRow(rekapData.headers);
-    hRow.height = 28;
-    hRow.eachCell((cell) => {
+    hRow.height = 30;
+    const lastColIdx = rekapData.headers.length;
+    hRow.eachCell((cell, colNumber) => {
         cell.font = { bold: true, size: 10, name: "Times New Roman" };
         cell.fill = {
             type: "pattern",
@@ -544,45 +596,144 @@ export async function exportBnbaExcel(payload) {
             wrapText: true,
         };
         cell.border = {
-            top: { style: "thin", color: { argb: "FFBFBFBF" } },
-            left: { style: "thin", color: { argb: "FFBFBFBF" } },
-            bottom: { style: "thin", color: { argb: "FF808080" } },
-            right: { style: "thin", color: { argb: "FFBFBFBF" } },
+            top: { style: "medium", color: { argb: "FF475569" } },
+            left:
+                colNumber === 1
+                    ? { style: "medium", color: { argb: "FF475569" } }
+                    : { style: "thin", color: { argb: "FFBFBFBF" } },
+            bottom: { style: "thin", color: { argb: "FF64748B" } },
+            right:
+                colNumber === lastColIdx
+                    ? { style: "medium", color: { argb: "FF475569" } }
+                    : { style: "thin", color: { argb: "FFBFBFBF" } },
         };
     });
 
-    for (const rowVals of rekapData.body) {
+    const pmRowsToWrite = rekapData.body.length
+        ? rekapData.body
+        : [rekapData.headers.map((_, i) => (i === 3 ? "Belum ada data BNBA" : "-"))];
+    pmRowsToWrite.forEach((rowVals, rIdx) => {
         const r = wsRekap.addRow(rowVals);
         r.height = 18;
+        if (isPosyandu) {
+            r.outlineLevel = 1;
+        }
+        const isLast = rIdx === pmRowsToWrite.length - 1;
         r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
             const idx = colNumber - 1;
             cell.font = { size: 10, name: "Times New Roman" };
+            const centerSet = rekapData.centerCols || [0, 4, 6];
             cell.alignment = {
                 vertical: "middle",
-                horizontal:
-                    idx === 0 || idx === 4 || idx === 6
-                        ? "center"
-                        : "left",
+                horizontal: centerSet.includes(idx) ? "center" : "left",
             };
             if (rekapData.textCols.includes(idx)) {
                 cell.numFmt = "@";
             }
             cell.border = {
                 top: { style: "thin", color: { argb: "FFD9D9D9" } },
-                left: { style: "thin", color: { argb: "FFD9D9D9" } },
-                bottom: { style: "thin", color: { argb: "FFD9D9D9" } },
-                right: { style: "thin", color: { argb: "FFD9D9D9" } },
+                left:
+                    colNumber === 1
+                        ? { style: "medium", color: { argb: "FF475569" } }
+                        : { style: "thin", color: { argb: "FFD9D9D9" } },
+                bottom: isLast
+                    ? { style: "medium", color: { argb: "FF475569" } }
+                    : { style: "thin", color: { argb: "FFD9D9D9" } },
+                right:
+                    colNumber === lastColIdx
+                        ? { style: "medium", color: { argb: "FF475569" } }
+                        : { style: "thin", color: { argb: "FFD9D9D9" } },
             };
+        });
+    });
+
+    const colWidths = isPosyandu
+        ? [9, 19, 15, 26, 20, 16, 14, 14, 14, 22, 19, 18, 22, 19, 16]
+        : [9, 19, 19, 28, 16, 22, 16, 14, 14, 26, 16];
+    colWidths.forEach((w, i) => {
+        wsRekap.getColumn(i + 1).width = w;
+    });
+    const lastColLetter = String.fromCharCode(64 + rekapData.headers.length);
+    wsRekap.autoFilter = `A${rekapHeaderRowIndex}:${lastColLetter}${rekapHeaderRowIndex}`;
+
+    if (isPosyandu) {
+        wsRekap.addRow([]);
+        wsRekap.addRow([]);
+        const kaderTitleRow = wsRekap.addRow(["Data Kader Posyandu"]);
+        kaderTitleRow.getCell(1).font = {
+            bold: true,
+            size: 11,
+            name: "Times New Roman",
+        };
+        const kaderData = buildPosyanduKaderTableData(kaderRows);
+        const khRow = wsRekap.addRow(kaderData.headers);
+        khRow.height = 28;
+        const kaderLastColIdx = kaderData.headers.length;
+        khRow.eachCell((cell, colNumber) => {
+            cell.font = { bold: true, size: 10, name: "Times New Roman" };
+            cell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: { argb: "FFD9E1F2" },
+            };
+            cell.alignment = {
+                vertical: "middle",
+                horizontal: "center",
+                wrapText: true,
+            };
+            cell.border = {
+                top: { style: "medium", color: { argb: "FF475569" } },
+                left:
+                    colNumber === 1
+                        ? { style: "medium", color: { argb: "FF475569" } }
+                        : { style: "thin", color: { argb: "FFBFBFBF" } },
+                bottom: { style: "thin", color: { argb: "FF64748B" } },
+                right:
+                    colNumber === kaderLastColIdx
+                        ? { style: "medium", color: { argb: "FF475569" } }
+                        : { style: "thin", color: { argb: "FFBFBFBF" } },
+            };
+        });
+        const kaderRowsToWrite = kaderData.body.length
+            ? kaderData.body
+            : [["-", "-", "Belum ada data kader", "-", "-", "-", "-", "-", "-"]];
+        kaderRowsToWrite.forEach((kVals, rIdx) => {
+            const kr = wsRekap.addRow(kVals);
+            kr.height = 18;
+            kr.outlineLevel = 1;
+            const isLast = rIdx === kaderRowsToWrite.length - 1;
+            kr.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+                const idx = colNumber - 1;
+                cell.font = { size: 10, name: "Times New Roman" };
+                cell.alignment = {
+                    vertical: "middle",
+                    horizontal: kaderData.centerCols.includes(idx)
+                        ? "center"
+                        : "left",
+                };
+                if (kaderData.textCols.includes(idx)) {
+                    cell.numFmt = "@";
+                }
+                cell.border = {
+                    top: { style: "thin", color: { argb: "FFD9D9D9" } },
+                    left:
+                        colNumber === 1
+                            ? { style: "medium", color: { argb: "FF475569" } }
+                            : { style: "thin", color: { argb: "FFD9D9D9" } },
+                    bottom: isLast
+                        ? { style: "medium", color: { argb: "FF475569" } }
+                        : { style: "thin", color: { argb: "FFD9D9D9" } },
+                    right:
+                        colNumber === kaderLastColIdx
+                            ? { style: "medium", color: { argb: "FF475569" } }
+                            : { style: "thin", color: { argb: "FFD9D9D9" } },
+                };
+            });
         });
     }
 
-    [6, 19, 15, 28, 16, 22, 14, 11, 14, 26].forEach((w, i) => {
-        wsRekap.getColumn(i + 1).width = w;
-    });
-    wsRekap.autoFilter = `A${rekapHeaderRowIndex}:J${rekapHeaderRowIndex}`;
-
     const suffix = asOfDate ? ` (${asOfDate})` : "";
-    const filename = `${sanitizeFilename(`BNBA ${kelompok.nama_kelompok}${suffix}`)}.xlsx`;
+    const filename = `${sanitizeFilename(`Rekap BNBA ${kelompok.nama_kelompok}${suffix}`)}.xlsx`;
     const buf = await wb.xlsx.writeBuffer();
     triggerDownload(
         new Blob([buf], {
@@ -594,7 +745,7 @@ export async function exportBnbaExcel(payload) {
 
 export function exportBnbaPdf(payload) {
     const { unitSppg, kelompok, asOfDate } = payload;
-    const { isPosyandu, summaryStats, allRows } = prepareGroups(payload);
+    const { isPosyandu, summaryStats, allRows, kaderRows } = prepareGroups(payload);
     const profileEntries = buildProfileEntries(kelompok);
     const rekapData = buildRekapTableData(isPosyandu, allRows);
 
@@ -609,7 +760,7 @@ export function exportBnbaPdf(payload) {
     const margin = 10;
 
     // Judul
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.setFontSize(11);
     doc.text(
         `DATA PENERIMA MANFAAT ${(kelompok.satuan_label || "").toUpperCase()} ${(kelompok.nama_kelompok || "").toUpperCase()}`,
@@ -653,6 +804,7 @@ export function exportBnbaPdf(payload) {
         margin: { left: margin, right: margin },
         theme: "plain",
         styles: {
+            font: "times",
             fontSize: 7.2,
             cellPadding: { top: 0.6, right: 1.5, bottom: 0.6, left: 0 },
             textColor: [30, 41, 59],
@@ -669,17 +821,50 @@ export function exportBnbaPdf(payload) {
 
     const tableStartY = (doc.lastAutoTable?.finalY || 60) + 5;
 
+    const pdfColumnStyles = isPosyandu
+        ? {
+              0: { cellWidth: 7, halign: "center" },
+              1: { cellWidth: 23 },
+              2: { cellWidth: 16 },
+              3: { cellWidth: "auto" },
+              4: { cellWidth: 15, halign: "center" },
+              5: { cellWidth: 9, halign: "center" },
+              6: { cellWidth: 11 },
+              7: { cellWidth: 12 },
+              8: { cellWidth: 15, halign: "center" },
+              9: { cellWidth: 20 },
+              10: { cellWidth: 23 },
+              11: { cellWidth: 15, halign: "center" },
+              12: { cellWidth: 20 },
+              13: { cellWidth: 23 },
+              14: { cellWidth: 14, halign: "center" },
+          }
+        : {
+              0: { cellWidth: 8, halign: "center" },
+              1: { cellWidth: 30 },
+              2: { cellWidth: 32 },
+              3: { cellWidth: 40 },
+              4: { cellWidth: 22, halign: "center" },
+              5: { cellWidth: 22, halign: "center" },
+              6: { cellWidth: 13, halign: "center" },
+              7: { cellWidth: 14 },
+              8: { cellWidth: 16 },
+              9: { cellWidth: "auto" },
+              10: { cellWidth: 17, halign: "center" },
+          };
+
     autoTable(doc, {
         startY: tableStartY,
         margin: { left: margin, right: margin, bottom: 12 },
         head: [rekapData.headers],
         body: rekapData.body.length
             ? rekapData.body
-            : [["-", "-", "-", "Belum ada data BNBA", "-", "-", "-", "-", "-", "-"]],
+            : [rekapData.headers.map((_, i) => (i === 3 ? "Belum ada data BNBA" : "-"))],
         theme: "grid",
         styles: {
-            fontSize: 7,
-            cellPadding: 1.3,
+            font: "times",
+            fontSize: isPosyandu ? 6.2 : 7,
+            cellPadding: isPosyandu ? 1.0 : 1.3,
             lineColor: [203, 213, 225],
             lineWidth: 0.15,
             textColor: [15, 23, 42],
@@ -688,28 +873,68 @@ export function exportBnbaPdf(payload) {
         headStyles: {
             fillColor: [217, 225, 242],
             textColor: [15, 23, 42],
+            font: "times",
             fontStyle: "bold",
             halign: "center",
         },
-        columnStyles: {
-            0: { cellWidth: 8, halign: "center" },
-            1: { cellWidth: 29 },
-            2: { cellWidth: 22 },
-            3: { cellWidth: 44 },
-            4: { cellWidth: 22, halign: "center" },
-            5: { cellWidth: 24, halign: "center" },
-            6: { cellWidth: 14, halign: "center" },
-            7: { cellWidth: 16 },
-            8: { cellWidth: 18 },
-            9: { cellWidth: "auto" },
-        },
+        columnStyles: pdfColumnStyles,
     });
+
+    if (isPosyandu) {
+        const kaderData = buildPosyanduKaderTableData(kaderRows);
+        let kaderY = (doc.lastAutoTable?.finalY || tableStartY + 20) + 7;
+        if (kaderY > pageHeight - 32) {
+            doc.addPage();
+            kaderY = 14;
+        }
+        doc.setFont("times", "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text("Data Kader Posyandu", margin, kaderY);
+
+        autoTable(doc, {
+            startY: kaderY + 2.5,
+            margin: { left: margin, right: margin, bottom: 12 },
+            head: [kaderData.headers],
+            body: kaderData.body.length
+                ? kaderData.body
+                : [["-", "-", "Belum ada data kader", "-", "-", "-", "-", "-", "-"]],
+            theme: "grid",
+            styles: {
+                font: "times",
+                fontSize: 7,
+                cellPadding: 1.3,
+                lineColor: [203, 213, 225],
+                lineWidth: 0.15,
+                textColor: [15, 23, 42],
+                valign: "middle",
+            },
+            headStyles: {
+                fillColor: [217, 225, 242],
+                textColor: [15, 23, 42],
+                font: "times",
+                fontStyle: "bold",
+                halign: "center",
+            },
+            columnStyles: {
+                0: { cellWidth: 8, halign: "center" },
+                1: { cellWidth: 30 },
+                2: { cellWidth: 50 },
+                3: { cellWidth: 26, halign: "center" },
+                4: { cellWidth: 24, halign: "center" },
+                5: { cellWidth: 15, halign: "center" },
+                6: { cellWidth: 18 },
+                7: { cellWidth: "auto" },
+                8: { cellWidth: 20, halign: "center" },
+            },
+        });
+    }
 
     const printedAt = nowWitaTimestamp();
     const totalPages = doc.internal.getNumberOfPages();
     for (let p = 1; p <= totalPages; p++) {
         doc.setPage(p);
-        doc.setFont("helvetica", "normal");
+        doc.setFont("times", "normal");
         doc.setFontSize(7.5);
         doc.setTextColor(100, 116, 139);
         doc.text(

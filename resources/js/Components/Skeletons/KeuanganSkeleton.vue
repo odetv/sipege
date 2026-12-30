@@ -13,11 +13,14 @@ defineProps({
         <template v-if="activeTab === 'rab'">
             <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="space-y-1.5">
-                        <div class="h-6 w-52 rounded-lg bg-slate-200/90"></div>
-                        <div class="h-3.5 w-72 rounded bg-slate-100"></div>
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                        <div class="space-y-2 min-w-0 flex-1">
+                            <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                            <div class="h-3 w-72 max-w-full rounded bg-slate-100"></div>
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 shrink-0">
                         <div class="h-9 w-28 rounded-xl bg-slate-100"></div>
                         <div class="h-9 w-36 rounded-xl bg-slate-200/80"></div>
                     </div>
@@ -39,6 +42,15 @@ defineProps({
 
         <!-- Anggaran Mode -->
         <template v-else-if="activeTab === 'anggaran'">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-52 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+            </div>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div v-for="i in 4" :key="i" class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">
                     <div class="h-3 w-24 rounded bg-slate-200/70"></div>
@@ -61,6 +73,15 @@ defineProps({
 
         <!-- LPA / SPTJ Dokumen Mode -->
         <template v-else-if="activeTab === 'lpa' || activeTab === 'sptj'">
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-56 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+            </div>
             <div class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-5">
                 <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
                     <div class="space-y-1.5">
@@ -85,12 +106,14 @@ defineProps({
 
         <!-- Survei Harga Pasar -->
         <template v-else-if="activeTab === 'survei-harga-pasar' || activeTab === 'survei-harga' || activeTab === 'survei_harga'">
-            <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-                <div class="space-y-2 min-w-0">
-                    <div class="h-6 w-56 max-w-full rounded-lg bg-slate-200/90"></div>
-                    <div class="h-3.5 w-full sm:w-80 max-w-full rounded bg-slate-100"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-48 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
                 </div>
-                <div class="h-10 w-40 rounded-xl bg-slate-200/80"></div>
             </div>
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
                 <div class="h-9 w-full sm:w-64 max-w-full rounded-xl bg-slate-100"></div>
@@ -106,6 +129,18 @@ defineProps({
 
         <!-- BKU / BP Bank / BP Petty Cash / BAPSD / Stok / Pembelanjaan / Verifikasi / Transaksi / Penyesuaian / Laporan -->
         <template v-else>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="h-11 w-11 shrink-0 rounded-xl bg-primary/10"></div>
+                    <div class="space-y-2 min-w-0 flex-1">
+                        <div class="h-5 w-56 max-w-full rounded-md bg-slate-200/90"></div>
+                        <div class="h-3 w-80 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="h-9 w-28 rounded-xl bg-slate-100"></div>
+                </div>
+            </div>
             <div
                 v-if="['verifikasi', 'verifikasi-po', 'verifikasi_po', 'transaksi', 'penyesuaian', 'persetujuan', 'laporan-harian', 'laporan_harian', 'laporan-periodik', 'laporan_periodik', 'bp-bahan-baku', 'bp_bahan_baku', 'bp-operasional', 'bp_operasional', 'bp-fasilitas', 'bp_fasilitas'].includes(activeTab)"
                 :class="[

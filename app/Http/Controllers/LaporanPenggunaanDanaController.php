@@ -68,7 +68,7 @@ class LaporanPenggunaanDanaController extends Controller
         $payload['initialTab'] = 'harian';
         $payload['singleSection'] = false;
 
-        return Inertia::render('Laporan/PenggunaanDana', $payload);
+        return Inertia::render('Laporan/Keuangan/PenggunaanDana', $payload);
     }
 
     public function harian(Request $request): Response
@@ -83,7 +83,7 @@ class LaporanPenggunaanDanaController extends Controller
         $payload['singleSection'] = true;
         $payload['pageTitle'] = 'Laporan Harian Keuangan (IX.a)';
 
-        return Inertia::render('Laporan/PenggunaanDana', $payload);
+        return Inertia::render('Laporan/Keuangan/PenggunaanDana', $payload);
     }
 
     public function duaMingguan(Request $request): Response
@@ -98,7 +98,7 @@ class LaporanPenggunaanDanaController extends Controller
         $payload['singleSection'] = true;
         $payload['pageTitle'] = 'Laporan 2 Mingguan Keuangan (IX.b)';
 
-        return Inertia::render('Laporan/PenggunaanDana', $payload);
+        return Inertia::render('Laporan/Keuangan/PenggunaanDana', $payload);
     }
 
     public function bulanan(Request $request): Response
@@ -113,7 +113,7 @@ class LaporanPenggunaanDanaController extends Controller
         $payload['singleSection'] = true;
         $payload['pageTitle'] = 'Laporan Bulanan Keuangan (IX.c)';
 
-        return Inertia::render('Laporan/PenggunaanDana', $payload);
+        return Inertia::render('Laporan/Keuangan/PenggunaanDana', $payload);
     }
 
     public function rekapitulasiPorsi(Request $request): Response
@@ -132,7 +132,7 @@ class LaporanPenggunaanDanaController extends Controller
         $payload['singleSection'] = true;
         $payload['pageTitle'] = 'Rekapitulasi Perhitungan Porsi SPPG (X.a)';
 
-        return Inertia::render('Laporan/PenggunaanDana', $payload);
+        return Inertia::render('Laporan/Keuangan/PenggunaanDana', $payload);
     }
 
     public function data(Request $request): JsonResponse

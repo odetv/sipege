@@ -1374,22 +1374,22 @@ onBeforeUnmount(() => {
 
             <div class="space-y-5 pb-12">
             <!-- HEADER UTAMA -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                    <div class="flex items-start sm:items-center gap-3">
-                        <div class="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0 shadow-xs border border-slate-800">
-                            <ShieldCheck class="h-5 w-5 sm:h-6 sm:w-6 stroke-[2.2]" />
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                            <ShieldCheck class="h-5 w-5" />
                         </div>
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h1 class="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                                <h1 class="text-lg font-bold text-slate-900">
                                     Laporan Mutasi Keamanan SPPG
                                 </h1>
                                 <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                     {{ formattedTanggalAktif }}
                                 </span>
                             </div>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-500">
                                 Laporan, Dokumentasi Foto &amp; Monitoring Petugas Keamanan
                             </p>
                         </div>

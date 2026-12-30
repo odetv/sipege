@@ -160,6 +160,7 @@ class KelompokPenerimaManfaat extends Model
     {
         if ($unitId) {
             \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache($unitId, 'kpm_spk_warn');
+            \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache($unitId, 'bnba_warn');
         }
     }
 }

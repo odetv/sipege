@@ -34,11 +34,21 @@ const petugasWarningTooltip = computed(() => {
 const kpmSpkWarning = computed(() => sidebarPage.props?.kpmSpkWarning || null);
 const isKpmEmpty = computed(() => Boolean(kpmSpkWarning.value?.is_empty));
 const kpmMissingSpkCount = computed(() => Number(kpmSpkWarning.value?.missing_spk_count || 0));
-const hasKpmWarning = computed(() => isKpmEmpty.value || kpmMissingSpkCount.value > 0);
+const kpmBnbaDiffCount = computed(() => Number(kpmSpkWarning.value?.bnba_diff_count || 0));
+const hasKpmWarning = computed(
+    () => isKpmEmpty.value || kpmMissingSpkCount.value > 0 || kpmBnbaDiffCount.value > 0,
+);
 const kpmWarningTooltip = computed(() => {
     if (!hasKpmWarning.value) return "";
     if (isKpmEmpty.value) return "Daftar KPM masih kosong, tambahkan minimal 1 KPM";
-    return `${kpmMissingSpkCount.value} KPM belum mengunggah file PDF SPK`;
+    const parts = [];
+    if (kpmMissingSpkCount.value > 0) {
+        parts.push(`${kpmMissingSpkCount.value} KPM belum mengunggah file PDF SPK`);
+    }
+    if (kpmBnbaDiffCount.value > 0) {
+        parts.push(`${kpmBnbaDiffCount.value} KPM rinciannya berselisih dengan data BNBA`);
+    }
+    return parts.join(" • ");
 });
 const bnbaWarning = computed(() => sidebarPage.props?.bnbaWarning || null);
 const bnbaWarningCount = computed(() => Number(bnbaWarning.value?.warning_kpm_count || 0));
@@ -204,6 +214,7 @@ import {
     Calculator,
     PackageCheck,
     AlertTriangle,
+    RefreshCw,
     Mail,
 } from "lucide-vue-next";
 
@@ -1125,14 +1136,27 @@ function closeMobile() {
                                         <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
                                         <span>Kosong</span>
                                     </span>
-                                    <span
-                                        v-else-if="kpmMissingSpkCount > 0"
-                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
-                                        :title="kpmWarningTooltip"
+                                    <div
+                                        v-else-if="kpmMissingSpkCount > 0 || kpmBnbaDiffCount > 0"
+                                        class="flex items-center gap-1 shrink-0"
                                     >
-                                        <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                                        <span>SPK</span>
-                                    </span>
+                                        <span
+                                            v-if="kpmMissingSpkCount > 0"
+                                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                            :title="`${kpmMissingSpkCount} KPM belum mengunggah file PDF SPK`"
+                                        >
+                                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                            <span>SPK</span>
+                                        </span>
+                                        <span
+                                            v-if="kpmBnbaDiffCount > 0"
+                                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                                            :title="`${kpmBnbaDiffCount} KPM rinciannya berselisih dengan data BNBA`"
+                                        >
+                                            <RefreshCw class="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                            <span>{{ kpmBnbaDiffCount }}</span>
+                                        </span>
+                                    </div>
                                 </Link>
 
                                 <!-- 2c. Daftar BNBA -->

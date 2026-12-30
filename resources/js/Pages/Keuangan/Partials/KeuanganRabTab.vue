@@ -2407,27 +2407,25 @@ watch(
     <div class="space-y-5">
         <!-- HEADER KOP & JUDUL -->
         <div
-            class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-2xs relative"
+            class="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs relative"
         >
             <div
-                class="flex flex-col md:flex-row md:items-center justify-between gap-3.5"
+                class="flex flex-wrap items-center justify-between gap-3"
             >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                     <div
-                        class="h-9 w-9 rounded-lg bg-emerald-700 flex items-center justify-center text-white shadow-2xs shrink-0"
+                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
                     >
-                        <Calculator class="h-4.5 w-4.5" aria-hidden="true" />
+                        <Calculator class="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h1
-                                class="text-sm sm:text-base font-bold text-slate-900 tracking-tight"
-                            >
-                                Rencana Anggaran Biaya (RAB)
-                            </h1>
-                        </div>
-                        <p class="text-xs text-slate-600 mt-0.5">
-                            Penyusunan Rencana Anggaran Biaya Bulanan & Tahunan
+                    <div class="min-w-0">
+                        <h1
+                            class="text-lg font-bold text-slate-900"
+                        >
+                            Rencana Anggaran Biaya (RAB)
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Penyusunan Rencana Anggaran Biaya Bulanan &amp; Tahunan
                             Program Makan Bergizi Gratis
                         </p>
                     </div>

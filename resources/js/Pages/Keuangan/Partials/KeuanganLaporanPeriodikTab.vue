@@ -123,16 +123,14 @@ const exportCsv = () => {
 
 <template>
     <div class="space-y-6">
-        <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="space-y-1">
-                <div class="flex items-center gap-2.5">
-                    <div class="h-9 w-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold border border-blue-200">
-                        <BarChart3 class="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                        <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Laporan Keuangan Periodik SPPG</h1>
-                        <p class="text-xs text-slate-600 font-medium">Rekap serapan anggaran belanja berdasarkan transaksi berstatus disetujui</p>
-                    </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <BarChart3 class="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-lg font-bold text-slate-900">Laporan Keuangan Periodik SPPG</h1>
+                    <p class="text-xs text-slate-500">Rekap serapan anggaran belanja berdasarkan transaksi berstatus disetujui</p>
                 </div>
             </div>
 

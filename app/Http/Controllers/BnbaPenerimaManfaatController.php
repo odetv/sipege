@@ -31,7 +31,7 @@ class BnbaPenerimaManfaatController extends Controller
         $unitSppg = $user->getCachedUnitSppg();
 
         if (!$unitSppg) {
-            return Inertia::render('PenerimaManfaat/BnbaIndex', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaIndex', [
                 'unitSppg' => null,
                 'kpmList' => [],
                 'accessLogs' => [],
@@ -131,6 +131,7 @@ class BnbaPenerimaManfaatController extends Controller
                     'jenis_kelamin',
                     'agama',
                     'alergi',
+                    'status_penerima',
                     'nama_orang_tua',
                     'hpht',
                     'nama_anak',
@@ -142,14 +143,17 @@ class BnbaPenerimaManfaatController extends Controller
                 ->groupBy('kelompok_penerima_manfaat_id');
         }
 
-        $shareCounts = KpmBnbaShareLink::query()
+        $activeShareLinksByKpm = KpmBnbaShareLink::query()
             ->where('unit_sppg_id', $unitSppg->id)
             ->where('is_active', true)
-            ->select('kelompok_penerima_manfaat_id', DB::raw('COUNT(*) as total'))
-            ->groupBy('kelompok_penerima_manfaat_id')
-            ->pluck('total', 'kelompok_penerima_manfaat_id');
+            ->where(function ($q) {
+                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->orderByDesc('id')
+            ->get(['kelompok_penerima_manfaat_id', 'token'])
+            ->groupBy('kelompok_penerima_manfaat_id');
 
-        $kpmList = $kelompokList->map(function (KelompokPenerimaManfaat $kpm) use ($asOfDate, $bnbaHistories, $fallbackCounts, $shareCounts, &$bnbaCounts, &$bnbaAllRowsByKpm) {
+        $kpmList = $kelompokList->map(function (KelompokPenerimaManfaat $kpm) use ($asOfDate, $bnbaHistories, $fallbackCounts, $activeShareLinksByKpm, &$bnbaCounts, &$bnbaAllRowsByKpm) {
             $satuanType = BnbaPenerimaManfaat::resolveSatuanType($kpm->kategori);
             $schema = BnbaPenerimaManfaat::getSchemaForKelompok($kpm);
 
@@ -159,9 +163,11 @@ class BnbaPenerimaManfaatController extends Controller
                     $countsForKpm = collect($hist->snapshot_rows)
                         ->groupBy('sub_kategori')
                         ->map->count();
+                    $rowsForKpm = $hist->snapshot_rows;
                     $invalidSummary = BnbaPenerimaManfaat::collectInvalidIssuesForRows($schema, $hist->snapshot_rows);
                 } else {
                     $countsForKpm = ($fallbackCounts->get($kpm->id) ?? collect())->pluck('total', 'sub_kategori');
+                    $rowsForKpm = collect();
                     $invalidSummary = ['invalid_count' => 0, 'invalid_items' => []];
                 }
             } else {
@@ -170,18 +176,30 @@ class BnbaPenerimaManfaatController extends Controller
                 $invalidSummary = BnbaPenerimaManfaat::collectInvalidIssuesForRows($schema, $rowsForKpm);
             }
 
+            $sipgnStatus = $this->computeSipgnOptionStatuses($kpm, $satuanType, $rowsForKpm);
+
             $sheetsSummary = [];
             $totalBnba = 0;
             foreach (array_keys($schema['sheets']) as $sheetName) {
                 $count = (int) ($countsForKpm[$sheetName] ?? 0);
+                $target = (int) ($schema['targets_by_sheet'][$sheetName] ?? 0);
+                $isKaderSheet = $satuanType === 'posyandu'
+                    && BnbaPenerimaManfaat::detectSubKategoriKind($sheetName) === 'kader';
                 $sheetsSummary[] = [
                     'name' => $sheetName,
                     'count' => $count,
+                    'target' => $target,
+                    'is_kader' => $isKaderSheet,
                 ];
-                $totalBnba += $count;
+                if (!$isKaderSheet) {
+                    $totalBnba += $count;
+                }
             }
 
-            return [
+                $kpmLinks = $activeShareLinksByKpm->get($kpm->id) ?? collect();
+                $firstLink = $kpmLinks->first();
+
+                return [
                 'id' => $kpm->id,
                 'uid' => $kpm->uid,
                 'nama_kelompok' => $kpm->nama_kelompok,
@@ -193,10 +211,12 @@ class BnbaPenerimaManfaatController extends Controller
                 'total_penerima' => (int) $kpm->total_penerima,
                 'total_bnba' => $totalBnba,
                 'sheets' => $sheetsSummary,
-                'active_share_links' => (int) ($shareCounts[$kpm->id] ?? 0),
+                'active_share_links' => $kpmLinks->count(),
+                'share_url' => $firstLink ? route('bnba.public-show', ['token' => $firstLink->token]) : null,
                 'is_aktif' => (bool) $kpm->is_aktif,
                 'invalid_count' => $invalidSummary['invalid_count'],
                 'invalid_items' => $invalidSummary['invalid_items'],
+                'sipgn_status' => $sipgnStatus,
             ];
         })->values();
 
@@ -229,7 +249,7 @@ class BnbaPenerimaManfaatController extends Controller
             ])->save();
         }
 
-        return Inertia::render('PenerimaManfaat/BnbaIndex', [
+        return Inertia::render('DataMaster/PenerimaManfaat/BnbaIndex', [
             'unitSppg' => [
                 'id' => $unitSppg->id,
                 'nama' => $unitSppg->nama_unit ?? $unitSppg->nama ?? 'Unit SPPG',
@@ -294,7 +314,17 @@ class BnbaPenerimaManfaatController extends Controller
             ->get()
             ->map(fn (KpmBnbaShareLink $link) => $this->formatShareLink($link));
 
-        return Inertia::render('PenerimaManfaat/BnbaSheet', [
+        $flatRowsForSipgn = [];
+        foreach ($rowsBySheet as $sName => $sRows) {
+            foreach ($sRows as $sr) {
+                $d = $sr['data'] ?? [];
+                $d['sub_kategori'] = $sName;
+                $flatRowsForSipgn[] = $d;
+            }
+        }
+        $sipgnStatus = $this->computeSipgnOptionStatuses($targetKpm, $satuanType, $flatRowsForSipgn);
+
+        return Inertia::render('DataMaster/PenerimaManfaat/BnbaSheet', [
             'kelompok' => [
                 'id' => $penerima_manfaat->id,
                 'uid' => $penerima_manfaat->uid,
@@ -304,6 +334,7 @@ class BnbaPenerimaManfaatController extends Controller
                 'satuan_type' => $satuanType,
                 'satuan_label' => $schema['satuan_label'],
                 'total_penerima' => (int) $targetKpm->total_penerima,
+                'sipgn_status' => $sipgnStatus,
             ],
             'schema' => $schema,
             'rowsBySheet' => $rowsBySheet,
@@ -389,6 +420,538 @@ class BnbaPenerimaManfaatController extends Controller
             'schema' => $schema,
             'rowsBySheet' => $rowsBySheet,
         ]);
+    }
+
+    /**
+     * Export BNBA langsung ke file template asli SIPGN (XML-level patch: cepat & 100% menjaga proteksi/dropdown/formula asli).
+     */
+    public function exportSipgn(Request $request, KelompokPenerimaManfaat $penerima_manfaat)
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        if (!$unitSppg || (int) $penerima_manfaat->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $templateKey = (string) $request->query('template', 'template-01');
+        if (!in_array($templateKey, ['template-01', 'template-02', 'template-03'], true)) {
+            abort(422, 'Template SIPGN tidak valid.');
+        }
+
+        $scope = (string) $request->query('scope', '');
+        if (!in_array($scope, ['student', 'staff', 'posyandu_pm', ''], true)) {
+            $scope = '';
+        }
+
+        $templatePath = public_path("templates/sipgn-{$templateKey}.xlsx");
+        if (!is_file($templatePath)) {
+            abort(404, 'File template SIPGN tidak ditemukan.');
+        }
+
+        $asOfDate = $request->filled('tanggal')
+            ? MasterHistoryService::normalizeDate($request->input('tanggal'))
+            : null;
+
+        $targetKpm = $penerima_manfaat;
+        if ($asOfDate) {
+            $histKpm = MasterHistoryService::kpmAsOf($unitSppg->id, $asOfDate)
+                ->firstWhere('id', $penerima_manfaat->id);
+            if ($histKpm) {
+                $targetKpm = $histKpm;
+            } else {
+                $targetKpm->load('rincian');
+            }
+        } else {
+            $targetKpm->load('rincian');
+        }
+
+        $satuanType = BnbaPenerimaManfaat::resolveSatuanType($targetKpm->kategori);
+        $schema = BnbaPenerimaManfaat::getSchemaForKelompok($targetKpm);
+        $sheetNames = array_keys($schema['sheets']);
+
+        $rowsBySheet = $asOfDate
+            ? $this->loadHistoricalRowsBySheet($penerima_manfaat->id, $sheetNames, $asOfDate)
+            : $this->loadRowsBySheet($penerima_manfaat->id, $sheetNames);
+
+        $categoryCode = $this->resolveSipgnCategoryCode((string) $targetKpm->kategori, $satuanType);
+
+        // Tentukan filter sheet berdasarkan template + scope
+        $effectiveScope = $scope !== ''
+            ? $scope
+            : ($templateKey === 'template-01' ? 'student' : ($templateKey === 'template-03' ? 'posyandu_pm' : 'staff'));
+
+        $exportedRows = [];
+        $issues = [];
+        $nikValidCount = 0;
+
+        foreach ($sheetNames as $sName) {
+            $kind = BnbaPenerimaManfaat::detectSubKategoriKind($sName);
+            $sLower = mb_strtolower($sName);
+            if (str_contains($sLower, 'satpam') || str_contains($sLower, 'keamanan')) {
+                $kind = 'satpam';
+            } elseif (str_contains($sLower, 'lainnya') || (str_contains($sLower, 'pendukung') && $kind === 'peserta_didik')) {
+                $kind = 'pendukung_lainnya';
+            }
+
+            if ($effectiveScope === 'student' && $kind !== 'peserta_didik') {
+                continue;
+            }
+            if ($effectiveScope === 'staff' && !in_array($kind, ['guru', 'tenaga_kependidikan', 'satpam', 'pendukung_lainnya', 'kader'], true)) {
+                continue;
+            }
+            if ($effectiveScope === 'posyandu_pm' && !in_array($kind, ['bumil', 'busui', 'balita'], true)) {
+                continue;
+            }
+
+            $subLabel = $this->resolveSipgnSubCategoryLabel($sName, $kind, $categoryCode, $templateKey);
+
+            foreach ($rowsBySheet[$sName] ?? [] as $rowIdx => $r) {
+                $d = $r['data'] ?? [];
+                $hasAny = false;
+                foreach ($d as $v) {
+                    if (trim((string) $v) !== '') {
+                        $hasAny = true;
+                        break;
+                    }
+                }
+                if (!$hasAny) {
+                    continue;
+                }
+
+                $namaVal = trim((string) ($d['nama'] ?? ''));
+                $tglVal = trim((string) ($d['tanggal_lahir'] ?? ''));
+                $dobSerial = $this->ddMmYyyyToExcelSerial($tglVal);
+                $genderVal = strtoupper(trim((string) ($d['jenis_kelamin'] ?? '')));
+                $nikVal = preg_replace('/\D+/', '', trim((string) ($d['nik'] ?? '')));
+                $nisnVal = preg_replace('/\D+/', '', trim((string) ($d['nisn'] ?? '')));
+
+                if (strlen($nikVal) === 16) {
+                    $nikValidCount++;
+                }
+
+                $rowProblems = [];
+                if ($namaVal === '') {
+                    $rowProblems[] = 'Nama wajib diisi';
+                }
+                if ($dobSerial === null) {
+                    $rowProblems[] = 'Tanggal lahir wajib format DD-MM-YYYY';
+                }
+                if (!in_array($genderVal, ['L', 'P'], true)) {
+                    $rowProblems[] = 'Gender wajib L atau P';
+                }
+                if ($subLabel === '') {
+                    $rowProblems[] = 'Sub-kategori tidak cocok dengan daftar SIPGN';
+                }
+
+                if ($templateKey === 'template-01') {
+                    if ($nisnVal === '') {
+                        $rowProblems[] = 'NISN / Student-ID kosong (wajib untuk Template 01)';
+                    } elseif (!in_array(strlen($nisnVal), [10, 18], true)) {
+                        $rowProblems[] = 'NISN harus 10 digit atau Student-ID 18 digit';
+                    }
+                } elseif ($templateKey === 'template-02') {
+                    if (strlen($nikVal) !== 16) {
+                        $rowProblems[] = 'NIK wajib 16 digit angka (wajib untuk Template 02)';
+                    }
+                }
+
+                if (!empty($rowProblems)) {
+                    $issues[] = [
+                        'sheet' => $sName,
+                        'row_no' => $rowIdx + 1,
+                        'nama' => $namaVal !== '' ? $namaVal : '(Tanpa Nama)',
+                        'problems' => $rowProblems,
+                    ];
+                }
+
+                $exportedRows[] = [
+                    'subLabel' => $subLabel,
+                    'data' => $d,
+                ];
+            }
+        }
+
+        if ($request->boolean('check')) {
+            if (count($exportedRows) === 0) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Belum ada data BNBA pada kategori yang sesuai untuk template ini.',
+                    'total_rows' => 0,
+                    'issue_count' => 0,
+                    'issues' => [],
+                    'suggested_template' => null,
+                    'suggested_scope' => null,
+                    'suggested_label' => null,
+                ]);
+            }
+
+            if (!empty($issues)) {
+                $suggestedTemplate = null;
+                $suggestedScope = null;
+                $suggestedLabel = null;
+
+                // Jika Template 01 gagal karena NISN kosong/tidak valid tetapi NIK valid tersedia, tawarkan Template 02 (berbasis NIK)
+                if ($templateKey === 'template-01' && $nikValidCount === count($exportedRows)) {
+                    $suggestedTemplate = 'template-02';
+                    $suggestedScope = 'student';
+                    $suggestedLabel = 'Gunakan Template 02 — Peserta Didik (Berbasis NIK)';
+                }
+
+                return response()->json([
+                    'ok' => false,
+                    'message' => count($issues) . ' dari ' . count($exportedRows) . ' baris belum memenuhi syarat wajib template ' . strtoupper($templateKey) . '.',
+                    'total_rows' => count($exportedRows),
+                    'issue_count' => count($issues),
+                    'issues' => array_slice($issues, 0, 20),
+                    'suggested_template' => $suggestedTemplate,
+                    'suggested_scope' => $suggestedScope,
+                    'suggested_label' => $suggestedLabel,
+                ]);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'total_rows' => count($exportedRows),
+            ]);
+        }
+
+        // Salin template asli ke file sementara & patch hanya cell input di xl/worksheets/sheet1.xml
+        $baseTmp = tempnam(sys_get_temp_dir(), 'sipgn_');
+        $tmpFile = $baseTmp . '.xlsx';
+        @unlink($baseTmp);
+        copy($templatePath, $tmpFile);
+
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpFile) !== true) {
+            @unlink($tmpFile);
+            abort(500, 'Gagal membuka template SIPGN.');
+        }
+
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        if ($xml === false) {
+            $zip->close();
+            @unlink($tmpFile);
+            abort(500, 'Struktur template SIPGN tidak valid.');
+        }
+
+        // Ambil default style id tiap kolom (1..8) dari <cols>
+        $colStyles = [];
+        if (preg_match_all('/<col\b[^>]*>/', $xml, $colMatches)) {
+            foreach ($colMatches[0] as $colTag) {
+                if (
+                    preg_match('/min="(\d+)"/', $colTag, $mMin)
+                    && preg_match('/max="(\d+)"/', $colTag, $mMax)
+                    && preg_match('/style="(\d+)"/', $colTag, $mStyle)
+                ) {
+                    $min = (int) $mMin[1];
+                    $max = (int) $mMax[1];
+                    for ($c = $min; $c <= min($max, 11); $c++) {
+                        $colStyles[$c] = $mStyle[1];
+                    }
+                }
+            }
+        }
+
+        $targetCols = match ($templateKey) {
+            'template-01' => ['A' => 1, 'B' => 2, 'C' => 3, 'D' => 4, 'E' => 5, 'F' => 6, 'G' => 7, 'H' => 8],
+            'template-02' => ['A' => 1, 'B' => 2, 'C' => 3, 'E' => 5, 'F' => 6, 'G' => 7, 'H' => 8],
+            default => ['A' => 1, 'B' => 2, 'C' => 3, 'G' => 7, 'H' => 8],
+        };
+
+        $searchCursor = 0;
+        foreach ($exportedRows as $idx => $item) {
+            $rNum = $idx + 3;
+            $d = $item['data'];
+            $namaUpper = mb_strtoupper(trim((string) ($d['nama'] ?? '')));
+            $dobSerial = $this->ddMmYyyyToExcelSerial((string) ($d['tanggal_lahir'] ?? ''));
+            $gender = strtoupper(trim((string) ($d['jenis_kelamin'] ?? '')));
+            $gender = in_array($gender, ['L', 'P'], true) ? $gender : '';
+            $nikVal = trim((string) ($d['nik'] ?? ''));
+            $nisnVal = trim((string) ($d['nisn'] ?? ''));
+
+            $typeVal = '';
+            $identityCodeVal = '';
+            if ($templateKey === 'template-01') {
+                if ($nisnVal !== '') {
+                    $typeVal = strlen($nisnVal) >= 15 ? 'student-id' : 'nisn';
+                    $identityCodeVal = $nisnVal;
+                }
+            } elseif ($templateKey === 'template-02') {
+                if ($nikVal !== '') {
+                    $typeVal = 'nik';
+                    $identityCodeVal = $nikVal;
+                }
+            }
+
+            $cellValues = [
+                'A' => ['type' => 'str', 'val' => $namaUpper],
+                'B' => $dobSerial !== null
+                    ? ['type' => 'num', 'val' => (string) $dobSerial]
+                    : ['type' => 'str', 'val' => trim((string) ($d['tanggal_lahir'] ?? ''))],
+                'C' => ['type' => 'str', 'val' => $gender],
+                'D' => ['type' => 'str', 'val' => $nikVal],
+                'E' => ['type' => 'str', 'val' => $typeVal],
+                'F' => ['type' => 'str', 'val' => $identityCodeVal],
+                'G' => ['type' => 'str', 'val' => $categoryCode],
+                'H' => ['type' => 'str', 'val' => $item['subLabel']],
+            ];
+
+            $rowNeedle = '<row r="' . $rNum . '"';
+            $rowStart = strpos($xml, $rowNeedle, $searchCursor);
+            if ($rowStart === false) {
+                $rowStart = strpos($xml, $rowNeedle);
+            }
+
+            if ($rowStart !== false) {
+                $openEnd = strpos($xml, '>', $rowStart);
+                if ($openEnd !== false) {
+                    $isRowSelfClosing = $xml[$openEnd - 1] === '/';
+                    $rowClosePos = $isRowSelfClosing ? false : strpos($xml, '</row>', $openEnd);
+                    if ($isRowSelfClosing || $rowClosePos !== false) {
+                        $rowOpen = $isRowSelfClosing
+                            ? substr($xml, $rowStart, $openEnd - $rowStart - 1) . '>'
+                            : substr($xml, $rowStart, $openEnd - $rowStart + 1);
+                        $rowInner = $isRowSelfClosing
+                            ? ''
+                            : substr($xml, $openEnd + 1, $rowClosePos - $openEnd - 1);
+                        $rowLen = $isRowSelfClosing
+                            ? ($openEnd + 1) - $rowStart
+                            : ($rowClosePos + 6) - $rowStart;
+
+                        // Kumpulkan seluruh <c> yang sudah ada di baris ini berdasarkan nomor kolom agar urutan kolom selalu valid (A, B, C, D, ...)
+                        $cellsByColNum = [];
+                        if ($rowInner !== '' && preg_match_all('~<c\b[^/>]*\br="([A-Z]+)\d+"[^/>]*(?:\/>|>.*?</c>)~s', $rowInner, $cellMatches)) {
+                            foreach ($cellMatches[0] as $cIdx => $cXml) {
+                                $colLetters = $cellMatches[1][$cIdx];
+                                $cNum = 0;
+                                for ($k = 0; $k < strlen($colLetters); $k++) {
+                                    $cNum = $cNum * 26 + (ord($colLetters[$k]) - 64);
+                                }
+                                $cellsByColNum[$cNum] = $cXml;
+                            }
+                        }
+
+                        foreach ($targetCols as $colLetter => $colNum) {
+                            $styleId = $colStyles[$colNum] ?? null;
+                            $existingCellXml = $cellsByColNum[$colNum] ?? '';
+                            if ($existingCellXml !== '' && preg_match('/\bs="(\d+)"/', $existingCellXml, $mS)) {
+                                $styleId = $mS[1];
+                            }
+
+                            $sAttr = $styleId !== null ? ' s="' . $styleId . '"' : '';
+                            $cv = $cellValues[$colLetter];
+                            if ($cv['val'] === '') {
+                                if ($styleId !== null) {
+                                    $cellsByColNum[$colNum] = '<c r="' . $colLetter . $rNum . '"' . $sAttr . '/>';
+                                } else {
+                                    unset($cellsByColNum[$colNum]);
+                                }
+                            } elseif ($cv['type'] === 'num') {
+                                $cellsByColNum[$colNum] = '<c r="' . $colLetter . $rNum . '"' . $sAttr . '><v>' . $cv['val'] . '</v></c>';
+                            } else {
+                                $escaped = htmlspecialchars($cv['val'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                                $cellsByColNum[$colNum] = '<c r="' . $colLetter . $rNum . '"' . $sAttr . ' t="inlineStr"><is><t>' . $escaped . '</t></is></c>';
+                            }
+                        }
+
+                        ksort($cellsByColNum);
+                        $newRowXml = $rowOpen . implode('', $cellsByColNum) . '</row>';
+                        $xml = substr_replace($xml, $newRowXml, $rowStart, $rowLen);
+                        $searchCursor = $rowStart + strlen($newRowXml);
+                        continue;
+                    }
+                }
+            }
+
+            // Jika baris > 10000 (belum ada di template), sisipkan sebelum </sheetData>
+            $builtCells = '';
+            foreach ($targetCols as $colLetter => $colNum) {
+                $styleId = $colStyles[$colNum] ?? null;
+                $sAttr = $styleId !== null ? ' s="' . $styleId . '"' : '';
+                $cv = $cellValues[$colLetter];
+                if ($cv['val'] === '') {
+                    continue;
+                }
+                if ($cv['type'] === 'num') {
+                    $builtCells .= '<c r="' . $colLetter . $rNum . '"' . $sAttr . '><v>' . $cv['val'] . '</v></c>';
+                } else {
+                    $escaped = htmlspecialchars($cv['val'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                    $builtCells .= '<c r="' . $colLetter . $rNum . '"' . $sAttr . ' t="inlineStr"><is><t>' . $escaped . '</t></is></c>';
+                }
+            }
+            $newRowXml = '<row r="' . $rNum . '" spans="1:26">' . $builtCells . '</row>';
+            $xml = str_replace('</sheetData>', $newRowXml . '</sheetData>', $xml);
+        }
+
+        $zip->addFromString('xl/worksheets/sheet1.xml', $xml);
+        $zip->close();
+
+        $safeName = preg_replace('/[\\\\\\/\\:\\*\\?\\"\\<\\>\\|]+/', ' ', (string) $targetKpm->nama_kelompok);
+        $safeName = trim(preg_replace('/\s+/', ' ', (string) $safeName)) ?: 'KPM';
+        $filename = "Import BNBA {$safeName}.xlsx";
+
+        return response()->download($tmpFile, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
+
+    private function ddMmYyyyToExcelSerial(string $raw): ?int
+    {
+        if (!preg_match('~^(\d{2})[-/](\d{2})[-/](\d{4})$~', trim($raw), $m)) {
+            return null;
+        }
+        $day = (int) $m[1];
+        $month = (int) $m[2];
+        $year = (int) $m[3];
+        if (!checkdate($month, $day, $year)) {
+            return null;
+        }
+        $ts = gmmktime(0, 0, 0, $month, $day, $year);
+        return (int) floor($ts / 86400) + 25569;
+    }
+
+    private function computeSipgnOptionStatuses(KelompokPenerimaManfaat $kpm, string $satuanType, iterable $rows): array
+    {
+        $categoryCode = $this->resolveSipgnCategoryCode((string) $kpm->kategori, $satuanType);
+        $options = $satuanType === 'posyandu'
+            ? [
+                't3-pm' => ['template' => 'template-03', 'scope' => 'posyandu_pm'],
+                't2-staff' => ['template' => 'template-02', 'scope' => 'staff'],
+            ]
+            : [
+                't1-student' => ['template' => 'template-01', 'scope' => 'student'],
+                't2-student' => ['template' => 'template-02', 'scope' => 'student'],
+                't2-staff' => ['template' => 'template-02', 'scope' => 'staff'],
+            ];
+
+        $stats = [];
+        foreach ($options as $id => $cfg) {
+            $stats[$id] = ['total' => 0, 'issues' => 0, 'status' => 'empty'];
+        }
+
+        foreach ($rows as $row) {
+            $arr = is_array($row) ? $row : $row->toArray();
+            $sName = (string) ($arr['sub_kategori'] ?? '');
+            if ($sName === '') {
+                continue;
+            }
+            $hasAny = false;
+            foreach (['nik', 'nisn', 'nip', 'nama', 'tanggal_lahir', 'jenis_kelamin'] as $fKey) {
+                if (trim((string) ($arr[$fKey] ?? '')) !== '') {
+                    $hasAny = true;
+                    break;
+                }
+            }
+            if (!$hasAny) {
+                continue;
+            }
+
+            $kind = BnbaPenerimaManfaat::detectSubKategoriKind($sName);
+            $sLower = mb_strtolower($sName);
+            if (str_contains($sLower, 'satpam') || str_contains($sLower, 'keamanan')) {
+                $kind = 'satpam';
+            } elseif (str_contains($sLower, 'lainnya') || (str_contains($sLower, 'pendukung') && $kind === 'peserta_didik')) {
+                $kind = 'pendukung_lainnya';
+            }
+
+            $namaVal = trim((string) ($arr['nama'] ?? ''));
+            $dobSerial = $this->ddMmYyyyToExcelSerial((string) ($arr['tanggal_lahir'] ?? ''));
+            $genderVal = strtoupper(trim((string) ($arr['jenis_kelamin'] ?? '')));
+            $nikVal = preg_replace('/\D+/', '', trim((string) ($arr['nik'] ?? '')));
+            $nisnVal = preg_replace('/\D+/', '', trim((string) ($arr['nisn'] ?? '')));
+            $baseBad = ($namaVal === '' || $dobSerial === null || !in_array($genderVal, ['L', 'P'], true));
+
+            foreach ($options as $id => $cfg) {
+                $scope = $cfg['scope'];
+                if ($scope === 'student' && $kind !== 'peserta_didik') {
+                    continue;
+                }
+                if ($scope === 'staff' && !in_array($kind, ['guru', 'tenaga_kependidikan', 'satpam', 'pendukung_lainnya', 'kader'], true)) {
+                    continue;
+                }
+                if ($scope === 'posyandu_pm' && !in_array($kind, ['bumil', 'busui', 'balita'], true)) {
+                    continue;
+                }
+
+                $stats[$id]['total']++;
+                $subLabel = $this->resolveSipgnSubCategoryLabel($sName, $kind, $categoryCode, $cfg['template']);
+                $hasIssue = $baseBad || $subLabel === '';
+                if (!$hasIssue) {
+                    if ($cfg['template'] === 'template-01' && !in_array(strlen($nisnVal), [10, 18], true)) {
+                        $hasIssue = true;
+                    } elseif ($cfg['template'] === 'template-02' && strlen($nikVal) !== 16) {
+                        $hasIssue = true;
+                    }
+                }
+                if ($hasIssue) {
+                    $stats[$id]['issues']++;
+                }
+            }
+        }
+
+        foreach ($stats as $id => $st) {
+            if ($st['total'] === 0) {
+                $stats[$id]['status'] = 'empty';
+            } elseif ($st['issues'] > 0) {
+                $stats[$id]['status'] = 'invalid';
+            } else {
+                $stats[$id]['status'] = 'ready';
+            }
+        }
+
+        return $stats;
+    }
+
+    private function resolveSipgnCategoryCode(string $kategori, string $satuanType): string
+    {
+        $raw = strtoupper(trim($kategori));
+        if ($satuanType === 'posyandu' || str_contains($raw, 'POSYANDU') || $raw === 'POS') {
+            return 'POS';
+        }
+        $codes = ['PAUD', 'TK', 'RA', 'SD', 'MI', 'SMP', 'MTS', 'SMA', 'MA', 'SMK', 'MAK', 'SLB', 'PES', 'PKBM', 'SEM'];
+        foreach ($codes as $code) {
+            if ($raw === $code || str_contains($raw, $code)) {
+                return $code;
+            }
+        }
+        if (str_contains($raw, 'PESANTREN') || str_contains($raw, 'PONDOK')) {
+            return 'PES';
+        }
+        if (str_contains($raw, 'SEMINARI')) {
+            return 'SEM';
+        }
+        return 'SD';
+    }
+
+    private function resolveSipgnSubCategoryLabel(string $sheetName, string $kind, string $categoryCode, string $templateKey): string
+    {
+        if ($kind === 'peserta_didik') {
+            if (preg_match('/\b(\d{1,2})\b/', $sheetName, $m)) {
+                return "{$categoryCode} - Kelas " . (int) $m[1];
+            }
+            if ($categoryCode === 'PES') {
+                return 'PES - Santri';
+            }
+            return "{$categoryCode} - Pelajar";
+        }
+
+        if (in_array($kind, ['bumil', 'busui', 'balita'], true)) {
+            $posRole = match ($kind) {
+                'bumil' => 'Ibu Hamil',
+                'busui' => 'Ibu Menyusui',
+                default => 'Balita',
+            };
+            return "POS - {$posRole}";
+        }
+
+        $role = match ($kind) {
+            'guru' => 'Pendukung - Guru',
+            'tenaga_kependidikan' => 'Pendukung - Tenaga Kependidikan',
+            'satpam' => 'Pendukung - Satpam',
+            default => 'Pendukung - Lainnya',
+        };
+        return "{$categoryCode} - {$role}";
     }
 
     /**
@@ -781,13 +1344,13 @@ class BnbaPenerimaManfaatController extends Controller
             ->first();
 
         if (!$unitSppg) {
-            return Inertia::render('PenerimaManfaat/BnbaPublicHub', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicHub', [
                 'invalidReason' => 'Link Induk BNBA tidak ditemukan atau sudah tidak berlaku.',
             ]);
         }
 
         if (!$unitSppg->bnba_hub_active) {
-            return Inertia::render('PenerimaManfaat/BnbaPublicHub', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicHub', [
                 'invalidReason' => 'Link Induk BNBA saat ini sedang dinonaktifkan oleh admin.',
             ]);
         }
@@ -828,7 +1391,7 @@ class BnbaPenerimaManfaatController extends Controller
             ];
         })->values()->all();
 
-        return Inertia::render('PenerimaManfaat/BnbaPublicHub', [
+        return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicHub', [
             'invalidReason' => null,
             'unitSppg' => [
                 'nama' => $unitSppg->nama_unit ?? $unitSppg->nama ?? 'Unit SPPG',
@@ -850,13 +1413,13 @@ class BnbaPenerimaManfaatController extends Controller
             ->first();
 
         if (!$link || !$link->kelompok) {
-            return Inertia::render('PenerimaManfaat/BnbaPublicSheet', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicSheet', [
                 'invalidReason' => 'Link BNBA tidak ditemukan atau sudah dihapus.',
             ])->toResponse($request)->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
         if (!$link->isValid()) {
-            return Inertia::render('PenerimaManfaat/BnbaPublicSheet', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicSheet', [
                 'invalidReason' => 'Link BNBA ini sudah dinonaktifkan atau melewati batas waktu akses.',
             ])->toResponse($request)->header('X-Robots-Tag', 'noindex, nofollow');
         }
@@ -866,7 +1429,7 @@ class BnbaPenerimaManfaatController extends Controller
         $pinLabel = $satuanType === 'posyandu' ? 'Kode TPK' : 'NPSN';
 
         if (!$this->isLinkPinUnlocked($request, $link)) {
-            return Inertia::render('PenerimaManfaat/BnbaPublicSheet', [
+            return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicSheet', [
                 'invalidReason' => null,
                 'pinRequired' => true,
                 'pinLabel' => $pinLabel,
@@ -922,7 +1485,7 @@ class BnbaPenerimaManfaatController extends Controller
             (bool) $link->mask_nik
         );
 
-        return Inertia::render('PenerimaManfaat/BnbaPublicSheet', [
+        return Inertia::render('DataMaster/PenerimaManfaat/BnbaPublicSheet', [
             'invalidReason' => null,
             'pinRequired' => false,
             'pinLabel' => $pinLabel,
@@ -1188,6 +1751,7 @@ class BnbaPenerimaManfaatController extends Controller
                         'jenis_kelamin' => $r['jenis_kelamin'] ?? '',
                         'agama' => $r['agama'] ?? '',
                         'alergi' => $r['alergi'] ?? '',
+                        'status_penerima' => $r['status_penerima'] ?? '',
                         'nama_orang_tua' => $r['nama_orang_tua'] ?? '',
                         'hpht' => $r['hpht'] ?? '',
                         'nama_anak' => $r['nama_anak'] ?? '',
@@ -1308,10 +1872,24 @@ class BnbaPenerimaManfaatController extends Controller
                                 }
                             } elseif ($col === 'agama') {
                                 $val = $this->normalizeAgama($val);
+                            } elseif ($col === 'status_penerima') {
+                                $low = mb_strtolower($val);
+                                if ($low === 'aktif') {
+                                    $val = 'Aktif';
+                                } elseif (in_array($low, ['nonaktif', 'non aktif', 'non-aktif', 'tidak aktif'], true)) {
+                                    $val = 'Nonaktif';
+                                } else {
+                                    $val = null;
+                                }
                             }
                         }
                         $payload[$col] = ($val === '' || $val === null) ? null : $val;
                     }
+                }
+
+                // Khusus sub-kategori Kader: Status Penerima selalu Nonaktif dan tidak bisa diubah
+                if (BnbaPenerimaManfaat::detectSubKategoriKind($subKategori) === 'kader') {
+                    $payload['status_penerima'] = 'Nonaktif';
                 }
 
                 $urutan = isset($item['urutan']) ? (int) $item['urutan'] : $index;
@@ -1394,6 +1972,7 @@ class BnbaPenerimaManfaatController extends Controller
         });
 
         HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'bnba_warn');
+        HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'kpm_spk_warn');
         $alergiSummary = BnbaPenerimaManfaat::syncAlergiToKelompok($kpm);
 
         return response()->json([
@@ -1429,6 +2008,7 @@ class BnbaPenerimaManfaatController extends Controller
         $alergiSummary = null;
         if ($deletedCount > 0) {
             HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'bnba_warn');
+        HandleInertiaRequests::forgetUnitCache($kpm->unit_sppg_id, 'kpm_spk_warn');
             $alergiSummary = BnbaPenerimaManfaat::syncAlergiToKelompok($kpm);
         }
 
@@ -1591,6 +2171,7 @@ class BnbaPenerimaManfaatController extends Controller
                 'jenis_kelamin' => $row->jenis_kelamin ?? '',
                 'agama' => $row->agama ?? '',
                 'alergi' => $row->alergi ?? '',
+                'status_penerima' => $row->status_penerima ?? '',
                 'nama_orang_tua' => $row->nama_orang_tua ?? '',
                 'hpht' => $row->hpht ?? '',
                 'nama_anak' => $row->nama_anak ?? '',

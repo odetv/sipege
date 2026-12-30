@@ -169,7 +169,7 @@ class ResiduController extends Controller
             ];
         };
 
-        return Inertia::render('Residu/Index', [
+        return Inertia::render('Laporan/Residu/Index', [
             'unitSppg' => $unitSppg,
             'kopConfig' => $kopConfig,
             'periodeList' => $periodeList,

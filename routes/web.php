@@ -247,6 +247,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
                 Route::post('/bulk-share-links', [BnbaPenerimaManfaatController::class, 'bulkShareLinks'])->name('bulk-share-links');
                 Route::get('/{penerima_manfaat}', [BnbaPenerimaManfaatController::class, 'show'])->name('show');
                 Route::get('/{penerima_manfaat}/export-data', [BnbaPenerimaManfaatController::class, 'exportData'])->name('export-data');
+                Route::get('/{penerima_manfaat}/export-sipgn', [BnbaPenerimaManfaatController::class, 'exportSipgn'])->name('export-sipgn');
                 Route::post('/{penerima_manfaat}/bulk-upsert', [BnbaPenerimaManfaatController::class, 'bulkUpsert'])->name('bulk-upsert');
                 Route::delete('/{penerima_manfaat}/rows', [BnbaPenerimaManfaatController::class, 'destroyRows'])->name('destroy-rows');
                 Route::get('/{penerima_manfaat}/changes', [BnbaPenerimaManfaatController::class, 'changes'])->name('changes');
@@ -272,8 +273,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
             Route::get('/template-excel', [KelompokPenerimaManfaatController::class, 'downloadTemplate'])->middleware('module:data_master,menu_daftar_kpm+export')->name('template-excel');
             Route::get('/export-excel', [KelompokPenerimaManfaatController::class, 'exportExcel'])->middleware('module:data_master,menu_daftar_kpm+export')->name('export-excel');
             Route::post('/import-excel', [KelompokPenerimaManfaatController::class, 'importExcel'])->middleware('module:data_master,menu_daftar_kpm+import')->name('import-excel');
-            Route::get('/daftar-pm', fn() => redirect()->route('penerima-manfaat.daftar-kpm'))->middleware('module:data_master,menu_daftar_kpm')->name('daftar-pm');
             Route::patch('/{penerima_manfaat}/toggle-status', [KelompokPenerimaManfaatController::class, 'toggleStatus'])->middleware('module:data_master,menu_daftar_kpm+update')->name('toggle-status');
+            Route::post('/{penerima_manfaat}/sync-bnba', [KelompokPenerimaManfaatController::class, 'syncFromBnba'])->middleware('module:data_master,menu_daftar_kpm+update')->name('sync-bnba');
             Route::post('/{penerima_manfaat}/upload-pks', [KelompokPenerimaManfaatController::class, 'uploadPks'])->middleware('module:data_master,menu_daftar_kpm+update')->name('upload-pks');
             Route::delete('/{penerima_manfaat}/pks', [KelompokPenerimaManfaatController::class, 'deletePks'])->middleware('module:data_master,menu_daftar_kpm+update')->name('delete-pks');
         });
@@ -286,12 +287,12 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Redirect kompatibilitas URL lama Penerima Manfaat
-    Route::redirect('/penerima-manfaat/daftar-kpm', '/data-master/daftar-kpm');
-    Route::redirect('/penerima-manfaat/daftar-pm', '/data-master/daftar-kpm');
-    Route::redirect('/penerima-manfaat/kategori-kpm', '/data-master/kategori-kpm');
-    Route::redirect('/penerima-manfaat/rekap-distribusi', '/laporan-pm/rekap-distribusi');
-    Route::redirect('/penerima-manfaat/pembayaran-insentif', '/laporan-pm/pembayaran-insentif');
-    Route::redirect('/penerima-manfaat', '/data-master/daftar-kpm');
+    Route::redirect('/penerima-manfaat/daftar-kpm', '/data-master/penerima-manfaat/daftar-kpm');
+    Route::redirect('/penerima-manfaat/daftar-pm', '/data-master/penerima-manfaat/daftar-kpm');
+    Route::redirect('/penerima-manfaat/kategori-kpm', '/data-master/penerima-manfaat/kategori-kpm');
+    Route::redirect('/penerima-manfaat/rekap-distribusi', '/laporan-penyaluran/rekap-distribusi');
+    Route::redirect('/penerima-manfaat/pembayaran-insentif', '/laporan-penyaluran/pembayaran-insentif-pic-pm');
+    Route::redirect('/penerima-manfaat', '/data-master/penerima-manfaat/daftar-kpm');
 
     // Laporan Penyaluran -> Rekap Distribusi & Pembayaran Insentif PIC PM (/laporan-penyaluran/...)
     Route::prefix('laporan-penyaluran')->name('penerima-manfaat.')->group(function () {
@@ -309,7 +310,6 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::prefix('work-order')->middleware('module:gizi')->name('work-order.')->group(function () {
         Route::get('/', [WorkOrderController::class, 'index'])->name('index');
         Route::get('/buat', [WorkOrderController::class, 'perencanaan'])->middleware('module:gizi,menu_rancang_otomatis')->name('buat');
-        Route::get('/buat-wo', [WorkOrderController::class, 'perencanaan'])->middleware('module:gizi,menu_rancang_otomatis')->name('buat-wo');
         Route::get('/edit-manual', function (\Illuminate\Http\Request $request) {
             $id = $request->query('id') ?: ($request->query('uuid') ?: $request->query('edit_id'));
             return redirect()->route('gizi.rancang-menu-manual', array_filter(['id' => $id]));
@@ -319,7 +319,6 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         })->middleware('module:gizi,menu_rancang_manual');
         Route::get('/perencanaan', fn(\Illuminate\Http\Request $request) => redirect()->route('work-order.buat', $request->query()))->middleware('module:gizi,menu_rancang_otomatis')->name('perencanaan');
         Route::get('/daftar', [WorkOrderController::class, 'daftar'])->middleware('module:gizi,menu_daftar_menu')->name('daftar');
-        Route::get('/daftar-wo', [WorkOrderController::class, 'daftar'])->middleware('module:gizi,menu_daftar_menu')->name('daftar-wo');
         Route::post('/', [WorkOrderController::class, 'store'])->name('store');
         Route::put('/{id}/manual', [WorkOrderController::class, 'updateManual'])->name('update-manual');
         Route::match(['post', 'patch'], '/bulk-status', [WorkOrderController::class, 'bulkUpdateStatus'])->middleware('module:gizi,update')->name('bulk-status');
@@ -407,7 +406,6 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::delete('/penyesuaian/{id}', [KeuanganController::class, 'destroyPenyesuaian'])->middleware('module:keuangan,menu_penyesuaian+delete')->name('penyesuaian.destroy');
         Route::get('/verifikasi', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi');
         Route::get('/verifikasi-po', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi-po');
-        Route::get('/verifikasi_po', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi_po');
         Route::get('/pencatatan-transaksi', [KeuanganController::class, 'transaksi'])->middleware('module:keuangan,menu_transaksi')->name('pencatatan-transaksi');
         Route::get('/transaksi', fn () => redirect()->route('keuangan.pencatatan-transaksi'))->middleware('module:keuangan,menu_transaksi')->name('transaksi');
         Route::post('/transaksi', [KeuanganController::class, 'storeTransaksi'])->middleware('module:keuangan,menu_transaksi+create')->name('transaksi.store');
@@ -487,8 +485,6 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/petugas/template-excel', [PetugasController::class, 'downloadTemplate'])->middleware('module:data_master,menu_petugas+export')->name('petugas.template-excel');
         Route::get('/petugas/export-excel', [PetugasController::class, 'exportExcel'])->middleware('module:data_master,menu_petugas+export')->name('petugas.export-excel');
         Route::post('/petugas/import-excel', [PetugasController::class, 'importExcel'])->middleware('module:data_master,menu_petugas+import')->name('petugas.import-excel');
-        Route::get('/petugas/daftar-petugas', fn() => redirect()->route('petugas.index'))->name('petugas.daftar-petugas');
-        Route::get('/petugas/shifting', fn() => redirect()->route('petugas.index'))->name('petugas.shifting');
         Route::post('/petugas/{petuga}/create-account', [PetugasController::class, 'createAccount'])
             ->middleware('module:data_master,menu_petugas+create_account')
             ->whereNumber('petuga')
@@ -726,13 +722,6 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::post('/schedule', [BackupRestoreController::class, 'updateSchedule'])->middleware('module:cadangkan_pulihkan,update_schedule')->name('schedule');
         Route::post('/{uuid}/restore', [BackupRestoreController::class, 'restore'])->middleware('module:cadangkan_pulihkan,restore')->name('restore');
         Route::delete('/{uuid}', [BackupRestoreController::class, 'destroy'])->middleware('module:cadangkan_pulihkan,delete')->name('destroy');
-    });
-
-    // Backward-compatibility / shortcut routes untuk SOP
-    Route::prefix('sop')->middleware('module:petunjuk,menu_sop')->name('sop.')->group(function () {
-        Route::get('/', [PetunjukController::class, 'sop'])->name('index');
-        Route::get('/stream/{filename}', fn($filename) => redirect()->route('petunjuk.stream', ['type' => 'sop', 'filename' => $filename]))->middleware('module:petunjuk,export')->name('stream');
-        Route::get('/download/{filename}', fn($filename) => redirect()->route('petunjuk.download', ['type' => 'sop', 'filename' => $filename]))->middleware('module:petunjuk,export')->name('download');
     });
 });
 

@@ -306,21 +306,26 @@ function gunakanResepDiRancangMenu(resep) {
 <template>
     <div class="space-y-6">
         <div
-            class="rounded-2xl bg-white p-6 sm:p-8 border border-slate-200 shadow-2xs"
+            class="rounded-2xl bg-white p-5 border border-slate-200 shadow-2xs"
         >
             <div
-                class="flex flex-col md:flex-row md:items-center justify-between gap-6"
+                class="flex flex-wrap items-center justify-between gap-3"
             >
-                <div class="space-y-1.5 max-w-2xl">
-                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                        Bank Resep Sub Menu & Paket Gizi
-                    </h1>
-                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        Kelola formula resep terstandarisasi untuk komponen menu (sub-menu) maupun paket menu harian lengkap. Resep yang tersimpan dapat langsung diaplikasikan satu-klik saat merancang menu produksi.
-                    </p>
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <BookOpen class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-lg font-bold text-slate-900">
+                            Bank Resep Sub Menu & Paket Gizi
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Kelola formula resep terstandarisasi untuk komponen menu (sub-menu) maupun paket menu harian lengkap.
+                        </p>
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="flex items-center gap-2.5 flex-wrap">
                     <div class="relative text-left">
                         <button
                             type="button"

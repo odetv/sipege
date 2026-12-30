@@ -330,6 +330,30 @@ const warningItems = computed(() => {
         });
     }
 
+    if (kpmSpkWarn && !kpmSpkWarn.is_empty && Number(kpmSpkWarn.bnba_diff_count || 0) > 0) {
+        const diffCount = Number(kpmSpkWarn.bnba_diff_count || 0);
+        const diffNames = Array.isArray(kpmSpkWarn.bnba_diff_names)
+            ? kpmSpkWarn.bnba_diff_names.filter(Boolean)
+            : [];
+        const extraDiff = diffCount - diffNames.length;
+        const previewDiff =
+            diffNames.length > 0
+                ? `: ${diffNames.join(", ")}${extraDiff > 0 ? ` (+${extraDiff} lainnya)` : ""}`
+                : "";
+        items.push({
+            id: "kpm_bnba_diff",
+            priorityRank: 2,
+            title: `${diffCount} KPM Berselisih dengan Data BNBA`,
+            statusLabel: "Perlu Sinkron",
+            tone: "amber",
+            description: `Jumlah rincian sub-kategori (L/P/Total) pada Daftar KPM berbeda dengan data riil di BNBA untuk${previewDiff || " KPM terkait"}.`,
+            actionLabel: "Sinkronkan di Daftar KPM",
+            href: can("data_master", "menu_daftar_kpm")
+                ? resolveRouteHref("penerima-manfaat.daftar-kpm")
+                : null,
+        });
+    }
+
     const bnbaWarn = page.props?.bnbaWarning;
     if (bnbaWarn && bnbaWarn.has_warning && Number(bnbaWarn.warning_kpm_count || 0) > 0) {
         const emptyCount = Number(bnbaWarn.empty_count || 0);

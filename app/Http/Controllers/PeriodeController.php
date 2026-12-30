@@ -104,7 +104,7 @@ class PeriodeController extends Controller
             'total_penyaluran_mbg'   => $penyaluranSebelumnya + $penyaluranDiAplikasi,
         ];
 
-        return Inertia::render('Periode/Index', [
+        return Inertia::render('DataMaster/Periode/Index', [
             'periodes' => $periodes,
             'summary'  => $summary,
             'unitSppg' => $unitSppg ? $unitSppg->only(['id', 'nama', 'tanggal_operasional']) : null,

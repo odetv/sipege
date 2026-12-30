@@ -471,11 +471,68 @@ class HandleInertiaRequests extends Middleware
                 ? (clone $missingQuery)->orderBy('id')->limit(5)->pluck('nama_kelompok')->filter()->values()->all()
                 : [];
 
+            $bnbaDiffCount = 0;
+            $bnbaDiffNames = [];
+            if ($totalCount > 0 && SchemaCache::hasTable('bnba_penerima_manfaat')) {
+                $activeKpms = \App\Models\KelompokPenerimaManfaat::where('unit_sppg_id', $unitId)
+                    ->where('is_aktif', true)
+                    ->with('rincian')
+                    ->orderBy('id', 'asc')
+                    ->get();
+
+                if ($activeKpms->isNotEmpty()) {
+                    $kpmIds = $activeKpms->pluck('id')->all();
+                    $aggRows = \App\Models\BnbaPenerimaManfaat::withoutGlobalScopes()
+                        ->whereIn('kelompok_penerima_manfaat_id', $kpmIds)
+                        ->whereNull('deleted_at')
+                        ->selectRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, '')) as sub_kategori, UPPER(TRIM(COALESCE(jenis_kelamin, ''))) as jk, COUNT(*) as cnt")
+                        ->groupByRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, '')), UPPER(TRIM(COALESCE(jenis_kelamin, '')))")
+                        ->get();
+
+                    $bnbaAggMap = [];
+                    foreach ($aggRows as $ar) {
+                        $kid = (int) $ar->kelompok_penerima_manfaat_id;
+                        $sheet = trim((string) $ar->sub_kategori);
+                        if ($sheet === '') {
+                            continue;
+                        }
+                        $jk = strtoupper(trim((string) $ar->jk));
+                        if (!isset($bnbaAggMap[$kid][$sheet])) {
+                            $bnbaAggMap[$kid][$sheet] = ['l' => 0, 'p' => 0, 'unknown' => 0, 'total' => 0];
+                        }
+                        $cnt = (int) $ar->cnt;
+                        if ($jk === 'L') {
+                            $bnbaAggMap[$kid][$sheet]['l'] += $cnt;
+                        } elseif ($jk === 'P') {
+                            $bnbaAggMap[$kid][$sheet]['p'] += $cnt;
+                        } else {
+                            $bnbaAggMap[$kid][$sheet]['unknown'] += $cnt;
+                        }
+                        $bnbaAggMap[$kid][$sheet]['total'] += $cnt;
+                    }
+
+                    foreach ($activeKpms as $kpm) {
+                        $comp = \App\Http\Controllers\KelompokPenerimaManfaatController::buildBnbaSyncComparison(
+                            $kpm,
+                            $bnbaAggMap[$kpm->id] ?? []
+                        );
+                        if (!empty($comp['has_diff'])) {
+                            $bnbaDiffCount++;
+                            if (count($bnbaDiffNames) < 5) {
+                                $bnbaDiffNames[] = $kpm->nama_kelompok;
+                            }
+                        }
+                    }
+                }
+            }
+
             return [
                 'is_empty' => $totalCount === 0,
-                'has_warning' => $totalCount === 0 || $missingCount > 0,
+                'has_warning' => $totalCount === 0 || $missingCount > 0 || $bnbaDiffCount > 0,
                 'missing_spk_count' => $missingCount,
                 'missing_spk_names' => $missingNames,
+                'bnba_diff_count' => $bnbaDiffCount,
+                'bnba_diff_names' => $bnbaDiffNames,
             ];
         } catch (\Throwable) {
             return null;
@@ -501,8 +558,9 @@ class HandleInertiaRequests extends Middleware
             $activeKpms = \App\Models\KelompokPenerimaManfaat::query()
                 ->where('unit_sppg_id', $unitId)
                 ->where('is_aktif', true)
+                ->with('rincian')
                 ->orderBy('id', 'asc')
-                ->get(['id', 'nama_kelompok', 'total_penerima']);
+                ->get(['id', 'nama_kelompok', 'kategori', 'jumlah_kader', 'total_penerima']);
 
             if ($activeKpms->isEmpty()) {
                 return [
@@ -515,19 +573,37 @@ class HandleInertiaRequests extends Middleware
                 ];
             }
 
-            $counts = \App\Models\BnbaPenerimaManfaat::query()
+            $aggRows = \App\Models\BnbaPenerimaManfaat::query()
                 ->withoutGlobalScopes()
                 ->where('unit_sppg_id', $unitId)
                 ->whereNull('deleted_at')
-                ->selectRaw('kelompok_penerima_manfaat_id, COUNT(*) as total')
-                ->groupBy('kelompok_penerima_manfaat_id')
-                ->pluck('total', 'kelompok_penerima_manfaat_id');
+                ->selectRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, '')) as sub_kategori, COUNT(*) as total")
+                ->groupByRaw("kelompok_penerima_manfaat_id, TRIM(COALESCE(sub_kategori, ''))")
+                ->get();
+
+            $countsByKpm = [];
+            foreach ($aggRows as $ar) {
+                $kid = (int) $ar->kelompok_penerima_manfaat_id;
+                $sub = (string) $ar->sub_kategori;
+                $countsByKpm[$kid][$sub] = (int) $ar->total;
+            }
 
             $emptyNames = [];
             $incompleteNames = [];
             foreach ($activeKpms as $kpm) {
                 $target = (int) $kpm->total_penerima;
-                $filled = (int) ($counts[$kpm->id] ?? 0);
+                $isPosyandu = \App\Models\BnbaPenerimaManfaat::resolveSatuanType($kpm->kategori) === 'posyandu';
+                $validSheets = array_flip(array_keys(\App\Models\BnbaPenerimaManfaat::getSchemaForKelompok($kpm)['sheets']));
+                $filled = 0;
+                foreach ($countsByKpm[$kpm->id] ?? [] as $sub => $cnt) {
+                    if (!isset($validSheets[$sub])) {
+                        continue;
+                    }
+                    if ($isPosyandu && \App\Models\BnbaPenerimaManfaat::detectSubKategoriKind($sub) === 'kader') {
+                        continue;
+                    }
+                    $filled += $cnt;
+                }
 
                 if ($filled === 0) {
                     $emptyNames[] = $kpm->nama_kelompok;

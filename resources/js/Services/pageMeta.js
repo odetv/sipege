@@ -17,6 +17,8 @@ const EXACT_ROUTE_META = [
     { match: ["penerima-manfaat.kategori-kpm.*", "pengaturan.kategori-kpm.*"], trail: ["Data Master", "Kategori KPM"], title: "Kategori KPM", description: "Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat." },
     { match: "penerima-manfaat.rekap-distribusi", trail: ["Laporan Penyaluran", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
     { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Laporan Penyaluran", "Pembayaran Insentif PIC PM"], title: "Pembayaran Insentif PIC PM", description: "Pengelolaan pembayaran insentif Penanggung Jawab (PIC) Penerima Manfaat." },
+    { match: "penerima-manfaat.bnba.sheet", trail: ["Data Master", "Daftar BNBA", "Spreadsheet BNBA"], title: "Spreadsheet BNBA", description: "Pengelolaan data By Name By Address (BNBA) per sub-kategori KPM." },
+    { match: "penerima-manfaat.bnba.*", trail: ["Data Master", "Daftar BNBA"], title: "Daftar BNBA", description: "Daftar lengkap data By Name By Address (BNBA) penerima manfaat SPPG." },
     { match: "penerima-manfaat.*", trail: ["Data Master", "Daftar KPM"], title: "Daftar KPM", description: "Daftar lengkap Kelompok Penerima Manfaat (KPM) SPPG." },
 
     // Data Master lainnya
@@ -264,6 +266,9 @@ export function resolvePageMeta(page) {
     }
     if (path.startsWith("/laporan-petugas/pembayaran-gaji") || path.startsWith("/petugas/pembayaran-gaji")) {
         return { trail: ["Laporan Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", fullTitle: "Pembayaran Gaji", description: "" };
+    }
+    if (path.startsWith("/data-master/penerima-manfaat/daftar-bnba") || path.startsWith("/data-master/daftar-bnba")) {
+        return { trail: ["Data Master", "Daftar BNBA"], title: "Daftar BNBA", fullTitle: "Daftar BNBA", description: "" };
     }
     if (path.startsWith("/data-master/petugas") || path.startsWith("/petugas")) {
         return { trail: ["Data Master", "Petugas"], title: "Petugas", fullTitle: "Petugas", description: "" };
