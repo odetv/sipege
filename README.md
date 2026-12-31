@@ -23,7 +23,7 @@
 - [Prasyarat & Teknologi](#prasyarat--teknologi)
 - [Instalasi Awal](#instalasi-awal)
 - [Konfigurasi Layanan (.env)](#konfigurasi-layanan-env)
-- [Multi-Environment (.env.local, .env.production, .env.backup)](#multi-environment-envlocal-envproduction-envbackup)
+- [Multi-Environment (.env.local & .env.production)](#multi-environment-envlocal--envproduction)
 - [Menjalankan di Port Berbeda & Beda Environment](#menjalankan-di-port-berbeda--beda-environment)
 - [Data Referensi Terpusat](#data-referensi-terpusat)
 
@@ -87,9 +87,9 @@ Seluruh kredensial layanan diatur melalui file `.env`:
 
 ---
 
-## Multi-Environment (`.env.local`, `.env.production`, `.env.backup`)
+## Multi-Environment (`.env.local` & `.env.production`)
 
-Gunakan file environment terpisah agar konfigurasi development, production, dan cadangan tidak saling tertimpa:
+Gunakan dua file environment terpisah agar konfigurasi development dan production tidak saling tertimpa (simpan `.env.backup` hanya sebagai cadangan):
 
 <details>
 <summary><strong>Mode Local (Development)</strong></summary>
@@ -123,12 +123,13 @@ php artisan serve
 </details>
 
 <details>
-<summary><strong>Mode Backup / Cadangan</strong></summary>
+<summary><strong>Mode Backup / Cadangan (`.env.backup`)</strong></summary>
+
+Jika ingin memulihkan konfigurasi dari cadangan, salin ke `.env` atau `.env.local`:
 
 ```bash
 cp .env.backup .env
 php artisan config:clear
-php artisan serve
 ```
 
 </details>
@@ -169,15 +170,16 @@ npm run dev -- --port=5174
 
 > Jika memakai hasil `npm run build`, cukup jalankan `php artisan serve --port=8080` tanpa Vite dev server.
 
-### 3. Menjalankan Beberapa Environment Sekaligus via `--env`
+### 3. Menjalankan Beberapa Environment & Port Sekaligus via `--env`
 
-Pastikan tidak ada cache konfigurasi (`php artisan config:clear`), lalu jalankan masing-masing di terminal terpisah:
+Anda dapat langsung menjalankan `.env.local` dan `.env.production` di port berbeda tanpa perlu menyalin ke `.env` utama (pastikan `php artisan config:clear` sudah dijalankan agar tidak ada cache):
 
 ```bash
-php artisan --env=local serve --port=8000
-php artisan --env=production serve --port=8080
-php artisan --env=backup serve --port=8090
+php artisan --env=local serve --port=8001
+php artisan --env=production serve --port=8002
 ```
+
+> Untuk server production permanen (Nginx/Apache/Laragon), tetap salin `.env.production` menjadi `.env` lalu jalankan `npm run build` dan `php artisan config:cache`.
 
 ### 4. Laravel Octane *(Opsional untuk Server Production)*
 

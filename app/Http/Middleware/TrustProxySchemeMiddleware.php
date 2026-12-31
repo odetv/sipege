@@ -11,6 +11,15 @@ class TrustProxySchemeMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if (in_array($request->getHost(), ['localhost', '127.0.0.1'], true)) {
+            $root = $request->getSchemeAndHttpHost();
+            config(['app.url' => $root]);
+            URL::forceRootUrl($root);
+            if (!$request->isSecure()) {
+                config(['session.secure' => false]);
+            }
+        }
+
         $appUrl = (string) config('app.url');
         $cfVisitorHttps = str_contains(strtolower((string) $request->header('CF-Visitor', '')), '"https"');
 
