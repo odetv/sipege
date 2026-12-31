@@ -1,6 +1,9 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { useForm, router } from "@inertiajs/vue3";
+import agamaCatalog from "../../../../../database/data/agama_options.json";
+
+const agamaOptions = agamaCatalog.options || [];
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -1185,17 +1188,13 @@ async function copyKtpToDomisili() {
                                         clearProfileError('agama')
                                     "
                                 >
-                                    <option value="Islam">Islam</option>
-                                    <option value="Kristen Protestan">
-                                        Kristen Protestan
+                                    <option
+                                        v-for="opt in agamaOptions"
+                                        :key="opt"
+                                        :value="opt"
+                                    >
+                                        {{ opt }}
                                     </option>
-                                    <option value="Katolik">Katolik</option>
-                                    <option value="Hindu">Hindu</option>
-                                    <option value="Buddha">Buddha</option>
-                                    <option value="Khonghucu">
-                                        Khonghucu
-                                    </option>
-                                    <option value="Lainnya">Lainnya</option>
                                 </Select>
                                 <p
                                     v-if="getProfileError('agama')"

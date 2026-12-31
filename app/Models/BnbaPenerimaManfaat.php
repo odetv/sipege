@@ -17,50 +17,117 @@ class BnbaPenerimaManfaat extends Model
 
     protected $guarded = ['id'];
 
-    public const AGAMA_OPTIONS = [
-        'Islam',
-        'Kristen',
-        'Katolik',
-        'Hindu',
-        'Buddha',
-        'Konghucu',
-    ];
+    private static ?array $agamaCatalogCache = null;
+
+    /**
+     * Muat katalog agama terpusat dari database/data/agama_options.json.
+     *
+     * @return array{options: array<int, string>, synonyms: array<string, string>}
+     */
+    public static function agamaCatalog(): array
+    {
+        if (self::$agamaCatalogCache !== null) {
+            return self::$agamaCatalogCache;
+        }
+
+        $path = database_path('data/agama_options.json');
+        $decoded = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        self::$agamaCatalogCache = [
+            'options' => is_array($decoded['options'] ?? null) ? array_values($decoded['options']) : [],
+            'synonyms' => is_array($decoded['synonyms'] ?? null) ? $decoded['synonyms'] : [],
+        ];
+
+        return self::$agamaCatalogCache;
+    }
+
+    /**
+     * Daftar opsi agama standar dari file terpusat.
+     *
+     * @return array<int, string>
+     */
+    public static function agamaOptions(): array
+    {
+        return self::agamaCatalog()['options'];
+    }
+
+    /**
+     * Peta sinonim agama (alias lowercase => nilai standar) dari file terpusat.
+     *
+     * @return array<string, string>
+     */
+    public static function agamaSynonyms(): array
+    {
+        $map = [];
+        foreach (self::agamaCatalog()['synonyms'] as $alias => $target) {
+            if (is_string($target) && $target !== '') {
+                $map[mb_strtolower((string) $alias)] = $target;
+            }
+        }
+        return $map;
+    }
 
     public const STATUS_PENERIMA_OPTIONS = [
         'Aktif',
         'Nonaktif',
     ];
 
-    public const ALERGI_OPTIONS = [
-        'Nasi/Beras',
-        'Telur',
-        'Telur Puyuh',
-        'Daging Ayam',
-        'Hati Ayam',
-        'Daging Sapi',
-        'Ikan',
-        'Ikan Tongkol',
-        'Ikan Laut',
-        'Ikan Teri',
-        'Ikan Asin',
-        'Udang',
-        'Cumi-cumi',
-        'Kerang',
-        'Kepiting',
-        'Susu dan produk olahannya',
-        'Keju',
-        'Kedelai',
-        'Tahu',
-        'Tempe',
-        'Kacang Tanah',
-        'Kacang Kedelai',
-        'Kacang Almond',
-        'Kacang Mete',
-        'Kacang Hazelnut',
-        'Kacang Kenari',
-        'Kacang-kacangan lainnya',
-        'Gandum/Tepung Terigu',
-    ];
+    /**
+     * Cache in-memory katalog alergi dari database/data/alergi_options.json.
+     *
+     * @var array{options?: array<int, string>, synonyms?: array<string, array<int, string>>}|null
+     */
+    private static ?array $alergiCatalogCache = null;
+
+    /**
+     * Muat katalog alergi terpusat (1 sumber untuk backend & frontend).
+     *
+     * @return array{options: array<int, string>, synonyms: array<string, array<int, string>>}
+     */
+    public static function alergiCatalog(): array
+    {
+        if (self::$alergiCatalogCache !== null) {
+            return self::$alergiCatalogCache;
+        }
+
+        $path = database_path('data/alergi_options.json');
+        $decoded = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        self::$alergiCatalogCache = [
+            'options' => is_array($decoded['options'] ?? null) ? array_values($decoded['options']) : [],
+            'synonyms' => is_array($decoded['synonyms'] ?? null) ? $decoded['synonyms'] : [],
+        ];
+
+        return self::$alergiCatalogCache;
+    }
+
+    /**
+     * Daftar opsi alergi standar dari file terpusat.
+     *
+     * @return array<int, string>
+     */
+    public static function alergiOptions(): array
+    {
+        return self::alergiCatalog()['options'];
+    }
+
+    /**
+     * Peta sinonim alergi (alias lowercase => target utama) dari file terpusat.
+     *
+     * @return array<string, string>
+     */
+    public static function alergiSynonyms(): array
+    {
+        $map = [];
+        foreach (self::alergiCatalog()['synonyms'] as $alias => $targets) {
+            if (is_array($targets) && !empty($targets[0])) {
+                $map[mb_strtolower((string) $alias)] = (string) $targets[0];
+            } elseif (is_string($targets) && $targets !== '') {
+                $map[mb_strtolower((string) $alias)] = $targets;
+            }
+        }
+        return $map;
+    }
 
     protected static function booted(): void
     {
@@ -190,7 +257,7 @@ class BnbaPenerimaManfaat extends Model
 
         return [
             'satuan_label' => $satuanType === 'posyandu' ? 'Satuan Posyandu' : 'Satuan Pendidikan',
-            'agama_options' => self::AGAMA_OPTIONS,
+            'agama_options' => self::agamaOptions(),
             'status_penerima_options' => self::STATUS_PENERIMA_OPTIONS,
             'kelas_options' => $kelasOptions,
             'targets_by_sheet' => $targetsBySheet,
@@ -211,8 +278,8 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'nama', 'label' => 'Nama', 'width' => 185, 'type' => 'name', 'required' => true],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::alergiOptions()],
                 ['key' => 'hpht', 'label' => 'HPHT Hari Pertama Haid Terakhir (DD-MM-YYYY)', 'width' => 240, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
@@ -221,8 +288,8 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'nama', 'label' => 'Nama', 'width' => 185, 'type' => 'name', 'required' => true],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::alergiOptions()],
                 ['key' => 'nama_anak', 'label' => 'Nama Lengkap Anak', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_anak', 'label' => 'NIK Anak', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
                 ['key' => 'tanggal_lahir_anak', 'label' => 'Tanggal Lahir Anak (DD-MM-YYYY)', 'width' => 195, 'type' => 'date', 'required' => true, 'mono' => true],
@@ -233,8 +300,8 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'nama', 'label' => 'Nama', 'width' => 185, 'type' => 'name', 'required' => true],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::alergiOptions()],
                 ['key' => 'nama_ibu', 'label' => 'Nama Lengkap Ibu', 'width' => 180, 'type' => 'name', 'required' => true],
                 ['key' => 'nik_ibu', 'label' => 'NIK Ibu', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
                 ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
@@ -245,7 +312,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'jabatan', 'label' => 'Jabatan', 'width' => 150, 'type' => 'text'],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
                 ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true, 'locked' => true, 'default' => 'Nonaktif'],
             ],
             'guru', 'tenaga_kependidikan' => [
@@ -255,8 +322,8 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'jabatan', 'label' => 'Jabatan', 'width' => 150, 'type' => 'text'],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::alergiOptions()],
                 ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
             default => [
@@ -266,8 +333,8 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'kelas', 'label' => 'Kelas', 'width' => 130, 'type' => 'kelas', 'required' => true, 'options' => $kelasOptions, 'locked' => true, 'default' => $subKategori],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
-                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],
-                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::ALERGI_OPTIONS],
+                ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::agamaOptions()],
+                ['key' => 'alergi', 'label' => 'Alergi', 'width' => 165, 'type' => 'alergi', 'options' => self::alergiOptions()],
                 ['key' => 'nama_orang_tua', 'label' => 'Nama Orang Tua/Wali', 'width' => 185, 'type' => 'name'],
                 ['key' => 'status_penerima', 'label' => 'Status Penerima', 'width' => 175, 'type' => 'status_penerima', 'required' => true, 'options' => self::STATUS_PENERIMA_OPTIONS, 'center' => true],
             ],
@@ -383,99 +450,16 @@ class BnbaPenerimaManfaat extends Model
         }
 
         $optionMap = [];
-        foreach (self::ALERGI_OPTIONS as $opt) {
+        foreach (self::alergiOptions() as $opt) {
             $optionMap[mb_strtolower($opt)] = $opt;
         }
 
-        $synonymMap = [
-            'nasi' => 'Nasi/Beras',
-            'beras' => 'Nasi/Beras',
-            'telor' => 'Telur',
-            'telo' => 'Telur',
-            'telur ayam' => 'Telur',
-            'telor ayam' => 'Telur',
-            'putih telur' => 'Telur',
-            'kuning telur' => 'Telur',
-            'puyuh' => 'Telur Puyuh',
-            'telor puyuh' => 'Telur Puyuh',
-            'ayam' => 'Daging Ayam',
-            'ati' => 'Hati Ayam',
-            'hati' => 'Hati Ayam',
-            'ampela' => 'Hati Ayam',
-            'ati ampela' => 'Hati Ayam',
-            'sapi' => 'Daging Sapi',
-            'beef' => 'Daging Sapi',
-            'iwak' => 'Ikan',
-            'lele' => 'Ikan',
-            'nila' => 'Ikan',
-            'patin' => 'Ikan',
-            'mujair' => 'Ikan',
-            'gurame' => 'Ikan',
-            'bandeng' => 'Ikan',
-            'tongkol' => 'Ikan Tongkol',
-            'pindang' => 'Ikan Tongkol',
-            'tuna' => 'Ikan Laut',
-            'cakalang' => 'Ikan Laut',
-            'kembung' => 'Ikan Laut',
-            'salmon' => 'Ikan Laut',
-            'teri' => 'Ikan Teri',
-            'gereh' => 'Ikan Asin',
-            'jambal' => 'Ikan Asin',
-            'ebi' => 'Udang',
-            'rebon' => 'Udang',
-            'lobster' => 'Udang',
-            'cumi' => 'Cumi-cumi',
-            'cumi2' => 'Cumi-cumi',
-            'sotong' => 'Cumi-cumi',
-            'gurita' => 'Cumi-cumi',
-            'kupang' => 'Kerang',
-            'tiram' => 'Kerang',
-            'rajungan' => 'Kepiting',
-            'susu' => 'Susu dan produk olahannya',
-            'milk' => 'Susu dan produk olahannya',
-            'laktosa' => 'Susu dan produk olahannya',
-            'lactose' => 'Susu dan produk olahannya',
-            'dairy' => 'Susu dan produk olahannya',
-            'yogurt' => 'Susu dan produk olahannya',
-            'yoghurt' => 'Susu dan produk olahannya',
-            'mentega' => 'Susu dan produk olahannya',
-            'butter' => 'Susu dan produk olahannya',
-            'susu sapi' => 'Susu dan produk olahannya',
-            'cheese' => 'Keju',
-            'cheddar' => 'Keju',
-            'mozzarella' => 'Keju',
-            'kedele' => 'Kedelai',
-            'soy' => 'Kedelai',
-            'soya' => 'Kedelai',
-            'kecap' => 'Kedelai',
-            'tofu' => 'Tahu',
-            'kacang' => 'Kacang Tanah',
-            'selai kacang' => 'Kacang Tanah',
-            'pecel' => 'Kacang Tanah',
-            'almon' => 'Kacang Almond',
-            'almond' => 'Kacang Almond',
-            'mete' => 'Kacang Mete',
-            'mede' => 'Kacang Mete',
-            'jambu mete' => 'Kacang Mete',
-            'hazelnut' => 'Kacang Hazelnut',
-            'kenari' => 'Kacang Kenari',
-            'walnut' => 'Kacang Kenari',
-            'edamame' => 'Kacang-kacangan lainnya',
-            'kacang hijau' => 'Kacang-kacangan lainnya',
-            'kacang merah' => 'Kacang-kacangan lainnya',
-            'gluten' => 'Gandum/Tepung Terigu',
-            'gandum' => 'Gandum/Tepung Terigu',
-            'terigu' => 'Gandum/Tepung Terigu',
-            'tepung' => 'Gandum/Tepung Terigu',
-            'roti' => 'Gandum/Tepung Terigu',
-            'mie' => 'Gandum/Tepung Terigu',
-            'pasta' => 'Gandum/Tepung Terigu',
-        ];
+        $synonymMap = self::alergiSynonyms();
 
         // Lindungi opsi resmi yang mengandung "/" atau "dan" sebelum dipecah multi-separator
         $protected = $text;
         $placeholders = [];
-        foreach (self::ALERGI_OPTIONS as $opt) {
+        foreach (self::alergiOptions() as $opt) {
             if (str_contains($opt, '/') || preg_match('/\s+dan\s+/i', $opt)) {
                 $key = '__ALRG_' . count($placeholders) . '__';
                 $replaced = str_ireplace($opt, $key, $protected);
@@ -658,7 +642,7 @@ class BnbaPenerimaManfaat extends Model
             return in_array(strtoupper($val), ['L', 'P'], true) ? null : 'Jenis kelamin wajib L atau P';
         }
         if ($type === 'agama') {
-            $opts = $col['options'] ?? self::AGAMA_OPTIONS;
+            $opts = $col['options'] ?? self::agamaOptions();
             return in_array($val, $opts, true) ? null : 'Agama tidak sesuai daftar';
         }
         if ($type === 'status_penerima') {
@@ -670,7 +654,7 @@ class BnbaPenerimaManfaat extends Model
             return (empty($opts) || in_array($val, $opts, true)) ? null : 'Kelas tidak sesuai sub-kategori KPM';
         }
         if ($type === 'alergi') {
-            $opts = $col['options'] ?? self::ALERGI_OPTIONS;
+            $opts = $col['options'] ?? self::alergiOptions();
             $optionLowerSet = [];
             foreach ($opts as $opt) {
                 $optionLowerSet[mb_strtolower($opt)] = true;

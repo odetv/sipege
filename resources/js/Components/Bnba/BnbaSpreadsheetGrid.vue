@@ -4,6 +4,8 @@ import { router } from "@inertiajs/vue3";
 import { registerPopstateGuard } from "@/Services/formNavigationGuard";
 import axios from "axios";
 import ExcelJS from "exceljs";
+import alergiCatalog from "../../../../database/data/alergi_options.json";
+import agamaCatalog from "../../../../database/data/agama_options.json";
 import {
     Plus,
     Trash2,
@@ -398,13 +400,16 @@ function normalizeGender(val) {
 function normalizeAgama(val, options = []) {
     const v = String(val || "").trim().toLowerCase();
     if (!v) return "";
-    for (const opt of options) {
+    const opts = options && options.length > 0 ? options : agamaCatalog.options || [];
+    for (const opt of opts) {
         if (opt.toLowerCase() === v) return opt;
     }
-    if (v.includes("protestan") || v.includes("kristen")) return "Kristen";
-    if (v.includes("katolik")) return "Katolik";
-    if (v.includes("budha") || v.includes("buddha")) return "Buddha";
-    if (v.includes("konghucu") || v.includes("khonghucu")) return "Konghucu";
+    const synonyms = agamaCatalog.synonyms || {};
+    if (synonyms[v]) return synonyms[v];
+    if (v.includes("protestan") || v.includes("kristen")) return synonyms.kristen || "Kristen Protestan";
+    if (v.includes("katolik")) return synonyms.katolik || "Katolik";
+    if (v.includes("budha") || v.includes("buddha")) return synonyms.budha || "Buddha";
+    if (v.includes("konghucu") || v.includes("khonghucu")) return synonyms.konghucu || "Khonghucu";
     return "";
 }
 
@@ -1118,113 +1123,7 @@ function parseAlergiTokens(raw, options = []) {
 const ALERGI_NOISE_PREFIX_RE =
     /^(alergi|pantangan|tidak\s+makan|tidak\s+boleh|tdk\s+makan|ga\s+bisa\s+makan|gabisa\s+makan|gak\s+boleh|gk\s+boleh|sensitif|intoleransi|anti)\s+/i;
 
-const ALERGI_SYNONYM_MAP = {
-    nasi: ["Nasi/Beras"],
-    beras: ["Nasi/Beras"],
-    padi: ["Nasi/Beras"],
-    telor: ["Telur"],
-    telo: ["Telur"],
-    "telur ayam": ["Telur"],
-    "telor ayam": ["Telur"],
-    "putih telur": ["Telur"],
-    "kuning telur": ["Telur"],
-    ceplok: ["Telur"],
-    dadar: ["Telur"],
-    puyuh: ["Telur Puyuh"],
-    "telor puyuh": ["Telur Puyuh"],
-    ayam: ["Daging Ayam"],
-    "ayam broiler": ["Daging Ayam"],
-    "ayam kampung": ["Daging Ayam"],
-    ati: ["Hati Ayam"],
-    hati: ["Hati Ayam"],
-    ampela: ["Hati Ayam"],
-    "ati ampela": ["Hati Ayam"],
-    sapi: ["Daging Sapi"],
-    daging: ["Daging Sapi", "Daging Ayam"],
-    beef: ["Daging Sapi"],
-    iwak: ["Ikan"],
-    lele: ["Ikan"],
-    nila: ["Ikan"],
-    patin: ["Ikan"],
-    mujair: ["Ikan"],
-    gurame: ["Ikan"],
-    bandeng: ["Ikan"],
-    tongkol: ["Ikan Tongkol"],
-    pindang: ["Ikan Tongkol"],
-    tuna: ["Ikan Laut", "Ikan"],
-    cakalang: ["Ikan Laut", "Ikan"],
-    kembung: ["Ikan Laut", "Ikan"],
-    salmon: ["Ikan Laut", "Ikan"],
-    teri: ["Ikan Teri"],
-    gereh: ["Ikan Asin"],
-    jambal: ["Ikan Asin"],
-    ebi: ["Udang"],
-    rebon: ["Udang"],
-    lobster: ["Udang"],
-    cumi: ["Cumi-cumi"],
-    cumi2: ["Cumi-cumi"],
-    sotong: ["Cumi-cumi"],
-    gurita: ["Cumi-cumi"],
-    kupang: ["Kerang"],
-    tiram: ["Kerang"],
-    simping: ["Kerang"],
-    remis: ["Kerang"],
-    rajungan: ["Kepiting"],
-    yuyu: ["Kepiting"],
-    seafood: ["Udang", "Cumi-cumi", "Kerang", "Kepiting", "Ikan Laut"],
-    "makanan laut": ["Udang", "Cumi-cumi", "Kerang", "Kepiting", "Ikan Laut"],
-    susu: ["Susu dan produk olahannya"],
-    milk: ["Susu dan produk olahannya"],
-    laktosa: ["Susu dan produk olahannya"],
-    lactose: ["Susu dan produk olahannya"],
-    dairy: ["Susu dan produk olahannya"],
-    yogurt: ["Susu dan produk olahannya"],
-    yoghurt: ["Susu dan produk olahannya"],
-    mentega: ["Susu dan produk olahannya"],
-    butter: ["Susu dan produk olahannya"],
-    "susu sapi": ["Susu dan produk olahannya"],
-    cheese: ["Keju"],
-    cheddar: ["Keju"],
-    mozzarella: ["Keju"],
-    kedele: ["Kedelai"],
-    soy: ["Kedelai"],
-    soya: ["Kedelai"],
-    kecap: ["Kedelai"],
-    tofu: ["Tahu"],
-    kacang: ["Kacang Tanah", "Kacang-kacangan lainnya"],
-    "selai kacang": ["Kacang Tanah"],
-    pecel: ["Kacang Tanah"],
-    almon: ["Kacang Almond"],
-    almond: ["Kacang Almond"],
-    mete: ["Kacang Mete"],
-    mede: ["Kacang Mete"],
-    "jambu mete": ["Kacang Mete"],
-    hazelnut: ["Kacang Hazelnut"],
-    kenari: ["Kacang Kenari"],
-    walnut: ["Kacang Kenari"],
-    edamame: ["Kacang-kacangan lainnya", "Kedelai"],
-    "kacang hijau": ["Kacang-kacangan lainnya"],
-    "kacang merah": ["Kacang-kacangan lainnya"],
-    gluten: ["Gandum/Tepung Terigu"],
-    gandum: ["Gandum/Tepung Terigu"],
-    terigu: ["Gandum/Tepung Terigu"],
-    tepung: ["Gandum/Tepung Terigu"],
-    roti: ["Gandum/Tepung Terigu"],
-    mie: ["Gandum/Tepung Terigu"],
-    mi: ["Gandum/Tepung Terigu"],
-    sosis: ["Daging Ayam", "Daging Sapi"],
-    nugget: ["Daging Ayam", "Gandum/Tepung Terigu"],
-    nuget: ["Daging Ayam", "Gandum/Tepung Terigu"],
-    bakso: ["Daging Sapi", "Daging Ayam"],
-    kornet: ["Daging Sapi"],
-    saos: ["Kedelai"],
-    saus: ["Kedelai"],
-    coklat: ["Susu dan produk olahannya", "Kacang-kacangan lainnya"],
-    cokelat: ["Susu dan produk olahannya", "Kacang-kacangan lainnya"],
-    cocoa: ["Susu dan produk olahannya"],
-    kakao: ["Susu dan produk olahannya"],
-    pasta: ["Gandum/Tepung Terigu"],
-};
+const ALERGI_SYNONYM_MAP = alergiCatalog.synonyms || {};
 
 function stripAlergiNoise(raw) {
     let s = String(raw ?? "").trim().replace(/\s+/g, " ");

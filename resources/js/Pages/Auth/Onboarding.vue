@@ -2,6 +2,9 @@
 import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from "vue";
 import { Head, Link, useForm, router } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
+import agamaCatalog from "../../../../database/data/agama_options.json";
+
+const agamaOptions = agamaCatalog.options || [];
 import AccountMenuDropdown from "@/Components/AccountMenuDropdown.vue";
 import Button from "@/Components/ui/Button.vue";
 import Input from "@/Components/ui/Input.vue";
@@ -1485,17 +1488,13 @@ function submit() {
                                             clearFieldError('agama')
                                         "
                                     >
-                                        <option value="Islam">Islam</option>
-                                        <option value="Kristen Protestan">
-                                            Kristen Protestan
+                                        <option
+                                            v-for="opt in agamaOptions"
+                                            :key="opt"
+                                            :value="opt"
+                                        >
+                                            {{ opt }}
                                         </option>
-                                        <option value="Katolik">Katolik</option>
-                                        <option value="Hindu">Hindu</option>
-                                        <option value="Buddha">Buddha</option>
-                                        <option value="Khonghucu">
-                                            Khonghucu
-                                        </option>
-                                        <option value="Lainnya">Lainnya</option>
                                     </Select>
                                     <p
                                         v-if="getFieldError('agama')"

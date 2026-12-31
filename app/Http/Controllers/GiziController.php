@@ -1361,16 +1361,16 @@ class GiziController extends Controller
             return 'Kepiting';
         }
         if ($this->matchAllergenKeywords($nl, ['cumi', 'cumi-cumi', 'squid', 'sotong', 'gurita', 'octopus'])) {
-            return 'Cumi-cumi';
+            return 'Cumi-Cumi';
         }
         if ($this->matchAllergenKeywords($nl, ['kerang', 'clam', 'mussel', 'scallop', 'tiram', 'remis', 'kupang'])) {
             return 'Kerang';
         }
         if ($this->matchAllergenKeywords($nl, ['ikan', 'fish', 'tuna', 'bandeng', 'belut', 'lele', 'gurame', 'gurami', 'nila', 'kakap', 'tenggiri', 'kembung', 'pindang', 'dori', 'salmon', 'patin', 'bawal', 'cakalang', 'mujair', 'ikan mas', 'gabus'])) {
-            return 'Ikan';
+            return 'Ikan Laut';
         }
         if ($this->matchAllergenKeywords($nl, ['susu', 'milk', 'dairy', 'laktosa', 'yogurt', 'yoghurt', 'butter', 'mentega', 'krim', 'cream', 'lactogen', 'sgm'])) {
-            return 'Susu dan produk olahannya';
+            return 'Susu Sapi';
         }
         if ($this->matchAllergenKeywords($nl, ['keju', 'cheese', 'cheddar', 'mozzarella', 'parmesan'])) {
             return 'Keju';
@@ -1388,7 +1388,7 @@ class GiziController extends Controller
             return 'Tempe';
         }
         if ($this->matchAllergenKeywords($nl, ['kedelai', 'soy', 'soya', 'tauco', 'kecap', 'edamame'])) {
-            return 'Kedelai';
+            return 'Kacang Kedelai';
         }
         if ($this->matchAllergenKeywords($nl, ['almond', 'badam', 'kacang almond'])) {
             return 'Kacang Almond';
@@ -1403,13 +1403,13 @@ class GiziController extends Controller
             return 'Kacang Kenari';
         }
         if ($this->matchAllergenKeywords($nl, ['kacang merah', 'kacang hijau', 'kacang polong', 'kacang tolo', 'pistachio', 'macadamia', 'kacang'])) {
-            return 'Kacang-kacangan lainnya';
+            return 'Kacang-Kacangan';
         }
         if ($this->matchAllergenKeywords($nl, ['gandum', 'terigu', 'roti', 'biskuit', 'mie', 'bakmi', 'pasta', 'spageti', 'spaghetti', 'makaroni', 'tepung terigu'])) {
-            return 'Gandum/Tepung Terigu';
+            return 'Tepung Terigu';
         }
         if ($this->matchAllergenKeywords($nl, ['gluten', 'seitan'])) {
-            return 'Gluten';
+            return 'Gandum';
         }
         if ($this->matchAllergenKeywords($nl, ['wijen', 'sesame', 'tahini', 'biji wijen'])) {
             return 'Wijen';
@@ -1421,7 +1421,7 @@ class GiziController extends Controller
             return 'Daging Sapi';
         }
         if ($this->matchAllergenKeywords($nl, ['cokelat', 'coklat', 'kakao', 'cocoa', 'chocolate'])) {
-            return 'Cokelat/Kakao';
+            return 'Coklat';
         }
         if ($this->matchAllergenKeywords($nl, ['madu', 'honey'])) {
             return 'Madu';

@@ -52,16 +52,43 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $exceptions->render(function (\Throwable $e, Request $request) {
+            $detectAffectedServices = static function (string $primaryService): array {
+                $services = [$primaryService];
+
+                $r2Key = trim((string) (config('filesystems.disks.r2.key') ?: env('R2_ACCESS_KEY_ID', '')));
+                $r2Secret = trim((string) (config('filesystems.disks.r2.secret') ?: env('R2_SECRET_ACCESS_KEY', '')));
+                $r2Bucket = trim((string) (config('filesystems.disks.r2.bucket') ?: env('R2_BUCKET', '')));
+                $r2Endpoint = trim((string) (config('filesystems.disks.r2.endpoint') ?: env('R2_ENDPOINT', '') ?: env('R2_ACCOUNT_ID', '')));
+                if ($r2Key === '' || $r2Secret === '' || $r2Bucket === '' || $r2Endpoint === '') {
+                    $services[] = 'Penyimpanan Cloud (Storage)';
+                }
+
+                $mailHost = trim((string) (config('mail.mailers.smtp.host') ?: env('MAIL_HOST', '')));
+                if ($mailHost === '' || $mailHost === '127.0.0.1') {
+                    $services[] = 'Layanan Email';
+                }
+
+                $fsId = trim((string) (config('services.fatsecret.client_id') ?: env('FATSECRET_CLIENT_ID', '')));
+                $fsSecret = trim((string) (config('services.fatsecret.client_secret') ?: env('FATSECRET_CLIENT_SECRET', '')));
+                if ($fsId === '' || $fsSecret === '') {
+                    $services[] = 'FatSecret API';
+                }
+
+                $geminiKey = trim((string) (config('services.gemini.api_key') ?: env('GEMINI_API_KEY', '')));
+                $openaiKey = trim((string) env('OPENAI_API_KEY', ''));
+                $aiKey = trim((string) env('AI_API_KEY', ''));
+                if ($geminiKey === '' && $openaiKey === '' && $aiKey === '') {
+                    $services[] = 'Layanan AI';
+                }
+
+                return array_values(array_unique($services));
+            };
+
             if ($e instanceof \Illuminate\Encryption\MissingAppKeyException) {
-                $payload = [
-                    'badge' => 'Konfigurasi .env Belum Lengkap',
-                    'title' => 'Kunci Enkripsi (APP_KEY) Belum Diatur',
-                    'message' => 'Aplikasi belum dapat dijalankan karena variabel APP_KEY pada berkas .env masih kosong atau belum dibuat.',
-                    'hint' => 'Buka terminal di folder proyek lalu jalankan: php artisan key:generate',
-                ];
+                $services = $detectAffectedServices('Keamanan Aplikasi');
                 return ($request->is('api/*') || $request->expectsJson())
-                    ? response()->json(['message' => $payload['message'], 'code' => 'ENV_APP_KEY_MISSING'], 503)
-                    : response()->view('errors.env-not-ready', $payload, 503);
+                    ? response()->json(['message' => 'Layanan sedang mengalami gangguan sementara.', 'services' => $services, 'code' => 'SERVICE_UNAVAILABLE'], 503)
+                    : response()->view('errors.env-not-ready', ['services' => $services], 503);
             }
 
             if ($e instanceof \Illuminate\Database\QueryException || $e instanceof \PDOException) {
@@ -70,57 +97,33 @@ return Application::configure(basePath: dirname(__DIR__))
                 $dbName = trim((string) config('database.connections.' . config('database.default', 'pgsql') . '.database', ''));
                 $dbUser = trim((string) config('database.connections.' . config('database.default', 'pgsql') . '.username', ''));
 
-                $isConnectionOrConfigError = false;
-                $title = 'Koneksi Database Belum Tersedia';
-                $message = 'Aplikasi belum dapat terhubung ke server database sesuai konfigurasi pada berkas .env.';
-                $hint = 'Periksa kembali pengaturan DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, dan DB_PASSWORD pada berkas .env.';
-
-                if ($dbHost === '' || $dbName === '' || $dbUser === '') {
-                    $isConnectionOrConfigError = true;
-                    $title = 'Konfigurasi Database (.env) Masih Kosong';
-                    $message = 'Variabel koneksi database (DB_HOST, DB_DATABASE, atau DB_USERNAME) pada berkas .env belum diisi.';
-                    $hint = 'Lengkapi variabel database pada berkas .env lalu muat ulang halaman ini.';
-                } elseif (
-                    str_contains($rawMsg, 'could not translate host name') ||
-                    str_contains($rawMsg, 'name or service not known') ||
-                    str_contains($rawMsg, 'connection refused') ||
-                    str_contains($rawMsg, 'connection timed out') ||
-                    str_contains($rawMsg, 'sqlstate[08006]') ||
-                    str_contains($rawMsg, 'no such host')
-                ) {
-                    $isConnectionOrConfigError = true;
-                    $title = 'Server Database Tidak Dapat Dijangkau';
-                    $message = 'Aplikasi gagal menghubungi server database. Pastikan alamat DB_HOST, DB_PORT, dan koneksi jaringan dalam kondisi aktif.';
-                } elseif (
-                    str_contains($rawMsg, 'password authentication failed') ||
-                    str_contains($rawMsg, 'access denied') ||
-                    str_contains($rawMsg, 'sqlstate[28p01]')
-                ) {
-                    $isConnectionOrConfigError = true;
-                    $title = 'Autentikasi Database Ditolak';
-                    $message = 'Username atau kata sandi database pada berkas .env tidak sesuai.';
-                } elseif (
-                    str_contains($rawMsg, 'undefined table') ||
-                    str_contains($rawMsg, 'base table or view not found') ||
-                    str_contains($rawMsg, 'sqlstate[42p01]') ||
-                    str_contains($rawMsg, 'sqlstate[42s02]')
-                ) {
-                    $isConnectionOrConfigError = true;
-                    $title = 'Tabel Database Belum Dimigrasi';
-                    $message = 'Koneksi ke database berhasil, tetapi struktur tabel aplikasi belum tersedia.';
-                    $hint = 'Jalankan perintah php artisan migrate pada terminal server.';
-                }
+                $isConnectionOrConfigError = ($dbHost === '' || $dbName === '' || $dbUser === '')
+                    || str_contains($rawMsg, 'could not translate host name')
+                    || str_contains($rawMsg, 'name or service not known')
+                    || str_contains($rawMsg, 'connection refused')
+                    || str_contains($rawMsg, 'connection timed out')
+                    || str_contains($rawMsg, 'could not connect to server')
+                    || str_contains($rawMsg, 'server closed the connection unexpectedly')
+                    || str_contains($rawMsg, 'ssl connection has been closed unexpectedly')
+                    || str_contains($rawMsg, 'connection reset by peer')
+                    || str_contains($rawMsg, 'the database system is starting up')
+                    || str_contains($rawMsg, 'sqlstate[08006]')
+                    || str_contains($rawMsg, 'sqlstate[08001]')
+                    || str_contains($rawMsg, 'sqlstate[57p03]')
+                    || str_contains($rawMsg, 'no such host')
+                    || str_contains($rawMsg, 'password authentication failed')
+                    || str_contains($rawMsg, 'access denied')
+                    || str_contains($rawMsg, 'sqlstate[28p01]')
+                    || str_contains($rawMsg, 'undefined table')
+                    || str_contains($rawMsg, 'base table or view not found')
+                    || str_contains($rawMsg, 'sqlstate[42p01]')
+                    || str_contains($rawMsg, 'sqlstate[42s02]');
 
                 if ($isConnectionOrConfigError) {
-                    $payload = [
-                        'badge' => 'Status Koneksi & .env',
-                        'title' => $title,
-                        'message' => $message,
-                        'hint' => $hint,
-                    ];
+                    $services = $detectAffectedServices('Database');
                     return ($request->is('api/*') || $request->expectsJson())
-                        ? response()->json(['message' => $message, 'code' => 'ENV_DB_NOT_READY'], 503)
-                        : response()->view('errors.env-not-ready', $payload, 503);
+                        ? response()->json(['message' => 'Layanan sedang mengalami gangguan sementara.', 'services' => $services, 'code' => 'SERVICE_UNAVAILABLE'], 503)
+                        : response()->view('errors.env-not-ready', ['services' => $services], 503);
                 }
             }
 

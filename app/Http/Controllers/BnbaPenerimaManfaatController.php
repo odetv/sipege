@@ -2352,22 +2352,29 @@ class BnbaPenerimaManfaatController extends Controller
     private function normalizeAgama(string $val): ?string
     {
         $lower = mb_strtolower(trim($val));
-        foreach (BnbaPenerimaManfaat::AGAMA_OPTIONS as $opt) {
+        if ($lower === '') {
+            return null;
+        }
+        foreach (BnbaPenerimaManfaat::agamaOptions() as $opt) {
             if (mb_strtolower($opt) === $lower) {
                 return $opt;
             }
         }
+        $synonyms = BnbaPenerimaManfaat::agamaSynonyms();
+        if (isset($synonyms[$lower])) {
+            return $synonyms[$lower];
+        }
         if (str_contains($lower, 'protestan') || str_contains($lower, 'kristen')) {
-            return 'Kristen';
+            return $synonyms['kristen'] ?? 'Kristen Protestan';
         }
         if (str_contains($lower, 'katolik')) {
-            return 'Katolik';
+            return $synonyms['katolik'] ?? 'Katolik';
         }
         if (str_contains($lower, 'budha') || str_contains($lower, 'buddha')) {
-            return 'Buddha';
+            return $synonyms['budha'] ?? 'Buddha';
         }
         if (str_contains($lower, 'konghucu') || str_contains($lower, 'khonghucu')) {
-            return 'Konghucu';
+            return $synonyms['konghucu'] ?? 'Khonghucu';
         }
         return null;
     }

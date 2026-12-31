@@ -1,0 +1,26 @@
+{
+    "options": [
+        "Islam",
+        "Kristen Protestan",
+        "Katolik",
+        "Hindu",
+        "Buddha",
+        "Khonghucu",
+        "Lainnya"
+    ],
+    "synonyms": {
+        "islam": "Islam",
+        "muslim": "Islam",
+        "kristen": "Kristen Protestan",
+        "protestan": "Kristen Protestan",
+        "kristen protestan": "Kristen Protestan",
+        "katolik": "Katolik",
+        "kristen katolik": "Katolik",
+        "hindu": "Hindu",
+        "budha": "Buddha",
+        "buddha": "Buddha",
+        "konghucu": "Khonghucu",
+        "khonghucu": "Khonghucu",
+        "lainnya": "Lainnya"
+    }
+}

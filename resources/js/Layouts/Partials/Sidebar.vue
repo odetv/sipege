@@ -1118,15 +1118,15 @@ function closeMobile() {
                                     :href="route('penerima-manfaat.daftar-kpm')"
                                     :title="kpmWarningTooltip || 'Daftar KPM'"
                                     :class="[
-                                        'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        'flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                         isDaftarKpmActive
                                             ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                     ]"
                                 >
-                                    <div class="flex items-center gap-2 min-w-0">
+                                    <div class="flex items-center gap-2 shrink-0">
                                         <Users class="h-3.5 w-3.5 shrink-0" />
-                                        <span class="whitespace-normal leading-snug break-words">Daftar KPM</span>
+                                        <span class="whitespace-nowrap">Daftar KPM</span>
                                     </div>
                                     <span
                                         v-if="isKpmEmpty"
@@ -1165,15 +1165,15 @@ function closeMobile() {
                                     :href="route('penerima-manfaat.bnba.index')"
                                     :title="bnbaWarningTooltip || 'Daftar BNBA'"
                                     :class="[
-                                        'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        'flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                         isDaftarBnbaActive
                                             ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                     ]"
                                 >
-                                    <div class="flex items-center gap-2 min-w-0">
+                                    <div class="flex items-center gap-2 shrink-0">
                                         <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                                        <span class="whitespace-normal leading-snug break-words">Daftar BNBA</span>
+                                        <span class="whitespace-nowrap">Daftar BNBA</span>
                                     </div>
                                     <span
                                         v-if="bnbaWarningCount > 0"

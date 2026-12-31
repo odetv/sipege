@@ -10,6 +10,7 @@ import "@fontsource/roboto-condensed/700.css";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { router } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
+import { ALERGI_OPTIONS } from "@/Services/penerimaManfaatConfig";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -736,31 +737,10 @@ const availableAllergiesList = computed(() => {
     detectedAlergiList.value.forEach((a) => {
         if (a && typeof a === "string" && a.trim()) set.add(a.trim());
     });
-    // 2. Dari standar opsi alergen umum
-    const standardAllergens = [
-        "Telur",
-        "Daging Ayam",
-        "Udang",
-        "Santan",
-        "Kacang Tanah",
-        "Hati Ayam",
-        "Mie",
-        "Ikan Tongkol",
-        "Ikan Teri",
-        "Susu dan produk olahannya",
-        "Telur Puyuh",
-        "Saos",
-        "Cokelat/Kakao",
-        "Sosis",
-        "Nugget",
-        "Minuman Kemasan",
-        "Jamur",
-        "Ikan Laut",
-        "Nasi/Beras",
-        "Ikan Asin",
-        "Daging Sapi",
-    ];
-    standardAllergens.forEach((a) => set.add(a));
+    // 2. Dari daftar opsi alergi terpusat (database/data/alergi_options.json)
+    ALERGI_OPTIONS.forEach((opt) => {
+        if (opt?.value) set.add(opt.value);
+    });
     // 3. Tambahan custom yang pernah diinput
     Object.keys(manualAllergyConfigs.value).forEach((a) => {
         if (a && typeof a === "string" && a.trim()) set.add(a.trim());
