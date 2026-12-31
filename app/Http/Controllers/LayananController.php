@@ -55,7 +55,7 @@ class LayananController extends Controller
             $savedConfigs[$cfg->provider] = [
                 'id' => $cfg->id,
                 'provider' => $cfg->provider,
-                'api_key' => '',
+                'api_key' => (string) ($cfg->api_key ?? ''),
                 'api_key_masked' => self::maskSecret($cfg->api_key),
                 'has_api_key' => !empty($cfg->api_key),
                 'model' => $cfg->model,
@@ -63,8 +63,32 @@ class LayananController extends Controller
                 'status_koneksi' => $cfg->status_koneksi,
                 'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($cfg->last_tested_at),
                 'pesan_koneksi' => $cfg->pesan_koneksi,
+                'config_source' => !empty($cfg->api_key) ? 'db' : 'env',
                 'usage' => AiResiduService::getUsageStatsForProvider($cfg->provider, $cfg),
             ];
+        }
+
+        $envAiFallbacks = [
+            'gemini' => trim((string) env('GEMINI_API_KEY', '')),
+            'openai' => trim((string) env('OPENAI_API_KEY', '')),
+        ];
+        foreach ($envAiFallbacks as $envProv => $envKey) {
+            if ($envKey !== '' && empty($savedConfigs[$envProv]['has_api_key'])) {
+                $savedConfigs[$envProv] = [
+                    'id' => $savedConfigs[$envProv]['id'] ?? null,
+                    'provider' => $envProv,
+                    'api_key' => $envKey,
+                    'api_key_masked' => self::maskSecret($envKey),
+                    'has_api_key' => true,
+                    'model' => $savedConfigs[$envProv]['model'] ?? 'auto',
+                    'is_active' => $envProv === 'gemini' ? true : (bool) ($savedConfigs[$envProv]['is_active'] ?? false),
+                    'status_koneksi' => $savedConfigs[$envProv]['status_koneksi'] ?? 'belum_dites',
+                    'last_tested_at' => $savedConfigs[$envProv]['last_tested_at'] ?? null,
+                    'pesan_koneksi' => $savedConfigs[$envProv]['pesan_koneksi'] ?? 'Diambil dari variabel .env',
+                    'config_source' => 'env',
+                    'usage' => AiResiduService::getUsageStatsForProvider($envProv, $apiConfigsByProvider[$envProv] ?? null),
+                ];
+            }
         }
 
         $activeProvider = 'gemini';
@@ -137,43 +161,19 @@ class LayananController extends Controller
         $rawUser = (string) ($dbConfig['username'] ?? '');
         $maskedUser = strlen($rawUser) > 10 ? substr($rawUser, 0, 8) . '...' . substr($rawUser, -4) : $rawUser;
 
-        // Ambil konfigurasi tersimpan untuk Lokal & Cloud
-        $dbConfigFile = storage_path('app/database_config.json');
-        $savedDbConfig = [];
-        if (file_exists($dbConfigFile)) {
-            $savedDbConfig = json_decode(file_get_contents($dbConfigFile), true) ?: [];
-        }
-
-        $currentEnvHost = (string) ($dbConfig['host'] ?? '127.0.0.1');
-        $isCurrentLocal = in_array(strtolower($currentEnvHost), ['127.0.0.1', 'localhost', '::1', 'db']);
-
-        $cloudConfig = $savedDbConfig['cloud'] ?? [
+        // Ambil konfigurasi Cloud langsung dari .env (tanpa file JSON hardcode)
+        $cloudConfig = [
             'driver' => $dbDefault,
-            'host' => (string) ($dbConfig['host'] ?? ''),
-            'port' => (int) ($dbConfig['port'] ?? 6543),
-            'database' => (string) ($dbConfig['database'] ?? 'postgres'),
-            'username' => (string) ($dbConfig['username'] ?? ''),
-            'password' => (string) ($dbConfig['password'] ?? ''),
+            'host' => (string) ($dbConfig['host'] ?? env('DB_HOST', '')),
+            'port' => (int) ($dbConfig['port'] ?? env('DB_PORT', 6543)),
+            'database' => (string) ($dbConfig['database'] ?? env('DB_DATABASE', 'postgres')),
+            'username' => (string) ($dbConfig['username'] ?? env('DB_USERNAME', '')),
+            'password' => (string) ($dbConfig['password'] ?? env('DB_PASSWORD', '')),
             'sslmode' => (string) ($dbConfig['sslmode'] ?? 'prefer'),
         ];
-        $cloudConfig['password'] = DatabaseConfigService::decryptSecret((string) ($cloudConfig['password'] ?? ''));
 
-        $localConfig = $savedDbConfig['local'] ?? [
-            'driver' => 'pgsql',
-            'host' => '127.0.0.1',
-            'port' => 5432,
-            'database' => 'sipege',
-            'username' => 'postgres',
-            'password' => '',
-            'sslmode' => 'prefer',
-        ];
-        $localConfig['password'] = DatabaseConfigService::decryptSecret((string) ($localConfig['password'] ?? ''));
-
-        $activeTarget = $savedDbConfig['active_target'] ?? ($isCurrentLocal ? 'local' : 'cloud');
-
-        $driverLabel = $activeTarget === 'cloud'
-            ? 'PostgreSQL (Supabase Cloud)'
-            : ($dbDefault === 'pgsql' ? 'PostgreSQL (Server Lokal)' : strtoupper($dbDefault) . ' (Server Lokal)');
+        $activeTarget = 'cloud';
+        $driverLabel = 'PostgreSQL (Supabase Cloud)';
 
         $freeBytes = (int) (@disk_free_space(storage_path()) ?: 0);
         $totalBytes = (int) (@disk_total_space(storage_path()) ?: 0);
@@ -182,10 +182,8 @@ class LayananController extends Controller
         // Supabase Cloud Free Tier limit: 500 MB (524.288.000 bytes / 500 MiB)
         $cloudDbLimitMb = (int) ($cloudConfig['quota_limit_mb'] ?? 500);
         $cloudDbLimitBytes = max(1, $cloudDbLimitMb) * 1024 * 1024;
-        $localDbLimitMb = isset($localConfig['quota_limit_mb']) ? (int) $localConfig['quota_limit_mb'] : 0;
-        $localDbLimitBytes = $localDbLimitMb > 0 ? ($localDbLimitMb * 1024 * 1024) : ($totalBytes > 0 ? $totalBytes : 10 * 1024 * 1024 * 1024);
 
-        $activeDbLimitBytes = $activeTarget === 'cloud' ? $cloudDbLimitBytes : $localDbLimitBytes;
+        $activeDbLimitBytes = $cloudDbLimitBytes;
         $dbRemainingBytes = max(0, $activeDbLimitBytes - $dbSizeBytes);
         $dbPercent = $activeDbLimitBytes > 0 ? round(min(100, ($dbSizeBytes / $activeDbLimitBytes) * 100), 2) : 0;
         $diskPercent = $totalBytes > 0 ? round(min(100, ($diskUsedBytes / $totalBytes) * 100), 1) : 0;
@@ -194,29 +192,23 @@ class LayananController extends Controller
         $safeCloudConfig = $cloudConfig;
         $safeCloudConfig['has_password'] = !empty($cloudConfig['password']);
         $safeCloudConfig['password_masked'] = self::maskSecret($cloudConfig['password'] ?? '');
-        $safeCloudConfig['password'] = '';
-
-        $safeLocalConfig = $localConfig;
-        $safeLocalConfig['has_password'] = !empty($localConfig['password']);
-        $safeLocalConfig['password_masked'] = self::maskSecret($localConfig['password'] ?? '');
-        $safeLocalConfig['password'] = '';
+        $safeCloudConfig['password'] = (string) ($cloudConfig['password'] ?? '');
 
         $databaseInfo = [
             'driver' => $dbDefault,
             'driver_label' => $driverLabel,
-            'host' => $dbConfig['host'] ?? '127.0.0.1',
-            'port' => $dbConfig['port'] ?? ($dbDefault === 'pgsql' ? '5432' : '3306'),
-            'database' => $dbConfig['database'] ?? '',
+            'host' => $dbConfig['host'] ?? ($cloudConfig['host'] ?? ''),
+            'port' => $dbConfig['port'] ?? ($cloudConfig['port'] ?? 6543),
+            'database' => $dbConfig['database'] ?? ($cloudConfig['database'] ?? ''),
             'username_masked' => $maskedUser,
             'status' => $dbStatus,
             'latency_ms' => $dbLatency,
             'version' => $dbVersion,
             'tables_count' => $dbTablesCount,
             'sslmode' => $dbConfig['sslmode'] ?? 'prefer',
-            // Konfigurasi 2 target (Lokal & Cloud) - password tidak dikirim plaintext ke client
-            'active_target' => $activeTarget,
+            'active_target' => 'cloud',
+            'config_source' => 'env',
             'cloud' => $safeCloudConfig,
-            'local' => $safeLocalConfig,
             'quota' => [
                 'used_bytes' => $dbSizeBytes,
                 'used_formatted' => TenantFile::formatBytes($dbSizeBytes),
@@ -225,9 +217,7 @@ class LayananController extends Controller
                 'remaining_bytes' => $dbRemainingBytes,
                 'remaining_formatted' => TenantFile::formatBytes($dbRemainingBytes),
                 'percent' => $dbPercent,
-                'limit_source' => $activeTarget === 'cloud'
-                    ? "Supabase Free Tier ({$cloudDbLimitMb} MB)"
-                    : ($localDbLimitMb > 0 ? "Limit Konfigurasi Lokal ({$localDbLimitMb} MB)" : 'Kapasitas Partisi Disk Server Lokal'),
+                'limit_source' => "Supabase Free Tier ({$cloudDbLimitMb} MB)",
                 'connections_active' => $dbActiveConn,
                 'connections_max' => $dbMaxConn,
                 'connections_percent' => $connPercent,
@@ -237,18 +227,19 @@ class LayananController extends Controller
             ],
         ];
 
-        // ── 3. Data Layanan Storage (Global Database Setting) ───────
+        // ── 3. Data Layanan Storage (Cloudflare R2 + Fallback .env) ───────
         $dbStorage = PengaturanLayanan::getKategori('storage');
-        $storageDriver = $dbStorage?->driver ?? 'local';
-        $storageConfig = $dbStorage?->konfigurasi ?? [
-            'account_id' => '',
-            'access_key_id' => '',
-            'secret_access_key' => '',
-            'bucket' => '',
-            'region' => 'auto',
-            'endpoint' => '',
-            'public_domain' => '',
+        $storageDriver = 'cloud';
+        $envStorageConfig = [
+            'account_id' => trim((string) env('R2_ACCOUNT_ID', '')),
+            'access_key_id' => trim((string) env('R2_ACCESS_KEY_ID', '')),
+            'secret_access_key' => trim((string) env('R2_SECRET_ACCESS_KEY', '')),
+            'bucket' => trim((string) env('R2_BUCKET', '')),
+            'region' => trim((string) env('R2_REGION', 'auto')) ?: 'auto',
+            'endpoint' => trim((string) env('R2_ENDPOINT', '')),
+            'public_domain' => trim((string) env('R2_PUBLIC_DOMAIN', env('R2_URL', ''))),
         ];
+        $storageConfig = array_merge($envStorageConfig, array_filter((array) ($dbStorage?->konfigurasi ?? []), fn ($v) => $v !== null && $v !== ''));
 
         $storageAppPath = storage_path('app');
         $publicStoragePath = storage_path('app/public');
@@ -307,10 +298,11 @@ class LayananController extends Controller
 
         $storageInfo = [
             'active_driver' => $storageDriver, // 'local' atau 'cloud' (Cloudflare R2)
+            'config_source' => ($dbStorage && !empty(array_filter((array) ($dbStorage->konfigurasi ?? []), fn ($v) => $v !== null && $v !== ''))) ? 'db' : 'env',
             'r2_config' => [
                 'account_id' => $storageConfig['account_id'] ?? '',
                 'access_key_id' => $storageConfig['access_key_id'] ?? '',
-                'secret_access_key' => '',
+                'secret_access_key' => (string) ($storageConfig['secret_access_key'] ?? ''),
                 'secret_access_key_masked' => self::maskSecret($storageConfig['secret_access_key'] ?? ''),
                 'has_secret_access_key' => !empty($storageConfig['secret_access_key']),
                 'bucket' => $storageConfig['bucket'] ?? '',
@@ -367,27 +359,29 @@ class LayananController extends Controller
             ],
         ];
 
-        // ── 4. Data Layanan Mail (Global Database Setting) ──────────
+        // ── 4. Data Layanan Mail (Cloud SMTP + Fallback .env) ──────────
         $dbMail = PengaturanLayanan::getKategori('mail');
-        $mailDriver = $dbMail?->driver ?? 'log';
-        $mailConfig = $dbMail?->konfigurasi ?? [
-            'host' => 'smtp.gmail.com',
-            'port' => 587,
-            'encryption' => 'tls',
-            'username' => '',
-            'password' => '',
-            'from_address' => '',
-            'from_name' => 'SIPEGE SPPG',
+        $mailDriver = 'smtp';
+        $envMailConfig = [
+            'host' => trim((string) env('MAIL_HOST', 'smtp.gmail.com')) ?: 'smtp.gmail.com',
+            'port' => (int) env('MAIL_PORT', 587),
+            'encryption' => trim((string) env('MAIL_ENCRYPTION', 'tls')) ?: 'tls',
+            'username' => trim((string) env('MAIL_USERNAME', '')),
+            'password' => trim((string) env('MAIL_PASSWORD', '')),
+            'from_address' => trim((string) env('MAIL_FROM_ADDRESS', '')),
+            'from_name' => trim((string) env('MAIL_FROM_NAME', 'SIPEGE SPPG')) ?: 'SIPEGE SPPG',
         ];
+        $mailConfig = array_merge($envMailConfig, array_filter((array) ($dbMail?->konfigurasi ?? []), fn ($v) => $v !== null && $v !== ''));
 
         $mailInfo = [
             'active_driver' => $mailDriver, // 'smtp' (Google Mail) atau 'log'
+            'config_source' => ($dbMail && !empty(array_filter((array) ($dbMail->konfigurasi ?? []), fn ($v) => $v !== null && $v !== ''))) ? 'db' : 'env',
             'smtp_config' => [
                 'host' => $mailConfig['host'] ?? 'smtp.gmail.com',
                 'port' => (int) ($mailConfig['port'] ?? 587),
                 'encryption' => $mailConfig['encryption'] ?? 'tls',
                 'username' => $mailConfig['username'] ?? '',
-                'password' => '',
+                'password' => (string) ($mailConfig['password'] ?? ''),
                 'password_masked' => self::maskSecret($mailConfig['password'] ?? ''),
                 'has_password' => !empty($mailConfig['password']),
                 'from_address' => $mailConfig['from_address'] ?? '',
@@ -402,9 +396,11 @@ class LayananController extends Controller
             'quota' => MailConfigService::getUsageSummary($dbMail),
         ];
 
-        // ── 5. Data Layanan FatSecret (API Gizi) ────────────────────
+        // ── 5. Data Layanan FatSecret (API Gizi + Fallback .env) ────────────────────
         $dbFatsecret = PengaturanLayanan::getKategori('fatsecret');
         $fsConfig = (array) ($dbFatsecret?->konfigurasi ?? []);
+        $fsClientId = trim((string) ($fsConfig['client_id'] ?? '')) ?: trim((string) env('FATSECRET_CLIENT_ID', ''));
+        $fsClientSecret = trim((string) ($fsConfig['client_secret'] ?? '')) ?: trim((string) env('FATSECRET_CLIENT_SECRET', ''));
         $fsCatalogCount = 0;
         try {
             $fsCatalogCount = count(app(FatSecretService::class)->getPopularFoods());
@@ -413,11 +409,12 @@ class LayananController extends Controller
         }
 
         $fatsecretInfo = [
-            'is_active' => (bool) ($dbFatsecret?->is_active ?? false),
-            'client_id' => (string) ($fsConfig['client_id'] ?? ''),
-            'client_secret' => '',
-            'client_secret_masked' => self::maskSecret($fsConfig['client_secret'] ?? ''),
-            'has_client_secret' => !empty($fsConfig['client_secret']),
+            'is_active' => (bool) ($dbFatsecret?->is_active ?? ($fsClientId !== '' && $fsClientSecret !== '')),
+            'config_source' => ($dbFatsecret && (!empty($fsConfig['client_id']) || !empty($fsConfig['client_secret']))) ? 'db' : 'env',
+            'client_id' => $fsClientId,
+            'client_secret' => $fsClientSecret,
+            'client_secret_masked' => self::maskSecret($fsClientSecret),
+            'has_client_secret' => $fsClientSecret !== '',
             'status_koneksi' => $dbFatsecret?->status_koneksi ?? 'belum_dites',
             'pesan_koneksi' => $dbFatsecret?->pesan_koneksi ?? null,
             'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($dbFatsecret?->last_tested_at),
@@ -456,7 +453,7 @@ class LayananController extends Controller
             'pesan_koneksi' => ['nullable', 'string'],
         ]);
 
-        $driver = $validated['driver'];
+        $driver = 'cloud';
         $existingStorage = PengaturanLayanan::getKategori('storage');
         $storedR2Secret = (string) ($existingStorage?->konfigurasi['secret_access_key'] ?? '');
         $accountId = trim((string) ($validated['account_id'] ?? ''));
@@ -689,7 +686,7 @@ class LayananController extends Controller
             'templates' => ['nullable', 'array'],
         ]);
 
-        $driver = $validated['driver'];
+        $driver = 'smtp';
         $existingMail = PengaturanLayanan::getKategori('mail');
         $storedMailPass = (string) ($existingMail?->konfigurasi['password'] ?? '');
         $port = (int) ($validated['port'] ?? 587);
@@ -1075,7 +1072,7 @@ class LayananController extends Controller
     public function updateDatabase(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'active_target' => ['required', 'string', 'in:local,cloud'],
+            'active_target' => ['nullable', 'string', 'in:local,cloud'],
             'cloud' => ['required', 'array'],
             'cloud.driver' => ['required', 'string', 'in:pgsql,mysql,mariadb,sqlite'],
             'cloud.host' => ['required', 'string'],
@@ -1084,19 +1081,19 @@ class LayananController extends Controller
             'cloud.username' => ['nullable', 'string'],
             'cloud.password' => ['nullable', 'string'],
             'cloud.sslmode' => ['nullable', 'string'],
-            'local' => ['required', 'array'],
-            'local.driver' => ['required', 'string', 'in:pgsql,mysql,mariadb,sqlite'],
-            'local.host' => ['required', 'string'],
-            'local.port' => ['required', 'numeric'],
-            'local.database' => ['required', 'string'],
+            'local' => ['nullable', 'array'],
+            'local.driver' => ['nullable', 'string', 'in:pgsql,mysql,mariadb,sqlite'],
+            'local.host' => ['nullable', 'string'],
+            'local.port' => ['nullable', 'numeric'],
+            'local.database' => ['nullable', 'string'],
             'local.username' => ['nullable', 'string'],
             'local.password' => ['nullable', 'string'],
             'local.sslmode' => ['nullable', 'string'],
         ]);
 
-        $activeTarget = $validated['active_target'];
+        $activeTarget = 'cloud';
         $cloudConfig = $validated['cloud'];
-        $localConfig = $validated['local'];
+        $localConfig = (array) ($validated['local'] ?? []);
 
         try {
             $cloudConfig['host'] = self::sanitizeDsnToken((string) ($cloudConfig['host'] ?? ''), 'cloud.host');
@@ -1104,61 +1101,41 @@ class LayananController extends Controller
             if ($cloudConfig['driver'] !== 'sqlite') {
                 self::assertSafeNetworkTarget($cloudConfig['host'], false, false);
             }
-            $localConfig['host'] = self::sanitizeDsnToken((string) ($localConfig['host'] ?? ''), 'local.host');
-            $localConfig['database'] = self::sanitizeDsnToken((string) ($localConfig['database'] ?? ''), 'local.database');
-            if ($localConfig['driver'] !== 'sqlite') {
-                self::assertSafeNetworkTarget($localConfig['host'], true, false);
+            if (!empty($localConfig['host']) && !empty($localConfig['database'])) {
+                $localConfig['host'] = self::sanitizeDsnToken((string) $localConfig['host'], 'local.host');
+                $localConfig['database'] = self::sanitizeDsnToken((string) $localConfig['database'], 'local.database');
+                if (($localConfig['driver'] ?? 'pgsql') !== 'sqlite') {
+                    self::assertSafeNetworkTarget($localConfig['host'], true, false);
+                }
             }
         } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['cloud.host' => $e->getMessage()]);
         }
 
-        $dbConfigFile = storage_path('app/database_config.json');
-        $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
-        $prevCloudPass = DatabaseConfigService::decryptSecret((string) ($prevDbConfig['cloud']['password'] ?? ''));
-        $prevLocalPass = DatabaseConfigService::decryptSecret((string) ($prevDbConfig['local']['password'] ?? ''));
         $fallbackPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
+        $cloudPlainPass = self::resolveIncomingSecret($cloudConfig['password'] ?? '', $fallbackPass);
 
-        $cloudPlainPass = self::resolveIncomingSecret($cloudConfig['password'] ?? '', $prevCloudPass !== '' ? $prevCloudPass : $fallbackPass);
-        $localPlainPass = self::resolveIncomingSecret($localConfig['password'] ?? '', $prevLocalPass);
+        // Simpan konfigurasi database langsung ke berkas .env
+        $this->setEnvValues([
+            'DB_CONNECTION' => (string) ($cloudConfig['driver'] ?? 'pgsql'),
+            'DB_HOST' => (string) ($cloudConfig['host'] ?? ''),
+            'DB_PORT' => (string) ($cloudConfig['port'] ?? 6543),
+            'DB_DATABASE' => (string) ($cloudConfig['database'] ?? 'postgres'),
+            'DB_USERNAME' => (string) ($cloudConfig['username'] ?? ''),
+            'DB_PASSWORD' => $cloudPlainPass,
+        ]);
 
-        $cloudForDb = array_merge($cloudConfig, ['password' => $cloudPlainPass]);
-        $localForDb = array_merge($localConfig, ['password' => $localPlainPass]);
-        $cloudForJson = array_merge($cloudConfig, ['password' => DatabaseConfigService::encryptSecret($cloudPlainPass)]);
-        $localForJson = array_merge($localConfig, ['password' => DatabaseConfigService::encryptSecret($localPlainPass)]);
-
-        // 1. Simpan salinan konfigurasi lokal dan cloud ke storage file JSON dengan password terenkripsi
-        @file_put_contents($dbConfigFile, json_encode([
-            'active_target' => $activeTarget,
-            'cloud' => $cloudForJson,
-            'local' => $localForJson,
-            'updated_at' => now()->toIso8601String(),
-        ], JSON_PRETTY_PRINT));
-        @chmod($dbConfigFile, 0600);
-
-        // 2. Simpan juga ke PengaturanLayanan jika koneksi database aktif
-        try {
-            PengaturanLayanan::updateOrCreate(
-                ['kategori' => 'database'],
-                [
-                    'driver' => $activeTarget,
-                    'konfigurasi' => [
-                        'active_target' => $activeTarget,
-                        'cloud' => $cloudForDb,
-                        'local' => $localForDb,
-                    ],
-                    'is_active' => true,
-                ]
-            );
-        } catch (\Throwable $e) {
-            Log::warning("Gagal menyimpan database config ke tabel pengaturan_layanans: " . $e->getMessage());
-        }
-
-        // 3. Terapkan konfigurasi target terpilih langsung dari Pengaturan Layanan (tanpa tulis ulang .env)
+        // Terapkan runtime config & bersihkan cache koneksi
+        $driver = (string) ($cloudConfig['driver'] ?? 'pgsql');
+        \Illuminate\Support\Facades\Config::set('database.default', $driver);
+        \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.host", (string) ($cloudConfig['host'] ?? ''));
+        \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.port", (string) ($cloudConfig['port'] ?? 6543));
+        \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.database", (string) ($cloudConfig['database'] ?? 'postgres'));
+        \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.username", (string) ($cloudConfig['username'] ?? ''));
+        \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.password", $cloudPlainPass);
         DatabaseConfigService::applyConfig(true);
 
-        $targetLabel = $activeTarget === 'cloud' ? 'Cloud (Supabase)' : 'Lokal (Server)';
-        return back()->with('success', "Konfigurasi Database {$targetLabel} berhasil disimpan di Pengaturan Layanan.");
+        return back()->with('success', 'Konfigurasi Database berhasil disimpan ke berkas .env.');
     }
 
     /**
@@ -1166,22 +1143,21 @@ class LayananController extends Controller
      */
     public function exportConfig(Request $request): \Symfony\Component\HttpFoundation\Response
     {
-        $dbConfigFile = storage_path('app/database_config.json');
-        $dbJson = file_exists($dbConfigFile)
-            ? (json_decode((string) file_get_contents($dbConfigFile), true) ?: null)
-            : null;
-        if (!$dbJson) {
-            $dbRecord = PengaturanLayanan::getKategori('database');
-            $dbJson = $dbRecord?->konfigurasi ?? null;
-        }
-        if (is_array($dbJson)) {
-            foreach (['cloud', 'local'] as $targetKey) {
-                if (isset($dbJson[$targetKey]) && is_array($dbJson[$targetKey])) {
-                    $dbJson[$targetKey]['has_password'] = !empty($dbJson[$targetKey]['password']);
-                    $dbJson[$targetKey]['password'] = '';
-                }
-            }
-        }
+        $dbDriver = (string) config('database.default', 'pgsql');
+        $dbConn = (array) config("database.connections.{$dbDriver}", []);
+        $dbJson = [
+            'active_target' => 'cloud',
+            'cloud' => [
+                'driver' => $dbDriver,
+                'host' => (string) ($dbConn['host'] ?? ''),
+                'port' => (int) ($dbConn['port'] ?? 6543),
+                'database' => (string) ($dbConn['database'] ?? 'postgres'),
+                'username' => (string) ($dbConn['username'] ?? ''),
+                'has_password' => !empty($dbConn['password']),
+                'password' => '',
+                'sslmode' => (string) ($dbConn['sslmode'] ?? 'prefer'),
+            ],
+        ];
 
         $storageRecord = PengaturanLayanan::getKategori('storage');
         $mailRecord = PengaturanLayanan::getKategori('mail');
@@ -1271,73 +1247,39 @@ class LayananController extends Controller
 
         if (!empty($data['database']) && is_array($data['database'])) {
             $cloud = is_array($data['database']['cloud'] ?? null) ? $data['database']['cloud'] : [];
-            $local = is_array($data['database']['local'] ?? null) ? $data['database']['local'] : [];
-
-            $dbFilePath = storage_path('app/database_config.json');
-            $prevDb = is_file($dbFilePath) ? (json_decode((string) file_get_contents($dbFilePath), true) ?: []) : [];
-
-            $sanitizeDbEntry = static function (array $cfg, bool $allowLoopback, string $prevStoredPass): array {
-                $driver = in_array((string) ($cfg['driver'] ?? 'pgsql'), ['pgsql', 'mysql', 'mariadb', 'sqlite'], true)
-                    ? (string) $cfg['driver']
-                    : 'pgsql';
-                $host = self::sanitizeDsnToken((string) ($cfg['host'] ?? ''), 'host');
-                if ($driver !== 'sqlite') {
-                    self::assertSafeNetworkTarget($host, $allowLoopback, false);
-                }
-                $port = max(1, min(65535, (int) ($cfg['port'] ?? ($driver === 'pgsql' ? 5432 : 3306))));
-                $database = self::sanitizeDsnToken((string) ($cfg['database'] ?? 'postgres'), 'database');
-                $sslmode = in_array((string) ($cfg['sslmode'] ?? 'prefer'), ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)
-                    ? (string) $cfg['sslmode']
-                    : 'prefer';
-                $plainPass = self::resolveIncomingSecret($cfg['password'] ?? '', DatabaseConfigService::decryptSecret($prevStoredPass));
-
-                return [
-                    'driver' => $driver,
-                    'host' => $host,
-                    'port' => $port,
-                    'database' => $database,
-                    'username' => trim((string) ($cfg['username'] ?? '')),
-                    'password' => $plainPass,
-                    'sslmode' => $sslmode,
-                ];
-            };
+            $prevPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
 
             try {
-                $cloudEntry = $sanitizeDbEntry($cloud, false, (string) ($prevDb['cloud']['password'] ?? ''));
-                $localEntry = $sanitizeDbEntry($local, true, (string) ($prevDb['local']['password'] ?? ''));
+                $driver = in_array((string) ($cloud['driver'] ?? 'pgsql'), ['pgsql', 'mysql', 'mariadb', 'sqlite'], true)
+                    ? (string) $cloud['driver']
+                    : 'pgsql';
+                $host = self::sanitizeDsnToken((string) ($cloud['host'] ?? ''), 'host');
+                if ($driver !== 'sqlite') {
+                    self::assertSafeNetworkTarget($host, false, false);
+                }
+                $port = max(1, min(65535, (int) ($cloud['port'] ?? ($driver === 'pgsql' ? 6543 : 3306))));
+                $database = self::sanitizeDsnToken((string) ($cloud['database'] ?? 'postgres'), 'database');
+                $plainPass = self::resolveIncomingSecret($cloud['password'] ?? '', $prevPass);
+                $username = trim((string) ($cloud['username'] ?? ''));
             } catch (\InvalidArgumentException $e) {
                 return back()->withErrors(['file' => $e->getMessage()]);
             }
 
-            $cloudJson = array_merge($cloudEntry, ['password' => DatabaseConfigService::encryptSecret($cloudEntry['password'])]);
-            $localJson = array_merge($localEntry, ['password' => DatabaseConfigService::encryptSecret($localEntry['password'])]);
+            $this->setEnvValues([
+                'DB_CONNECTION' => $driver,
+                'DB_HOST' => $host,
+                'DB_PORT' => (string) $port,
+                'DB_DATABASE' => $database,
+                'DB_USERNAME' => $username,
+                'DB_PASSWORD' => $plainPass,
+            ]);
 
-            $activeTargetImported = ($data['database']['active_target'] ?? '') === 'local' ? 'local' : 'cloud';
-            @file_put_contents($dbFilePath, json_encode([
-                'active_target' => $activeTargetImported,
-                'cloud' => $cloudJson,
-                'local' => $localJson,
-                'updated_at' => now()->toIso8601String(),
-            ], JSON_PRETTY_PRINT));
-            @chmod($dbFilePath, 0600);
-
-            try {
-                PengaturanLayanan::updateOrCreate(
-                    ['kategori' => 'database'],
-                    [
-                        'driver' => $activeTargetImported,
-                        'konfigurasi' => [
-                            'active_target' => $activeTargetImported,
-                            'cloud' => $cloudEntry,
-                            'local' => $localEntry,
-                        ],
-                        'is_active' => true,
-                    ]
-                );
-            } catch (\Throwable $e) {
-                Log::warning('Import database config ke tabel pengaturan_layanans gagal: ' . $e->getMessage());
-            }
-
+            \Illuminate\Support\Facades\Config::set('database.default', $driver);
+            \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.host", $host);
+            \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.port", (string) $port);
+            \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.database", $database);
+            \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.username", $username);
+            \Illuminate\Support\Facades\Config::set("database.connections.{$driver}.password", $plainPass);
             DatabaseConfigService::applyConfig(true);
             $importedSections[] = 'Database';
         }
@@ -1403,7 +1345,9 @@ class LayananController extends Controller
                     continue;
                 }
                 $provider = strtolower(trim((string) $entry['provider']));
-                $existingAi = PengaturanApi::where('provider', $provider)->first();
+                $existingAi = $unitId
+                    ? PengaturanApi::where('unit_sppg_id', $unitId)->where('provider', $provider)->first()
+                    : PengaturanApi::whereNull('unit_sppg_id')->where('provider', $provider)->first();
                 $targetUnitId = $existingAi ? $existingAi->unit_sppg_id : $unitId;
                 $resolvedKey = self::resolveIncomingSecret($entry['api_key'] ?? '', (string) ($existingAi?->api_key ?? ''));
 
@@ -1639,8 +1583,6 @@ class LayananController extends Controller
             $port = (int) $request->input('port', $driver === 'pgsql' ? 5432 : 3306);
             $database = trim((string) $request->input('database', 'postgres'));
             $username = trim((string) $request->input('username', ''));
-            $dbConfigFile = storage_path('app/database_config.json');
-            $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
             $isLocalHost = in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1', 'db'], true);
 
             try {
@@ -1667,12 +1609,7 @@ class LayananController extends Controller
                 ], 422);
             }
 
-            $storedDbPass = $isLocalHost
-                ? DatabaseConfigService::decryptSecret((string) ($prevDbConfig['local']['password'] ?? ''))
-                : DatabaseConfigService::decryptSecret((string) ($prevDbConfig['cloud']['password'] ?? ''));
-            if ($storedDbPass === '' && !$isLocalHost) {
-                $storedDbPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
-            }
+            $storedDbPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
             $password = self::resolveIncomingSecret($request->input('password', ''), $storedDbPass);
 
             try {

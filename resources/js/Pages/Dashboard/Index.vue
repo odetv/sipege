@@ -7,10 +7,12 @@ import {
     AlertCircle,
     ChevronDown,
     Clock,
+    LayoutGrid,
     RefreshCw,
     Search,
     X,
 } from "lucide-vue-next";
+import SuperadminSppgMap from "@/Components/Admin/SuperadminSppgMap.vue";
 
 import DashboardHeroBanner from "@/Pages/Dashboard/Partials/DashboardHeroBanner.vue";
 import DashboardKeuanganSummaryBar from "@/Pages/Dashboard/Partials/DashboardKeuanganSummaryBar.vue";
@@ -138,6 +140,41 @@ function resetUnitFilters() {
     unitSearch.value = "";
     unitStatusFilter.value = "all";
 }
+
+const filteredMapUnits = computed(() => {
+    const list = props.platformStats?.map_units || props.platformStats?.recent_units || [];
+    const q = unitSearch.value.trim().toLowerCase();
+    const filter = unitStatusFilter.value;
+
+    return list.filter((u) => {
+        if (filter !== "all") {
+            const s = String(u.status || "");
+            if (filter === "Suspend") {
+                if (!s.startsWith("Suspend") && s !== "Nonaktif") return false;
+            } else if (s !== filter) {
+                return false;
+            }
+        }
+
+        if (q !== "") {
+            const haystack = [
+                u.nama,
+                u.id_sppg,
+                u.kode_sppg,
+                u.kabupaten,
+                u.provinsi,
+                u.user?.nama,
+                u.user?.email,
+            ]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+            if (!haystack.includes(q)) return false;
+        }
+
+        return true;
+    });
+});
 
 const filteredPlatformUnits = computed(() => {
     const list = props.platformStats?.recent_units || [];
@@ -354,20 +391,25 @@ function switchTab(tab) {
     >
         <template v-if="isSuperAdmin">
             <div class="space-y-6 pb-12">
-                <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                            Dashboard
-                        </h1>
-                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
-                            Ringkasan kesiapan unit SPPG dan antrean verifikasi langganan.
-                        </p>
+                <header class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                            <LayoutGrid class="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div class="min-w-0">
+                            <h1 class="text-lg font-bold text-slate-900">
+                                Dashboard
+                            </h1>
+                            <p class="text-xs text-slate-600">
+                                Ringkasan kesiapan unit SPPG, peta sebaran unit &amp; Kepala SPPG, serta antrean verifikasi langganan.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
                         @click="refreshPlatformStats"
                         :disabled="isRefreshingStats"
-                        class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto shrink-0"
+                        class="inline-flex items-center justify-center gap-2 min-h-[38px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                     >
                         <RefreshCw
                             class="w-3.5 h-3.5 text-slate-600"
@@ -446,8 +488,131 @@ function switchTab(tab) {
                     </div>
                 </section>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    <section class="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <!-- Baris Utama: Peta Sebaran (8 Kolom, Tinggi Penuh) + Ringkasan Antrean & Paket (4 Kolom) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                    <div class="lg:col-span-8 flex min-w-0">
+                        <SuperadminSppgMap :units="filteredMapUnits" class="w-full" />
+                    </div>
+
+                    <aside class="lg:col-span-4 flex flex-col gap-5 min-w-0">
+                        <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                                <div>
+                                    <h2 class="text-sm font-bold text-slate-900">
+                                        Antrean Verifikasi Pembayaran
+                                    </h2>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        Pengajuan paket yang perlu ditinjau.
+                                    </p>
+                                </div>
+                                <span
+                                    v-if="(platformStats?.pending_subscriptions ?? 0) > 0"
+                                    class="px-2 py-0.5 rounded-md text-xs font-bold font-mono bg-amber-100 text-amber-900 border border-amber-200"
+                                >
+                                    {{ platformStats.pending_subscriptions }}
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="!platformStats?.pending_users || platformStats.pending_users.length === 0"
+                                class="p-5 text-center text-xs text-slate-600"
+                            >
+                                <Clock class="w-5 h-5 text-slate-500 mx-auto mb-1.5" aria-hidden="true" />
+                                <p class="font-semibold text-slate-800">Tidak ada antrean tertunda</p>
+                                <p class="mt-0.5">Seluruh pengajuan langganan sudah ditinjau.</p>
+                            </div>
+
+                            <div v-else class="divide-y divide-slate-200">
+                                <div
+                                    v-for="pu in platformStats.pending_users"
+                                    :key="pu.id"
+                                    class="px-5 py-3.5 flex items-start justify-between gap-3"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-900 truncate">{{ pu.nama }}</p>
+                                        <p class="text-[11px] text-slate-600 truncate">{{ pu.email }}</p>
+                                        <p class="text-[11px] text-slate-700 font-medium mt-1 capitalize">
+                                            {{ pu.paket_langganan || "basic" }} · {{ formatRupiahCompact(pu.nominal_langganan) }}
+                                        </p>
+                                        <p v-if="pu.submitted_at" class="text-[10.5px] text-slate-600 mt-0.5">
+                                            Diajukan: {{ pu.submitted_at }}
+                                        </p>
+                                    </div>
+                                    <Link
+                                        :href="route('admin.pengguna.index', { status_pembayaran: 'menunggu_pembayaran', search: pu.email })"
+                                        class="inline-flex items-center justify-center min-h-[36px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 transition-colors"
+                                    >
+                                        Tinjau
+                                    </Link>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-4 flex-1">
+                            <div>
+                                <h2 class="text-sm font-bold text-slate-900">
+                                    Kesiapan Unit &amp; Sebaran Paket
+                                </h2>
+                                <p class="text-xs text-slate-600 mt-0.5">
+                                    Proporsi status operasional dan langganan pengguna aktif.
+                                </p>
+                            </div>
+
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="font-semibold text-slate-700">Unit Siap Operasional</span>
+                                    <span class="font-mono font-bold text-slate-900">{{ unitReadinessSegments.operasionalPct }}%</span>
+                                </div>
+                                <div class="h-2.5 w-full rounded-md bg-slate-100 overflow-hidden flex border border-slate-200">
+                                    <div
+                                        v-if="unitReadinessSegments.operasionalPct > 0"
+                                        class="bg-emerald-700 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.operasionalPct + '%' }"
+                                    ></div>
+                                    <div
+                                        v-if="unitReadinessSegments.belumPct > 0"
+                                        class="bg-slate-400 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.belumPct + '%' }"
+                                    ></div>
+                                    <div
+                                        v-if="unitReadinessSegments.suspendPct > 0"
+                                        class="bg-amber-700 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.suspendPct + '%' }"
+                                    ></div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                                    <div v-for="seg in unitReadinessSegments.items" :key="seg.key">
+                                        <span class="text-slate-600 block truncate">{{ seg.label }}</span>
+                                        <span class="font-mono font-bold text-slate-900">{{ seg.count }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-200 space-y-2">
+                                <p class="text-xs font-semibold text-slate-700">
+                                    Distribusi Paket Pengguna ({{ paketDistribution.total }} akun)
+                                </p>
+                                <div class="space-y-1.5">
+                                    <div v-for="pk in paketDistribution.rows" :key="pk.key" class="space-y-1">
+                                        <div class="flex items-center justify-between text-[11px]">
+                                            <span class="font-medium text-slate-800">{{ pk.label }}</span>
+                                            <span class="font-mono text-slate-700">{{ pk.count }} ({{ pk.pct }}%)</span>
+                                        </div>
+                                        <div class="h-1.5 w-full rounded bg-slate-100 overflow-hidden">
+                                            <div
+                                                class="h-full bg-blue-600 transition-all duration-300"
+                                                :style="{ width: pk.pct + '%' }"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </aside>
+                </div>
+
+                <!-- Baris Bawah: Direktori Unit SPPG (Lebar Penuh, Tanpa Whitespace Kosong) -->
+                <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
                         <div class="px-5 py-4 border-b border-slate-200 space-y-3">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div>
@@ -643,123 +808,6 @@ function switchTab(tab) {
                             </table>
                         </div>
                     </section>
-
-                    <aside class="lg:col-span-4 space-y-6">
-                        <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
-                                <div>
-                                    <h2 class="text-sm font-bold text-slate-900">
-                                        Antrean Verifikasi Pembayaran
-                                    </h2>
-                                    <p class="text-xs text-slate-600 mt-0.5">
-                                        Pengajuan paket yang perlu ditinjau.
-                                    </p>
-                                </div>
-                                <span
-                                    v-if="(platformStats?.pending_subscriptions ?? 0) > 0"
-                                    class="px-2 py-0.5 rounded-md text-xs font-bold font-mono bg-amber-100 text-amber-900 border border-amber-200"
-                                >
-                                    {{ platformStats.pending_subscriptions }}
-                                </span>
-                            </div>
-
-                            <div
-                                v-if="!platformStats?.pending_users || platformStats.pending_users.length === 0"
-                                class="p-6 text-center text-xs text-slate-600"
-                            >
-                                <Clock class="w-5 h-5 text-slate-500 mx-auto mb-1.5" aria-hidden="true" />
-                                <p class="font-semibold text-slate-800">Tidak ada antrean tertunda</p>
-                                <p class="mt-0.5">Seluruh pengajuan langganan sudah ditinjau.</p>
-                            </div>
-
-                            <div v-else class="divide-y divide-slate-200">
-                                <div
-                                    v-for="pu in platformStats.pending_users"
-                                    :key="pu.id"
-                                    class="px-5 py-3.5 flex items-start justify-between gap-3"
-                                >
-                                    <div class="min-w-0">
-                                        <p class="text-xs font-bold text-slate-900 truncate">{{ pu.nama }}</p>
-                                        <p class="text-[11px] text-slate-600 truncate">{{ pu.email }}</p>
-                                        <p class="text-[11px] text-slate-700 font-medium mt-1 capitalize">
-                                            {{ pu.paket_langganan || "basic" }} · {{ formatRupiahCompact(pu.nominal_langganan) }}
-                                        </p>
-                                        <p v-if="pu.submitted_at" class="text-[10.5px] text-slate-600 mt-0.5">
-                                            Diajukan: {{ pu.submitted_at }}
-                                        </p>
-                                    </div>
-                                    <Link
-                                        :href="route('admin.pengguna.index', { status_pembayaran: 'menunggu_pembayaran', search: pu.email })"
-                                        class="inline-flex items-center justify-center min-h-[36px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 transition-colors"
-                                    >
-                                        Tinjau
-                                    </Link>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-                            <div>
-                                <h2 class="text-sm font-bold text-slate-900">
-                                    Kesiapan Unit &amp; Sebaran Paket
-                                </h2>
-                                <p class="text-xs text-slate-600 mt-0.5">
-                                    Proporsi status operasional dan langganan pengguna aktif.
-                                </p>
-                            </div>
-
-                            <div class="space-y-2">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="font-semibold text-slate-700">Unit Siap Operasional</span>
-                                    <span class="font-mono font-bold text-slate-900">{{ unitReadinessSegments.operasionalPct }}%</span>
-                                </div>
-                                <div class="h-2.5 w-full rounded-md bg-slate-100 overflow-hidden flex border border-slate-200">
-                                    <div
-                                        v-if="unitReadinessSegments.operasionalPct > 0"
-                                        class="bg-emerald-700 h-full transition-all duration-300"
-                                        :style="{ width: unitReadinessSegments.operasionalPct + '%' }"
-                                    ></div>
-                                    <div
-                                        v-if="unitReadinessSegments.belumPct > 0"
-                                        class="bg-slate-400 h-full transition-all duration-300"
-                                        :style="{ width: unitReadinessSegments.belumPct + '%' }"
-                                    ></div>
-                                    <div
-                                        v-if="unitReadinessSegments.suspendPct > 0"
-                                        class="bg-amber-700 h-full transition-all duration-300"
-                                        :style="{ width: unitReadinessSegments.suspendPct + '%' }"
-                                    ></div>
-                                </div>
-                                <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
-                                    <div v-for="seg in unitReadinessSegments.items" :key="seg.key">
-                                        <span class="text-slate-600 block truncate">{{ seg.label }}</span>
-                                        <span class="font-mono font-bold text-slate-900">{{ seg.count }}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="pt-3 border-t border-slate-200 space-y-2">
-                                <p class="text-xs font-semibold text-slate-700">
-                                    Distribusi Paket Pengguna ({{ paketDistribution.total }} akun)
-                                </p>
-                                <div class="space-y-1.5">
-                                    <div v-for="pk in paketDistribution.rows" :key="pk.key" class="space-y-1">
-                                        <div class="flex items-center justify-between text-[11px]">
-                                            <span class="font-medium text-slate-800">{{ pk.label }}</span>
-                                            <span class="font-mono text-slate-700">{{ pk.count }} ({{ pk.pct }}%)</span>
-                                        </div>
-                                        <div class="h-1.5 w-full rounded bg-slate-100 overflow-hidden">
-                                            <div
-                                                class="h-full bg-blue-600 transition-all duration-300"
-                                                :style="{ width: pk.pct + '%' }"
-                                            ></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    </aside>
-                </div>
             </div>
         </template>
 

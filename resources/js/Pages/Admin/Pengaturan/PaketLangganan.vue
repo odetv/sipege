@@ -499,25 +499,30 @@ const fieldErrorsForSelected = computed(() => {
 
         <form @submit.prevent="submitConfig" class="space-y-6 pb-16">
             <!-- Header Bar -->
-            <div class="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2.5 flex-wrap">
-                        <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
-                            Paket Langganan
-                        </h1>
-                        <span
-                            v-if="hasUnsavedChanges"
-                            class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-300"
-                        >
-                            Belum disimpan
-                        </span>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <CreditCard class="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-                        Atur tarif bulanan dan tahunan, durasi uji coba gratis, daftar fitur layanan, serta rekening transfer tujuan pengguna.
-                        <span v-if="config?.updated_at" class="text-slate-700 font-medium">
-                            &bull; Diperbarui {{ config.updated_at }}
-                        </span>
-                    </p>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-lg font-bold text-slate-900">
+                                Paket Langganan
+                            </h1>
+                            <span
+                                v-if="hasUnsavedChanges"
+                                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-300"
+                            >
+                                Belum disimpan
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-0.5">
+                            Atur tarif bulanan dan tahunan, durasi uji coba gratis, daftar fitur layanan, serta rekening transfer tujuan pengguna.
+                            <span v-if="config?.updated_at" class="text-slate-700 font-medium">
+                                &bull; Diperbarui {{ config.updated_at }}
+                            </span>
+                        </p>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">

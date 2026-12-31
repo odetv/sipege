@@ -70,7 +70,11 @@ class MailConfigService
         try {
             self::$appliedSignature = $sig;
             $pengaturan = PengaturanLayanan::getKategori('mail');
-            if (!$pengaturan || !($pengaturan->is_active ?? true)) {
+            if (!$pengaturan) {
+                // Pertahankan konfigurasi MAIL_* dari .env bila pengaturan_layanans belum diisi
+                return;
+            }
+            if (!($pengaturan->is_active ?? true)) {
                 Config::set('mail.default', 'log');
                 return;
             }

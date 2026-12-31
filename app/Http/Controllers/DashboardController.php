@@ -65,12 +65,13 @@ class DashboardController extends Controller
         $platformStats = null;
         if ($user->isSuperAdmin()) {
             $platformStats = function () {
-                $recentUnits = UnitSppg::with('user:id,nama,email,paket_langganan,status_pembayaran')
+                $recentUnits = UnitSppg::with('user:id,nama,email,paket_langganan,status_pembayaran,kabupaten_domisili,provinsi_domisili,alamat_lengkap_domisili,latitude_domisili,longitude_domisili')
                     ->withCount(['users', 'petugas', 'kelompokPenerimaManfaat as kpm_count'])
                     ->orderByDesc('created_at')
                     ->limit(30)
                     ->get([
                         'id',
+                        'uuid',
                         'id_sppg',
                         'kode_sppg',
                         'nama',
@@ -79,9 +80,58 @@ class DashboardController extends Controller
                         'status',
                         'kabupaten',
                         'provinsi',
+                        'alamat_lengkap',
+                        'latitude',
+                        'longitude',
                         'user_id',
                         'created_at',
                     ]);
+
+                $mapUnits = UnitSppg::with('user:id,nama,email,kabupaten_domisili,provinsi_domisili,alamat_lengkap_domisili,latitude_domisili,longitude_domisili')
+                    ->withCount(['petugas', 'kelompokPenerimaManfaat as kpm_count'])
+                    ->orderBy('nama')
+                    ->limit(500)
+                    ->get([
+                        'id',
+                        'uuid',
+                        'id_sppg',
+                        'kode_sppg',
+                        'nama',
+                        'status',
+                        'kabupaten',
+                        'provinsi',
+                        'alamat_lengkap',
+                        'latitude',
+                        'longitude',
+                        'user_id',
+                    ])
+                    ->map(fn (UnitSppg $u) => [
+                        'id' => $u->id,
+                        'uuid' => $u->uuid,
+                        'id_sppg' => $u->id_sppg,
+                        'kode_sppg' => $u->kode_sppg,
+                        'nama' => $u->nama,
+                        'status' => $u->status,
+                        'kabupaten' => $u->kabupaten,
+                        'provinsi' => $u->provinsi,
+                        'alamat_lengkap' => $u->alamat_lengkap,
+                        'latitude' => $u->latitude !== null ? (float) $u->latitude : null,
+                        'longitude' => $u->longitude !== null ? (float) $u->longitude : null,
+                        'petugas_count' => (int) ($u->petugas_count ?? 0),
+                        'kpm_count' => (int) ($u->kpm_count ?? 0),
+                        'user' => $u->user ? [
+                            'id' => $u->user->id,
+                            'nama' => $u->user->nama,
+                            'email' => $u->user->email,
+                            'kabupaten_domisili' => $u->user->kabupaten_domisili,
+                            'provinsi_domisili' => $u->user->provinsi_domisili,
+                            'alamat_lengkap_domisili' => $u->user->alamat_lengkap_domisili,
+                            'latitude_domisili' => $u->user->latitude_domisili !== null ? (float) $u->user->latitude_domisili : null,
+                            'longitude_domisili' => $u->user->longitude_domisili !== null ? (float) $u->user->longitude_domisili : null,
+                        ] : null,
+                    ])
+                    ->values()
+                    ->all();
 
                 $unitIds = $recentUnits->pluck('id')->all();
                 $woCountsByUnit = empty($unitIds)
@@ -146,6 +196,7 @@ class DashboardController extends Controller
                     'storage_human' => TenantFile::formatBytes((int) TenantFile::sum('size_bytes')),
                     'pending_users' => $pendingUsers,
                     'recent_units' => $recentUnits,
+                    'map_units' => $mapUnits,
                 ];
             };
         }

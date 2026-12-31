@@ -40,7 +40,44 @@ class StorageConfigService
 
         try {
             $pengaturan = PengaturanLayanan::getKategori('storage');
-            if (!$pengaturan || !$pengaturan->is_active) {
+            if (!$pengaturan) {
+                // Fallback ke konfigurasi .env jika tabel pengaturan_layanans belum memiliki entri storage
+                $envDisk = strtolower(trim((string) env('FILESYSTEM_DISK', 'local')));
+                $envAccountId = trim((string) env('R2_ACCOUNT_ID', ''));
+                $envKey = trim((string) env('R2_ACCESS_KEY_ID', ''));
+                $envSecret = trim((string) env('R2_SECRET_ACCESS_KEY', ''));
+                $envBucket = trim((string) env('R2_BUCKET', ''));
+                $envEndpoint = trim((string) env('R2_ENDPOINT', '')) ?: ($envAccountId !== '' ? "https://{$envAccountId}.r2.cloudflarestorage.com" : '');
+                $envPublicDomain = trim((string) env('R2_PUBLIC_DOMAIN', env('R2_URL', '')));
+
+                if ($envDisk === 'r2' && $envKey !== '' && $envSecret !== '' && $envBucket !== '' && $envEndpoint !== '') {
+                    $baseR2 = [
+                        'driver' => 's3',
+                        'key' => $envKey,
+                        'secret' => $envSecret,
+                        'region' => trim((string) env('R2_REGION', 'auto')) ?: 'auto',
+                        'bucket' => $envBucket,
+                        'url' => $envPublicDomain ? rtrim($envPublicDomain, '/') : null,
+                        'endpoint' => $envEndpoint,
+                        'use_path_style_endpoint' => false,
+                        'throw' => false,
+                        'report' => false,
+                    ];
+                    Config::set('filesystems.disks.r2', $baseR2);
+                    Config::set('filesystems.disks.tenant_private', array_merge($baseR2, ['root' => 'private', 'visibility' => 'private']));
+                    Config::set('filesystems.disks.tenant_public', array_merge($baseR2, ['root' => 'public', 'visibility' => 'public', 'url' => $envPublicDomain ? rtrim($envPublicDomain, '/') . '/public' : null]));
+                    Config::set('filesystems.disks.backups', array_merge($baseR2, ['root' => 'backups', 'visibility' => 'private']));
+                    self::$resolvedMeta = [
+                        'driver' => 'cloud',
+                        'cloud_active' => true,
+                        'public_domain' => $envPublicDomain ? rtrim($envPublicDomain, '/') : null,
+                        'bucket' => $envBucket,
+                    ];
+                    self::purgeManagedDisks();
+                }
+                return;
+            }
+            if (!$pengaturan->is_active) {
                 return;
             }
 

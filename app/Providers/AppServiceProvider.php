@@ -180,22 +180,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Pastikan worker Laravel Octane (RoadRunner / FrankenPHP / Swoole) bebas state basi antar request
         if (class_exists(\Laravel\Octane\Events\RequestReceived::class)) {
-            $dbConfigPath = storage_path('app/database_config.json');
-            $lastDbConfigMtime = file_exists($dbConfigPath) ? (int) @filemtime($dbConfigPath) : 0;
-
-            $syncOctaneWorkerState = static function () use ($dbConfigPath, &$lastDbConfigMtime): void {
+            $syncOctaneWorkerState = static function (): void {
                 User::flushUnitContextMemory();
                 HakAksesService::flushMemory();
                 PengaturanLayanan::flushMemory();
-
-                $currentMtime = file_exists($dbConfigPath) ? (int) @filemtime($dbConfigPath) : 0;
-                if ($currentMtime !== $lastDbConfigMtime) {
-                    $lastDbConfigMtime = $currentMtime;
-                    DatabaseConfigService::applyConfig(true);
-                    SchemaCache::flushMemory();
-                    StorageConfigService::applyConfig(true);
-                    MailConfigService::applyConfig(true);
-                }
             };
 
             Event::listen(\Laravel\Octane\Events\RequestReceived::class, $syncOctaneWorkerState);

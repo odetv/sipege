@@ -220,16 +220,6 @@ class BackupService
                     'table_order' => $tables,
                     'tables' => $schemaMeta,
                 ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-
-                if ($isFullSystem && $encrypt) {
-                    $dbConfigFile = storage_path('app/database_config.json');
-                    if (is_file($dbConfigFile)) {
-                        $rawDbCfg = @file_get_contents($dbConfigFile);
-                        if ($rawDbCfg !== false) {
-                            $stageEntries['platform_configs/database_config.json'] = $rawDbCfg;
-                        }
-                    }
-                }
             }
 
             // 2. Export Seluruh Aset Media & Berkas aktif (dari R2 maupun fallback penyimpanan lokal)
@@ -447,6 +437,7 @@ class BackupService
             }
         };
 
+        $executorUserId = auth()->id();
         $report(12, 'validate', 'Membuka dan memverifikasi manifest arsip...');
 
         if (!is_file($archivePath)) {
@@ -766,6 +757,11 @@ class BackupService
             }
 
             // Mode DIRECT RESTORE:
+            self::acquireRestoreLock([
+                'started_at' => now()->toIso8601String(),
+                'user_id' => $executorUserId,
+                'message' => 'Sistem sedang dalam pemeliharaan dan pemulihan data oleh Administrator.',
+            ]);
             $archiveUnitIds = array_values(array_unique(array_filter(
                 array_map(fn ($u) => (int) ($u['id'] ?? 0), $includedUnits),
                 fn ($id) => $id > 0
@@ -816,6 +812,7 @@ class BackupService
 
             $report(25, 'restore_db', 'Memulai transaksi pemulihan database...');
 
+            $userIdRemap = [];
             if (!empty($orderedTables)) {
                 $driver = config('database.default');
                 // SQLite mengabaikan PRAGMA foreign_keys bila dijalankan di dalam transaksi aktif
@@ -832,6 +829,8 @@ class BackupService
                         $targetTenantIds,
                         $restoreAsFullPlatform,
                         $isSuperAdmin,
+                        $executorUserId,
+                        &$userIdRemap,
                         $driver,
                         $report,
                         &$restoredRows,
@@ -889,6 +888,10 @@ class BackupService
                             $appliedAdaptations[$table] = $prepared['adaptations'];
                         }
 
+                        if ($table !== 'users' && !empty($adaptedRows)) {
+                            $adaptedRows = $this->remapOrphanUserForeignKeys($adaptedRows, $executorUserId, $userIdRemap);
+                        }
+
                         if (empty($adaptedRows)) {
                             $restoredTablesCount++;
                             continue;
@@ -917,6 +920,20 @@ class BackupService
                             foreach ($adaptedRows as $row) {
                                 if (($row['role'] ?? '') === \App\Models\User::ROLE_SUPERADMIN) {
                                     continue;
+                                }
+                                $email = trim((string) ($row['email'] ?? ''));
+                                if ($email !== '' && isset($row['id'])) {
+                                    $existingByEmail = DB::table('users')->where('email', $email)->first();
+                                    if ($existingByEmail && (int) $existingByEmail->id !== (int) $row['id']) {
+                                        $userIdRemap[(int) $row['id']] = (int) $existingByEmail->id;
+                                        if (($existingByEmail->role ?? '') !== \App\Models\User::ROLE_SUPERADMIN && in_array((int) ($row['unit_sppg_id'] ?? 0), $targetTenantIds, true)) {
+                                            $updateRow = $row;
+                                            unset($updateRow['id']);
+                                            DB::table('users')->where('id', $existingByEmail->id)->update($updateRow);
+                                            $restoredRows++;
+                                        }
+                                        continue;
+                                    }
                                 }
                                 if (isset($row['id']) && in_array((int) ($row['unit_sppg_id'] ?? 0), $targetTenantIds, true)) {
                                     DB::table('users')->updateOrInsert(['id' => $row['id']], $row);
@@ -1030,6 +1047,9 @@ class BackupService
                 }));
             }
 
+            $validMediaUserIds = Schema::hasTable('users')
+                ? array_flip(DB::table('users')->pluck('id')->map(fn ($id) => (int) $id)->all())
+                : [];
             $mediaRestored = 0;
             $totalMediaRestore = max(1, count($mediaToRestore));
             foreach ($mediaToRestore as $mIdx => $item) {
@@ -1095,11 +1115,25 @@ class BackupService
                     $restoredMeta = json_decode($restoredMeta, true);
                 }
 
+                $rawUploadedBy = isset($item['uploaded_by']) && $item['uploaded_by'] !== null && $item['uploaded_by'] !== ''
+                    ? (int) $item['uploaded_by']
+                    : null;
+                $resolvedUploadedBy = null;
+                if ($rawUploadedBy !== null) {
+                    if (isset($userIdRemap[$rawUploadedBy]) && isset($validMediaUserIds[$userIdRemap[$rawUploadedBy]])) {
+                        $resolvedUploadedBy = $userIdRemap[$rawUploadedBy];
+                    } elseif (isset($validMediaUserIds[$rawUploadedBy])) {
+                        $resolvedUploadedBy = $rawUploadedBy;
+                    } elseif ($executorUserId && isset($validMediaUserIds[(int) $executorUserId])) {
+                        $resolvedUploadedBy = (int) $executorUserId;
+                    }
+                }
+
                 TenantFile::withTrashed()->updateOrCreate(
                     ['uuid' => $item['uuid']],
                     [
                         'unit_sppg_id' => $restoredUnitId,
-                        'uploaded_by' => $item['uploaded_by'] ?? null,
+                        'uploaded_by' => $resolvedUploadedBy,
                         'disk' => $targetDisk,
                         'path' => $targetPath,
                         'original_name' => $item['original_name'],
@@ -1164,8 +1198,54 @@ class BackupService
                 'message' => "Pemulihan selesai sempurna! {$restoredRows} baris pada {$restoredTablesCount} tabel dan {$mediaRestored} berkas media berhasil dipulihkan (storage aktif: {$activeDriverLabel}).",
             ];
         } finally {
+            self::releaseRestoreLock();
             $reader['close']();
         }
+    }
+
+    public static function restoreLockFilePath(): string
+    {
+        return storage_path('app/temp/restore_in_progress.json');
+    }
+
+    public static function acquireRestoreLock(array $meta = []): void
+    {
+        $path = self::restoreLockFilePath();
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $payload = array_merge([
+            'started_at' => now()->toIso8601String(),
+            'pid' => function_exists('getmypid') ? getmypid() : null,
+            'message' => 'Sistem sedang dalam pemeliharaan dan pemulihan data.',
+        ], $meta);
+        @file_put_contents($path, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+    }
+
+    public static function releaseRestoreLock(): void
+    {
+        $path = self::restoreLockFilePath();
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+
+    public static function getActiveRestoreLock(): ?array
+    {
+        $path = self::restoreLockFilePath();
+        if (!is_file($path)) {
+            return null;
+        }
+        $mtime = @filemtime($path);
+        // Pengaman: bersihkan lock basi (> 2 jam) agar sistem tidak terkunci permanen bila proses terhenti mendadak
+        if ($mtime && (time() - $mtime) > 7200) {
+            @unlink($path);
+            return null;
+        }
+        $raw = @file_get_contents($path);
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        return is_array($decoded) ? $decoded : ['started_at' => $mtime ? date('c', $mtime) : now()->toIso8601String()];
     }
 
     /**
@@ -2082,6 +2162,12 @@ class BackupService
             }
 
             $validParents = $parentLookupCache[$cacheKey];
+            // Jika parent adalah users dan minimal ada 1 user di arsip atau DB aktif,
+            // biarkan orphan user_id (misal user_id=1 pada arsip per-unit lama) lolos validasi
+            // karena tahap restore akan memetakannya ke user aktif secara aman.
+            if ($parentTable === 'users' && !empty($validParents)) {
+                continue;
+            }
             foreach ($tablePayloads[$childTable] as $cRow) {
                 if (!is_array($cRow) || !array_key_exists($childCol, $cRow)) {
                     continue;
@@ -2100,6 +2186,48 @@ class BackupService
         }
 
         return $violations;
+    }
+
+    /**
+     * Petakan kolom user_id (atau audit user) yang yatim ke user aktif agar restore arsip per-unit lama tidak gagal FK.
+     */
+    private function remapOrphanUserForeignKeys(array $rows, ?int $preferredUserId = null, array $userIdRemap = []): array
+    {
+        if (empty($rows) || !Schema::hasTable('users')) {
+            return $rows;
+        }
+
+        $liveUserIds = DB::table('users')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if (empty($liveUserIds)) {
+            return $rows;
+        }
+
+        $validSet = array_flip($liveUserIds);
+        $fallbackId = ($preferredUserId && isset($validSet[$preferredUserId]))
+            ? $preferredUserId
+            : $liveUserIds[0];
+
+        $userFkCols = ['user_id', 'created_by', 'updated_by', 'approved_by', 'uploaded_by', 'deleted_by', 'pelaksana_id'];
+
+        foreach ($rows as &$row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            foreach ($userFkCols as $col) {
+                if (!array_key_exists($col, $row) || $row[$col] === null || $row[$col] === '') {
+                    continue;
+                }
+                $uid = (int) $row[$col];
+                if (isset($userIdRemap[$uid]) && isset($validSet[$userIdRemap[$uid]])) {
+                    $row[$col] = $userIdRemap[$uid];
+                } elseif (!isset($validSet[$uid])) {
+                    $row[$col] = $fallbackId;
+                }
+            }
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**

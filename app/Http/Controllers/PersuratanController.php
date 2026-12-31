@@ -166,6 +166,7 @@ class PersuratanController extends Controller
         $safety = 0;
         $kodeUnit = $this->resolveKodeUnit($unitSppg, $kopConfig);
         $singkatanSppg = $this->resolveSingkatanSppg($unitSppg, $kopConfig);
+        $kodeJenis = strtolower($jenisSurat) === 'masuk' ? 'S-MSK' : 'S-KLR';
         $normalizedFormat = str_replace('SPPG-{KODE_UNIT}', '{SINGKATAN_SPPG}', $format);
         $formatted = '';
 
@@ -173,6 +174,7 @@ class PersuratanController extends Controller
             $paddedNo = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
             $candidate = strtr($normalizedFormat, [
                 '{NO}' => $paddedNo,
+                '{JENIS_SURAT}' => $kodeJenis,
                 '{SINGKATAN_SPPG}' => $singkatanSppg,
                 '{KODE_UNIT}' => $kodeUnit,
                 '{KLASIFIKASI}' => strtoupper($kategoriKode ?: 'UM'),
@@ -200,6 +202,7 @@ class PersuratanController extends Controller
             $paddedNo = str_pad((string) $nextUrut, 3, '0', STR_PAD_LEFT);
             $formatted = strtr($normalizedFormat, [
                 '{NO}' => $paddedNo,
+                '{JENIS_SURAT}' => $kodeJenis,
                 '{SINGKATAN_SPPG}' => $singkatanSppg,
                 '{KODE_UNIT}' => $kodeUnit,
                 '{KLASIFIKASI}' => strtoupper($kategoriKode ?: 'UM'),

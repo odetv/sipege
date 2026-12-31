@@ -425,26 +425,31 @@ function formatUpdatedAt(iso) {
     >
         <div class="space-y-5 pb-16">
             <!-- Top Action Bar -->
-            <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2.5 flex-wrap">
-                        <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
-                            Hak Akses
-                        </h1>
-                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                            {{ allModulesArray.length }} modul &bull; {{ totalCapabilitiesCount }} kapabilitas
-                        </span>
-                        <span
-                            v-if="form.isDirty"
-                            class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-300"
-                        >
-                            Belum disimpan
-                        </span>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <ShieldCheck class="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <p class="text-xs text-slate-600 mt-1">
-                        Kelola langsung <strong>Akses Role</strong>, <strong>Akses Paket Langganan</strong>, dan <strong>Akses Jabatan</strong> untuk setiap modul serta tindakan.
-                        <span class="text-slate-700 font-medium">&bull; Pembaruan: {{ formatUpdatedAt(config?.updated_at) }}</span>
-                    </p>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-lg font-bold text-slate-900">
+                                Hak Akses
+                            </h1>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                {{ allModulesArray.length }} modul &bull; {{ totalCapabilitiesCount }} kapabilitas
+                            </span>
+                            <span
+                                v-if="form.isDirty"
+                                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-300"
+                            >
+                                Belum disimpan
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-0.5">
+                            Kelola langsung <strong>Akses Role</strong>, <strong>Akses Paket Langganan</strong>, dan <strong>Akses Jabatan</strong> untuk setiap modul serta tindakan.
+                            <span class="text-slate-700 font-medium">&bull; Pembaruan: {{ formatUpdatedAt(config?.updated_at) }}</span>
+                        </p>
+                    </div>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">

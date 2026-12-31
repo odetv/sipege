@@ -46,6 +46,21 @@ Route::get('/', function () {
 Route::get('/files/{uuid}/stream', [TenantFileController::class, 'stream'])->name('files.stream');
 Route::get('/files/{uuid}/download', [TenantFileController::class, 'download'])->name('files.download');
 
+Route::get('/sedang-perbaikan', function (\Illuminate\Http\Request $request) {
+    $lock = \App\Services\BackupService::getActiveRestoreLock();
+    if ($lock === null) {
+        return $request->user()
+            ? redirect()->route('dashboard')
+            : redirect()->route('home');
+    }
+
+    return Inertia::render('Auth/SystemMaintenance', [
+        'message' => (string) ($lock['message'] ?? 'Sistem sedang dalam pemeliharaan dan pemulihan data oleh Administrator.'),
+        'startedAt' => $lock['started_at'] ?? null,
+        'isAuthenticated' => (bool) $request->user(),
+    ]);
+})->name('system.maintenance');
+
 // Akses Publik Terbuka khusus berkas Aset Digital yang ditandai 'public' (tanpa login)
 Route::middleware('throttle:120,1')->group(function () {
     Route::get('/aset-digital/public/{uuid}', [AsetDigitalController::class, 'publicStream'])->name('aset-digital.public-stream');

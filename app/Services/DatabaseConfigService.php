@@ -36,8 +36,7 @@ class DatabaseConfigService
     }
 
     /**
-     * Terapkan konfigurasi koneksi database aktif dari Pengaturan Layanan (database_config.json)
-     * agar tidak bergantung pada penulisan ulang ke .env.
+     * Terapkan konfigurasi koneksi database aktif dari berkas .env dan bersihkan cache bila diperlukan.
      */
     public static function applyConfig(bool $purge = false): void
     {
@@ -46,48 +45,11 @@ class DatabaseConfigService
         }
 
         try {
-            $dbConfigFile = storage_path('app/database_config.json');
-            if (!file_exists($dbConfigFile)) {
-                return;
-            }
-
-            $saved = json_decode((string) file_get_contents($dbConfigFile), true);
-            if (!is_array($saved)) {
-                return;
-            }
-
-            $targetKey = ($saved['active_target'] ?? '') === 'local' ? 'local' : 'cloud';
-            $target = (array) ($saved[$targetKey] ?? []);
-
-            $driver = trim((string) ($target['driver'] ?? ''));
-            $host = trim((string) ($target['host'] ?? ''));
-            $database = trim((string) ($target['database'] ?? ''));
-
-            if ($driver === '' || $host === '' || $database === '') {
-                return;
-            }
-
-            Config::set('database.default', $driver);
-            Config::set("database.connections.{$driver}.host", $host);
-            if (!empty($target['port'])) {
-                Config::set("database.connections.{$driver}.port", (string) $target['port']);
-            }
-            Config::set("database.connections.{$driver}.database", $database);
-            if (array_key_exists('username', $target)) {
-                Config::set("database.connections.{$driver}.username", (string) ($target['username'] ?? ''));
-            }
-            if (!empty($target['password'])) {
-                $decrypted = self::decryptSecret((string) $target['password']);
-                if ($decrypted !== '') {
-                    Config::set("database.connections.{$driver}.password", $decrypted);
-                }
-            }
+            $driver = (string) config('database.default', 'pgsql');
             if ($driver === 'pgsql') {
-                if (!empty($target['sslmode'])) {
-                    Config::set('database.connections.pgsql.sslmode', (string) $target['sslmode']);
-                }
-                $effectivePort = $target['port'] ?? config('database.connections.pgsql.port');
-                $emulate = self::shouldEmulatePgsqlPrepares($host, $effectivePort, $target);
+                $host = (string) config('database.connections.pgsql.host', '');
+                $port = config('database.connections.pgsql.port');
+                $emulate = self::shouldEmulatePgsqlPrepares($host, $port);
                 $options = (array) config('database.connections.pgsql.options', []);
                 $options[\PDO::ATTR_EMULATE_PREPARES] = $emulate;
                 Config::set('database.connections.pgsql.options', $options);
@@ -103,7 +65,7 @@ class DatabaseConfigService
                 User::flushUnitContextMemory();
             }
         } catch (\Throwable $e) {
-            Log::warning('Gagal memuat konfigurasi database dari Pengaturan Layanan: ' . $e->getMessage());
+            Log::warning('Gagal menerapkan konfigurasi database dari .env: ' . $e->getMessage());
         }
     }
 

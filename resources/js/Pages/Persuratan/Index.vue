@@ -85,7 +85,7 @@ const deleteTarget = ref(null);
 const deletingSurat = ref(false);
 
 // Klasifikasi CRUD
-const DEFAULT_FORMAT_NOMOR = "{NO}/{KLASIFIKASI}/{SINGKATAN_SPPG}/{BULAN_ROMAWI}/{TAHUN}";
+const DEFAULT_FORMAT_NOMOR = "{NO}/{KLASIFIKASI}/{JENIS_SURAT}/{SINGKATAN_SPPG}/{BULAN_ROMAWI}/{TAHUN}";
 
 const klasForm = ref({
     id: null,
@@ -124,9 +124,10 @@ const singkatanSppgPreview = computed(() => {
 
 const klasVariables = computed(() => [
     { token: "{NO}", label: "Nomor Urut", sample: "001" },
+    { token: "{KLASIFIKASI}", label: "Kode Klasifikasi", sample: (klasForm.value.kode || "UND").toUpperCase() },
+    { token: "{JENIS_SURAT}", label: "Jenis Surat (S-MSK / S-KLR)", sample: "S-KLR" },
     { token: "{SINGKATAN_SPPG}", label: "Singkatan SPPG", sample: singkatanSppgPreview.value },
     { token: "{KODE_UNIT}", label: "Kode Unit", sample: String(props.unitSppg?.id_sppg || props.unitSppg?.kode_sppg || "UNIT").toUpperCase() },
-    { token: "{KLASIFIKASI}", label: "Kode Klasifikasi", sample: (klasForm.value.kode || "UND").toUpperCase() },
     { token: "{BULAN_ROMAWI}", label: "Bulan Romawi", sample: "XII" },
     { token: "{BULAN}", label: "Bulan Angka", sample: "12" },
     { token: "{TAHUN}", label: "Tahun", sample: String(new Date().getFullYear()) },
@@ -806,9 +807,10 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         </h2>
                         <p class="text-xs text-slate-500 mt-0.5">
                             Variabel yang didukung: <code class="px-1 bg-slate-100 rounded">{NO}</code>,
+                            <code class="px-1 bg-slate-100 rounded">{KLASIFIKASI}</code>,
+                            <code class="px-1 bg-slate-100 rounded">{JENIS_SURAT}</code>,
                             <code class="px-1 bg-slate-100 rounded">{SINGKATAN_SPPG}</code>,
                             <code class="px-1 bg-slate-100 rounded">{KODE_UNIT}</code>,
-                            <code class="px-1 bg-slate-100 rounded">{KLASIFIKASI}</code>,
                             <code class="px-1 bg-slate-100 rounded">{BULAN_ROMAWI}</code>,
                             <code class="px-1 bg-slate-100 rounded">{BULAN}</code>,
                             <code class="px-1 bg-slate-100 rounded">{TAHUN}</code>.

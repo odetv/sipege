@@ -35,7 +35,6 @@ import {
     Table,
     Image as ImageIcon,
     Activity,
-    MoreHorizontal,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -348,9 +347,7 @@ const historyRestoreProgress = ref({
 const isRestoreLogDetailOpen = ref(false);
 const selectedRestoreLog = ref(null);
 
-// Modal Aksi Baris Riwayat & Modal Konfirmasi Hapus
-const isRowActionModalOpen = ref(false);
-const selectedRowActionItem = ref(null);
+// Modal Konfirmasi Hapus
 const isDeleteModalOpen = ref(false);
 const selectedItemToDelete = ref(null);
 
@@ -604,40 +601,6 @@ function openRestoreLogDetail(item) {
 function closeRestoreLogDetail() {
     isRestoreLogDetailOpen.value = false;
     selectedRestoreLog.value = null;
-}
-
-function openRowActionModal(item) {
-    selectedRowActionItem.value = item;
-    isRowActionModalOpen.value = true;
-}
-
-function closeRowActionModal() {
-    isRowActionModalOpen.value = false;
-    selectedRowActionItem.value = null;
-}
-
-function triggerRowPreview() {
-    const item = selectedRowActionItem.value;
-    closeRowActionModal();
-    if (item) {
-        openPreviewModal(item);
-    }
-}
-
-function triggerRowRestore() {
-    const item = selectedRowActionItem.value;
-    closeRowActionModal();
-    if (item) {
-        openRestoreModal(item);
-    }
-}
-
-function triggerRowDelete() {
-    const item = selectedRowActionItem.value;
-    closeRowActionModal();
-    if (item) {
-        openDeleteConfirmModal(item);
-    }
 }
 
 function openDeleteConfirmModal(item) {
@@ -1173,11 +1136,11 @@ function hasSchemaAdaptations(obj) {
                         <h1 class="text-lg font-bold text-slate-900">
                             Cadangkan &amp; Pulihkan
                         </h1>
-                        <p class="text-xs text-slate-500 truncate">
+                        <p class="text-xs text-slate-600 truncate">
                             {{
                                 isSuperAdmin
                                     ? "Kelola cadangan platform penuh atau unit SPPG terpilih, pratinjau isi arsip, jadwal otomatis, serta pemulihan."
-                                    : `${unitSppg?.nama ? `${unitSppg.nama} — ` : ""}Pencadangan, pratinjau isi arsip, dan pemulihan data beserta lampiran media unit.`
+                                    : `${unitSppg?.nama ? `${unitSppg.nama} | ` : ""}Pencadangan, pratinjau isi arsip, dan pemulihan data beserta lampiran media unit.`
                             }}
                         </p>
                     </div>
@@ -1611,15 +1574,52 @@ function hasSchemaAdaptations(obj) {
                                         </p>
                                     </td>
                                     <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap align-top">
-                                        <button
-                                            type="button"
-                                            @click="openRowActionModal(item)"
-                                            class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
-                                            title="Pilih Aksi"
-                                        >
-                                            <MoreHorizontal class="h-3.5 w-3.5" />
-                                            <span>Aksi</span>
-                                        </button>
+                                        <div class="inline-flex items-center justify-end gap-1.5">
+                                            <button
+                                                v-if="item.aktivitas === 'pemulihan' || canPreview"
+                                                type="button"
+                                                @click="openPreviewModal(item)"
+                                                :title="item.aktivitas === 'pemulihan' ? 'Lihat Detail Pemulihan' : 'Pratinjau Isi Cadangan'"
+                                                :aria-label="item.aktivitas === 'pemulihan' ? 'Lihat Detail Pemulihan' : 'Pratinjau Isi Cadangan'"
+                                                class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-300 text-slate-700 hover:text-blue-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <Eye class="h-3.5 w-3.5" aria-hidden="true" />
+                                            </button>
+
+                                            <a
+                                                v-if="item.aktivitas !== 'pemulihan' && item.download_url"
+                                                :href="item.download_url"
+                                                :download="item.filename"
+                                                title="Unduh Berkas Arsip"
+                                                aria-label="Unduh Berkas Arsip"
+                                                class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <Download class="h-3.5 w-3.5" aria-hidden="true" />
+                                            </a>
+
+                                            <button
+                                                v-if="item.aktivitas !== 'pemulihan' && canRestore"
+                                                type="button"
+                                                @click="openRestoreModal(item)"
+                                                title="Validasi & Pulihkan Data"
+                                                aria-label="Validasi & Pulihkan Data"
+                                                class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
+                                            </button>
+
+                                            <button
+                                                v-if="canDelete"
+                                                type="button"
+                                                :disabled="isBusy"
+                                                @click="openDeleteConfirmModal(item)"
+                                                :title="item.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan' : 'Hapus Arsip Cadangan'"
+                                                :aria-label="item.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan' : 'Hapus Arsip Cadangan'"
+                                                class="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
 
@@ -2945,167 +2945,6 @@ function hasSchemaAdaptations(obj) {
             <!-- ════════════════════════════════════════════════════════════ -->
             <!-- MODAL 6: AKSI BARIS RIWAYAT CADANGAN / PEMULIHAN -->
             <!-- ════════════════════════════════════════════════════════════ -->
-            <Teleport to="body">
-                <div
-                    v-if="isRowActionModalOpen && selectedRowActionItem"
-                    role="dialog"
-                    aria-modal="true"
-                    tabindex="-1"
-                    @keydown.esc="closeRowActionModal"
-                    class="fixed inset-0 z-[99998] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5"
-                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
-                >
-                    <button type="button" aria-label="Tutup modal aksi" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeRowActionModal"></button>
-                    <div class="relative z-10 bg-white rounded-2xl max-w-md w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-lg overflow-hidden my-auto text-xs">
-                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <div
-                                    class="p-2 rounded-xl border shrink-0"
-                                    :class="selectedRowActionItem.aktivitas === 'pemulihan'
-                                        ? 'bg-amber-50 text-amber-600 border-amber-100'
-                                        : 'bg-indigo-50 text-indigo-600 border-indigo-100'"
-                                >
-                                    <RotateCcw v-if="selectedRowActionItem.aktivitas === 'pemulihan'" class="h-5 w-5" />
-                                    <DatabaseBackup v-else class="h-5 w-5" />
-                                </div>
-                                <div class="min-w-0">
-                                    <div class="flex items-center gap-1.5">
-                                        <span
-                                            class="px-2 py-0.5 rounded text-[10px] font-bold"
-                                            :class="selectedRowActionItem.aktivitas === 'pemulihan'
-                                                ? 'bg-amber-100 text-amber-800'
-                                                : 'bg-indigo-100 text-indigo-800'"
-                                        >
-                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Riwayat Pemulihan' : 'Arsip Cadangan' }}
-                                        </span>
-                                        <span
-                                            v-if="selectedRowActionItem.is_full_system"
-                                            class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800"
-                                        >
-                                            Semua SPPG
-                                        </span>
-                                    </div>
-                                    <h3 class="text-sm font-bold text-slate-900 truncate mt-1" :title="selectedRowActionItem.filename">
-                                        {{ selectedRowActionItem.filename }}
-                                    </h3>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                @click="closeRowActionModal"
-                                aria-label="Tutup modal aksi baris"
-                                class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-                            >
-                                <X class="h-5 w-5" />
-                            </button>
-                        </div>
-
-                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
-                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
-                                <div class="flex items-center justify-between gap-2 text-slate-600">
-                                    <span>Waktu: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.created_at }}</strong></span>
-                                    <span>Ukuran: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.ukuran }}</strong></span>
-                                </div>
-                                <p class="text-slate-600">
-                                    Pelaksana: <strong class="text-indigo-700">{{ formatPelaksanaJabatan(selectedRowActionItem.dibuat_oleh_jabatan) }}</strong> - <strong class="text-slate-900">{{ selectedRowActionItem.dibuat_oleh }}</strong>
-                                </p>
-                                <div v-if="selectedRowActionItem.included_units?.length" class="pt-1 flex flex-wrap gap-1">
-                                    <span
-                                        v-for="(u, idx) in selectedRowActionItem.included_units"
-                                        :key="u.id || idx"
-                                        class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium text-[10px]"
-                                    >
-                                        {{ u.nama }} <span v-if="u.id_sppg" class="font-mono font-bold text-indigo-700">({{ u.id_sppg }})</span>
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="space-y-2">
-                                <button
-                                    v-if="selectedRowActionItem.aktivitas === 'pemulihan' || canPreview"
-                                    type="button"
-                                    @click="triggerRowPreview"
-                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer group"
-                                >
-                                    <div class="p-2 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100 shrink-0">
-                                        <Eye class="h-4 w-4" />
-                                    </div>
-                                    <div class="flex-1 min-w-0">
-                                        <p class="font-bold text-slate-900">
-                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Lihat Detail Pemulihan' : 'Pratinjau Isi Cadangan' }}
-                                        </p>
-                                        <p class="text-[11px] text-slate-500">
-                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Tampilkan jumlah tabel, baris, media, & SPPG yang dipulihkan.' : 'Periksa daftar tabel, baris data, SPPG terjaring, & berkas media.' }}
-                                        </p>
-                                    </div>
-                                </button>
-
-                                <a
-                                    v-if="selectedRowActionItem.aktivitas !== 'pemulihan' && selectedRowActionItem.download_url"
-                                    :href="selectedRowActionItem.download_url"
-                                    :download="selectedRowActionItem.filename"
-                                    @click="closeRowActionModal"
-                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer group"
-                                >
-                                    <div class="p-2 rounded-lg bg-slate-100 text-slate-700 group-hover:bg-indigo-100 group-hover:text-indigo-700 shrink-0">
-                                        <Download class="h-4 w-4" />
-                                    </div>
-                                    <div class="flex-1 min-w-0">
-                                        <p class="font-bold text-slate-900">Unduh Berkas Arsip</p>
-                                        <p class="text-[11px] text-slate-500">Simpan salinan berkas {{ selectedRowActionItem.format_kompresi === 'tar_gz' ? '.tar.gz' : '.zip' }} ke perangkat Anda.</p>
-                                    </div>
-                                </a>
-
-                                <button
-                                    v-if="selectedRowActionItem.aktivitas !== 'pemulihan' && canRestore"
-                                    type="button"
-                                    @click="triggerRowRestore"
-                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50/30 hover:border-amber-400 hover:bg-amber-50 text-left transition-colors cursor-pointer group"
-                                >
-                                    <div class="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
-                                        <RotateCcw class="h-4 w-4" />
-                                    </div>
-                                    <div class="flex-1 min-w-0">
-                                        <p class="font-bold text-amber-950">Validasi &amp; Pulihkan Data</p>
-                                        <p class="text-[11px] text-amber-800/80">Uji integritas arsip terlebih dahulu sebelum memulihkan data aktif.</p>
-                                    </div>
-                                </button>
-
-                                <button
-                                    v-if="canDelete"
-                                    type="button"
-                                    :disabled="isBusy"
-                                    @click="triggerRowDelete"
-                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50/30 hover:border-rose-400 hover:bg-rose-50 text-left transition-colors cursor-pointer disabled:opacity-50 group"
-                                >
-                                    <div class="p-2 rounded-lg bg-rose-100 text-rose-600 shrink-0">
-                                        <Trash2 class="h-4 w-4" />
-                                    </div>
-                                    <div class="flex-1 min-w-0">
-                                        <p class="font-bold text-rose-900">
-                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan' : 'Hapus Arsip Cadangan' }}
-                                        </p>
-                                        <p class="text-[11px] text-rose-700/80">
-                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Hapus log riwayat pemulihan ini dari daftar.' : 'Hapus permanen berkas arsip dari penyimpanan & daftar riwayat.' }}
-                                        </p>
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end shrink-0">
-                            <button
-                                type="button"
-                                @click="closeRowActionModal"
-                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer text-center"
-                            >
-                                Tutup
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </Teleport>
-
             <!-- ════════════════════════════════════════════════════════════ -->
             <!-- MODAL 7: KONFIRMASI HAPUS ARSIP / RIWAYAT -->
             <!-- ════════════════════════════════════════════════════════════ -->
