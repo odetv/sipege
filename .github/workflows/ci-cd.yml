@@ -1,0 +1,83 @@
+name: CI/CD SIPEGE
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  ci:
+    name: Build & Verifikasi
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, pgsql, zip, gd, mbstring, bcmath, intl, exif
+          tools: composer:v2
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Cek sintaks PHP
+        run: find app bootstrap config database routes -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      - name: Validasi file data referensi JSON
+        run: |
+          php -r "
+          foreach (['database/data/alergi_options.json', 'database/data/agama_options.json', 'database/data/wilayah/provinces.json'] as \$f) {
+              json_decode(file_get_contents(\$f), true, 512, JSON_THROW_ON_ERROR);
+              echo \"OK: \$f\n\";
+          }
+          "
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install npm & Build Frontend (Vite)
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+  deploy:
+    name: Auto-Deploy ke Server (Branch main)
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH ke Server
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            cd ${{ secrets.APP_DIR || '/var/www/sipege' }}
+            git fetch origin main
+            git reset --hard origin/main
+            if [ -f docker-compose.yml ] && command -v docker >/dev/null 2>&1; then
+              docker compose up -d --build
+              docker compose exec -T sipege php artisan migrate --force
+            else
+              composer install --no-dev --optimize-autoloader --no-interaction
+              npm ci --ignore-scripts && npm run build
+              php artisan migrate --force
+              php artisan config:cache
+              php artisan route:cache
+              php artisan view:cache
+            fi

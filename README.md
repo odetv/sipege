@@ -7,7 +7,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/PHP-%5E8.3-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.3+" />
+    <img src="https://img.shields.io/badge/PHP-%5E8.4-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.4+" />
     <img src="https://img.shields.io/badge/Laravel-%5E13.17-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 13" />
     <img src="https://img.shields.io/badge/Vue%203-Inertia.js%202-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3 + Inertia" />
     <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2F%20Supabase-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL" />
@@ -44,7 +44,7 @@
 
 ## Prasyarat & Teknologi
 
-- **PHP** `^8.3` *(ekstensi wajib: `pdo_pgsql`, `pgsql`, `zip`, `mbstring`, `gd`, `fileinfo`, `openssl`)*
+- **PHP** `>= 8.4` *(ekstensi wajib: `pdo_pgsql`, `pgsql`, `zip`, `mbstring`, `gd`, `fileinfo`, `openssl`)*
 - **Composer**
 - **Node.js & npm** *(Vite `^8.0`, Vue `^3.4`, Tailwind CSS)*
 - **PostgreSQL** *(Supabase)* & **Cloudflare R2** *(untuk penyimpanan berkas & arsip cadangan)*
@@ -202,3 +202,18 @@ Seluruh data referensi standar disimpan di `database/data/` sebagai sumber tungg
 | `database/data/wilayah/` | Data lengkap wilayah Indonesia (38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan) sebagai fallback otomatis API wilayah |
 | `database/data/database-pangan/` | Referensi data bahan pangan |
 | `database/data/templates/` | Template dokumen & import/export (BNBA, SIPGN, Payroll, Excel) |
+
+---
+
+## Menjalankan dengan Docker
+
+```bash
+# Jalankan menggunakan .env.production di port 8080 (default)
+docker compose up -d --build
+
+# Atau pilih file env dan port lain:
+ENV_FILE=.env.local APP_PORT=8001 docker compose up -d --build
+
+# Hentikan container:
+docker compose down
+```
