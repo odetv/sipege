@@ -12,25 +12,22 @@ class WilayahController extends Controller
 
     public function provinces(): JsonResponse
     {
-        $data = Cache::remember('wilayah_provinces', 86400, function () {
-            try {
-                $response = Http::timeout(5)->get(self::BASE_URL . '/provinces.json');
-                if ($response->successful()) {
-                    return $response->json();
-                }
-            } catch (\Exception $e) {
-                // Ignore and try fallback
-            }
+        $cached = Cache::get('wilayah_provinces');
+        if (is_array($cached) && !empty($cached['data'])) {
+            return response()->json($cached);
+        }
 
-            try {
-                $fallback = Http::timeout(5)->get('https://emsifa.github.io/api-wilayah-indonesia/api/provinces.json');
-                return $fallback->successful() ? ['data' => $fallback->json()] : null;
-            } catch (\Exception $e) {
-                return null;
-            }
-        });
+        $data = $this->fetchLive(
+            self::BASE_URL . '/provinces.json',
+            'https://emsifa.github.io/api-wilayah-indonesia/api/provinces.json'
+        );
 
-        return response()->json($data ?? ['data' => []]);
+        if ($data !== null) {
+            Cache::put('wilayah_provinces', $data, 86400);
+            return response()->json($data);
+        }
+
+        return response()->json(['data' => $this->loadLocalProvinces()]);
     }
 
     private static function isValidRegionCode(string $code): bool
@@ -44,26 +41,24 @@ class WilayahController extends Controller
             return response()->json(['data' => []], 422);
         }
 
-        $data = Cache::remember("wilayah_regencies_{$provinceCode}", 86400, function () use ($provinceCode) {
-            try {
-                $response = Http::timeout(5)->get(self::BASE_URL . "/regencies/{$provinceCode}.json");
-                if ($response->successful()) {
-                    return $response->json();
-                }
-            } catch (\Exception $e) {
-                // Ignore and try fallback
-            }
+        $cacheKey = "wilayah_regencies_{$provinceCode}";
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached['data'])) {
+            return response()->json($cached);
+        }
 
-            try {
-                $clean = str_replace('.', '', $provinceCode);
-                $fallback = Http::timeout(5)->get("https://emsifa.github.io/api-wilayah-indonesia/api/regencies/{$clean}.json");
-                return $fallback->successful() ? ['data' => $fallback->json()] : null;
-            } catch (\Exception $e) {
-                return null;
-            }
-        });
+        $clean = str_replace('.', '', $provinceCode);
+        $data = $this->fetchLive(
+            self::BASE_URL . "/regencies/{$provinceCode}.json",
+            "https://emsifa.github.io/api-wilayah-indonesia/api/regencies/{$clean}.json"
+        );
 
-        return response()->json($data ?? ['data' => []]);
+        if ($data !== null) {
+            Cache::put($cacheKey, $data, 86400);
+            return response()->json($data);
+        }
+
+        return response()->json(['data' => $this->loadLocalRegencies($provinceCode)]);
     }
 
     public function districts(string $regencyCode): JsonResponse
@@ -72,26 +67,24 @@ class WilayahController extends Controller
             return response()->json(['data' => []], 422);
         }
 
-        $data = Cache::remember("wilayah_districts_{$regencyCode}", 86400, function () use ($regencyCode) {
-            try {
-                $response = Http::timeout(5)->get(self::BASE_URL . "/districts/{$regencyCode}.json");
-                if ($response->successful()) {
-                    return $response->json();
-                }
-            } catch (\Exception $e) {
-                // Ignore and try fallback
-            }
+        $cacheKey = "wilayah_districts_{$regencyCode}";
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached['data'])) {
+            return response()->json($cached);
+        }
 
-            try {
-                $clean = str_replace('.', '', $regencyCode);
-                $fallback = Http::timeout(5)->get("https://emsifa.github.io/api-wilayah-indonesia/api/districts/{$clean}.json");
-                return $fallback->successful() ? ['data' => $fallback->json()] : null;
-            } catch (\Exception $e) {
-                return null;
-            }
-        });
+        $clean = str_replace('.', '', $regencyCode);
+        $data = $this->fetchLive(
+            self::BASE_URL . "/districts/{$regencyCode}.json",
+            "https://emsifa.github.io/api-wilayah-indonesia/api/districts/{$clean}.json"
+        );
 
-        return response()->json($data ?? ['data' => []]);
+        if ($data !== null) {
+            Cache::put($cacheKey, $data, 86400);
+            return response()->json($data);
+        }
+
+        return response()->json(['data' => $this->loadLocalDistricts($regencyCode)]);
     }
 
     public function villages(string $districtCode): JsonResponse
@@ -100,25 +93,121 @@ class WilayahController extends Controller
             return response()->json(['data' => []], 422);
         }
 
-        $data = Cache::remember("wilayah_villages_{$districtCode}", 86400, function () use ($districtCode) {
-            try {
-                $response = Http::timeout(5)->get(self::BASE_URL . "/villages/{$districtCode}.json");
-                if ($response->successful()) {
-                    return $response->json();
+        $cacheKey = "wilayah_villages_{$districtCode}";
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached['data'])) {
+            return response()->json($cached);
+        }
+
+        $clean = str_replace('.', '', $districtCode);
+        $data = $this->fetchLive(
+            self::BASE_URL . "/villages/{$districtCode}.json",
+            "https://emsifa.github.io/api-wilayah-indonesia/api/villages/{$clean}.json"
+        );
+
+        if ($data !== null) {
+            Cache::put($cacheKey, $data, 86400);
+            return response()->json($data);
+        }
+
+        return response()->json(['data' => $this->loadLocalVillages($districtCode)]);
+    }
+
+    private function fetchLive(string $primaryUrl, string $fallbackUrl): ?array
+    {
+        try {
+            $response = Http::timeout(5)->get($primaryUrl);
+            if ($response->successful()) {
+                $json = $response->json();
+                if (is_array($json) && !empty($json['data'])) {
+                    return $json;
                 }
-            } catch (\Exception $e) {
-                // Ignore and try fallback
             }
+        } catch (\Throwable) {
+            // Lanjut ke fallback API
+        }
 
-            try {
-                $clean = str_replace('.', '', $districtCode);
-                $fallback = Http::timeout(5)->get("https://emsifa.github.io/api-wilayah-indonesia/api/villages/{$clean}.json");
-                return $fallback->successful() ? ['data' => $fallback->json()] : null;
-            } catch (\Exception $e) {
-                return null;
+        try {
+            $fallback = Http::timeout(5)->get($fallbackUrl);
+            if ($fallback->successful()) {
+                $items = $fallback->json();
+                if (is_array($items) && !empty($items)) {
+                    $normalized = array_map(static function ($item) {
+                        $rawCode = (string) ($item['code'] ?? $item['id'] ?? '');
+                        $digits = preg_replace('/\D/', '', $rawCode);
+                        $code = match (strlen($digits)) {
+                            4 => substr($digits, 0, 2) . '.' . substr($digits, 2, 2),
+                            6 => substr($digits, 0, 2) . '.' . substr($digits, 2, 2) . '.' . substr($digits, 4, 2),
+                            10 => substr($digits, 0, 2) . '.' . substr($digits, 2, 2) . '.' . substr($digits, 4, 2) . '.' . substr($digits, 6, 4),
+                            default => $rawCode,
+                        };
+                        return [
+                            'code' => $code,
+                            'name' => (string) ($item['name'] ?? ''),
+                        ];
+                    }, $items);
+                    return ['data' => $normalized];
+                }
             }
-        });
+        } catch (\Throwable) {
+            // Lanjut ke dataset lokal
+        }
 
-        return response()->json($data ?? ['data' => []]);
+        return null;
+    }
+
+    private function loadLocalProvinces(): array
+    {
+        $path = database_path('data/wilayah/provinces.json');
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) file_get_contents($path), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private function loadLocalRegencies(string $provinceCode): array
+    {
+        $path = database_path('data/wilayah/regencies.json');
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) file_get_contents($path), true);
+        $digits = preg_replace('/\D/', '', $provinceCode);
+        return is_array($decoded[$provinceCode] ?? null)
+            ? $decoded[$provinceCode]
+            : (is_array($decoded[$digits] ?? null) ? $decoded[$digits] : []);
+    }
+
+    private function loadLocalDistricts(string $regencyCode): array
+    {
+        $path = database_path('data/wilayah/districts.json');
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) file_get_contents($path), true);
+        $digits = preg_replace('/\D/', '', $regencyCode);
+        $dotted = strlen($digits) === 4 ? substr($digits, 0, 2) . '.' . substr($digits, 2, 2) : $regencyCode;
+        return is_array($decoded[$regencyCode] ?? null)
+            ? $decoded[$regencyCode]
+            : (is_array($decoded[$dotted] ?? null) ? $decoded[$dotted] : []);
+    }
+
+    private function loadLocalVillages(string $districtCode): array
+    {
+        $digits = preg_replace('/\D/', '', $districtCode);
+        if (strlen($digits) < 6) {
+            return [];
+        }
+        $provCode = substr($digits, 0, 2);
+        $dotted = substr($digits, 0, 2) . '.' . substr($digits, 2, 2) . '.' . substr($digits, 4, 2);
+        $path = database_path("data/wilayah/villages/{$provCode}.json");
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) file_get_contents($path), true);
+        return is_array($decoded[$districtCode] ?? null)
+            ? $decoded[$districtCode]
+            : (is_array($decoded[$dotted] ?? null) ? $decoded[$dotted] : []);
     }
 }
