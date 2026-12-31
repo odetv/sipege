@@ -1,58 +1,202 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<div align="center">
+  <img src="public/images/logo/BGN_LOGO_MAIN.png" alt="Logo BGN" width="84" />
+  <h1>SIPEGE</h1>
+  <p><strong>Sistem Pengelolaan SPPG</strong></p>
+  <p>
+    Aplikasi web pengelolaan operasional Satuan Pelayanan Pemenuhan Gizi (SPPG) yang dikembangkan secara mandiri sebagai alat penunjang kerja di lingkungan Badan Gizi Nasional (BGN).
+  </p>
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+  <p>
+    <img src="https://img.shields.io/badge/PHP-%5E8.3-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP 8.3+" />
+    <img src="https://img.shields.io/badge/Laravel-%5E13.17-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 13" />
+    <img src="https://img.shields.io/badge/Vue%203-Inertia.js%202-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3 + Inertia" />
+    <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2F%20Supabase-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+    <img src="https://img.shields.io/badge/Storage-Cloudflare%20R2-F38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare R2" />
+  </p>
+</div>
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Daftar Isi
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- [Modul Utama](#modul-utama)
+- [Prasyarat & Teknologi](#prasyarat--teknologi)
+- [Instalasi Awal](#instalasi-awal)
+- [Konfigurasi Layanan (.env)](#konfigurasi-layanan-env)
+- [Multi-Environment (.env.local, .env.production, .env.backup)](#multi-environment-envlocal-envproduction-envbackup)
+- [Menjalankan di Port Berbeda & Beda Environment](#menjalankan-di-port-berbeda--beda-environment)
+- [Data Referensi Terpusat](#data-referensi-terpusat)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Modul Utama
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+| Modul | Cakupan Fitur |
+| :--- | :--- |
+| **Data Master** | Manajemen Kategori KPM, Daftar KPM, Spreadsheet BNBA (multi-sheet, copy/cut/paste, pindah sheet, validasi alergi & NIK), Supplier, Petugas, Kas & Bank, Periode, Proposal |
+| **Gizi & Work Order** | Database Pangan, Analisa PM, Rancang Menu Otomatis & Manual, Daftar Menu, Kalender, Resep, dan Work Order |
+| **Label Kemasan** | Generator & cetak label porsi serta penyesuaian varian alergi |
+| **Keuangan** | Persetujuan Transaksi, Penyesuaian Kas, Perencanaan (RAB), Pencatatan Transaksi, dan Pembayaran Gaji |
+| **Persuratan & Laporan** | Agenda Surat Masuk/Keluar berpenomoran otomatis, Disposisi, Laporan Harian Lintas Sektor & Mingguan, Aset Digital |
+| **Platform Superadmin** | Dashboard peta sebaran SPPG & Kepala SPPG, Kelola SPPG, Pengguna, Paket Langganan, Hak Akses, Layanan Cloud, dan Cadangkan & Pulihkan |
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Prasyarat & Teknologi
 
-## Agentic Development
+- **PHP** `^8.3` *(ekstensi wajib: `pdo_pgsql`, `pgsql`, `zip`, `mbstring`, `gd`, `fileinfo`, `openssl`)*
+- **Composer**
+- **Node.js & npm** *(Vite `^8.0`, Vue `^3.4`, Tailwind CSS)*
+- **PostgreSQL** *(Supabase)* & **Cloudflare R2** *(untuk penyimpanan berkas & arsip cadangan)*
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+---
+
+## Instalasi Awal
 
 ```bash
-composer require laravel/boost --dev
+# 1. Install dependensi backend & frontend
+composer install
+npm install
 
-php artisan boost:install
+# 2. Siapkan file environment & generate APP_KEY
+cp .env.example .env
+php artisan key:generate
+
+# 3. Migrasi struktur tabel database & buat symlink storage
+php artisan migrate
+php artisan storage:link
+
+# 4. Build aset frontend
+npm run build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+---
 
-## Contributing
+## Konfigurasi Layanan (`.env`)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Seluruh kredensial layanan diatur melalui file `.env`:
 
-## Code of Conduct
+| Layanan | Variabel Utama di `.env` | Keterangan |
+| :--- | :--- | :--- |
+| **Keamanan Aplikasi** | `APP_KEY` | Kunci enkripsi aplikasi (`php artisan key:generate`) |
+| **Layanan Database** | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Koneksi PostgreSQL / Supabase |
+| **Layanan Cloud Storage** | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_REGION`, `R2_ENDPOINT`, `R2_PUBLIC_DOMAIN` | Penyimpanan objek Cloudflare R2 |
+| **Layanan Email** | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | Pengiriman email verifikasi & reset kata sandi |
+| **Layanan FatSecret** | `FATSECRET_CLIENT_ID`, `FATSECRET_CLIENT_SECRET` | Pencarian data nilai gizi pangan |
+| **Layanan AI** | `GEMINI_API_KEY`, `OPENAI_API_KEY` | Asisten analisis residu & menu |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Multi-Environment (`.env.local`, `.env.production`, `.env.backup`)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Gunakan file environment terpisah agar konfigurasi development, production, dan cadangan tidak saling tertimpa:
 
-## License
+<details>
+<summary><strong>Mode Local (Development)</strong></summary>
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+cp .env.local .env
+php artisan config:clear
+php artisan serve
+```
+
+Jalankan Vite dev server di terminal terpisah untuk hot-reload:
+
+```bash
+npm run dev
+```
+
+</details>
+
+<details>
+<summary><strong>Mode Production</strong></summary>
+
+```bash
+cp .env.production .env
+npm run build
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan serve
+```
+
+</details>
+
+<details>
+<summary><strong>Mode Backup / Cadangan</strong></summary>
+
+```bash
+cp .env.backup .env
+php artisan config:clear
+php artisan serve
+```
+
+</details>
+
+> **Penting:** Setiap kali berpindah dari mode **Production** kembali ke **Local**, jalankan `php artisan config:clear` agar cache konfigurasi lama tidak terbaca.
+
+---
+
+## Menjalankan di Port Berbeda & Beda Environment
+
+Secara default, Laravel berjalan di port `8000` dan Vite dev server di port `5173`.
+
+### 1. Ganti Environment & Port Server Laravel
+
+```bash
+# Salin env yang diinginkan (mis. .env.local atau .env.production)
+cp .env.local .env
+```
+
+Sesuaikan `APP_URL` di `.env` agar cocok dengan port target:
+
+```env
+APP_URL=http://localhost:8080
+```
+
+Lalu bersihkan cache dan jalankan server di port `8080`:
+
+```bash
+php artisan config:clear
+php artisan serve --host=127.0.0.1 --port=8080
+```
+
+### 2. Port Vite Dev Server Berbeda (Saat Mode Development)
+
+```bash
+npm run dev -- --port=5174
+```
+
+> Jika memakai hasil `npm run build`, cukup jalankan `php artisan serve --port=8080` tanpa Vite dev server.
+
+### 3. Menjalankan Beberapa Environment Sekaligus via `--env`
+
+Pastikan tidak ada cache konfigurasi (`php artisan config:clear`), lalu jalankan masing-masing di terminal terpisah:
+
+```bash
+php artisan --env=local serve --port=8000
+php artisan --env=production serve --port=8080
+php artisan --env=backup serve --port=8090
+```
+
+### 4. Laravel Octane *(Opsional untuk Server Production)*
+
+```bash
+php artisan octane:start --host=127.0.0.1 --port=8080
+```
+
+> **Perbedaan:** `php artisan serve` memuat ulang Laravel di setiap request (cocok untuk development di laptop), sedangkan `php artisan octane:start` memuat Laravel sekali di memori agar jauh lebih cepat untuk trafik production tinggi (umumnya di server Linux dengan FrankenPHP/Swoole/RoadRunner).
+
+---
+
+## Data Referensi Terpusat
+
+Seluruh data referensi standar disimpan di `database/data/` sebagai sumber tunggal untuk backend maupun frontend:
+
+| Berkas / Direktori | Fungsi |
+| :--- | :--- |
+| `database/data/alergi_options.json` | 92 opsi alergi standar & 115 sinonim untuk BNBA, Gizi, dan Label Kemasan |
+| `database/data/agama_options.json` | 7 opsi agama standar & sinonim untuk Onboarding, Profil, dan BNBA |
+| `database/data/wilayah/` | Data lengkap wilayah Indonesia (38 provinsi, 514 kab/kota, 7.285 kecamatan, 83.762 desa/kelurahan) sebagai fallback otomatis API wilayah |
+| `database/data/database-pangan/` | Referensi data bahan pangan |
+| `database/data/templates/` | Template dokumen & import/export (BNBA, SIPGN, Payroll, Excel) |
