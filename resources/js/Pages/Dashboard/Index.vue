@@ -632,7 +632,7 @@ function switchTab(tab) {
                                         Aktivitas Pengguna
                                     </h2>
                                     <p class="text-xs text-slate-600 mt-0.5">
-                                        Aktif 5 menit terakhir &amp; terakhir online.
+                                        Aktif 5 menit terakhir &amp; riwayat 24 jam terakhir.
                                     </p>
                                 </div>
                                 <div class="inline-flex items-center gap-1.5 text-slate-700 shrink-0" title="Jumlah pengguna sedang online">
@@ -691,7 +691,7 @@ function switchTab(tab) {
                                         </span>
                                     </div>
                                     <div v-if="!(platformStats?.recent_online_users || []).length" class="p-4 text-center text-xs text-slate-500">
-                                        Belum ada riwayat pengguna offline yang tercatat.
+                                        Belum ada riwayat pengguna dalam 24 jam terakhir.
                                     </div>
                                     <div v-else class="divide-y divide-slate-100">
                                         <div

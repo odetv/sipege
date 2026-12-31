@@ -97,6 +97,7 @@ class DashboardController extends Controller
                         'id_sppg',
                         'kode_sppg',
                         'nama',
+                        'photo',
                         'status',
                         'kabupaten',
                         'provinsi',
@@ -111,6 +112,7 @@ class DashboardController extends Controller
                         'id_sppg' => $u->id_sppg,
                         'kode_sppg' => $u->kode_sppg,
                         'nama' => $u->nama,
+                        'photo_url' => $u->photo ?: null,
                         'status' => $u->status,
                         'kabupaten' => $u->kabupaten,
                         'provinsi' => $u->provinsi,
@@ -868,6 +870,8 @@ class DashboardController extends Controller
                 ];
             });
 
+        $cutoff24hTs = now()->subHours(24)->timestamp;
+
         return [
             'online_users' => $allPresenceUsers
                 ->filter(fn (array $item) => $item['is_online'])
@@ -875,7 +879,7 @@ class DashboardController extends Controller
                 ->values()
                 ->all(),
             'recent_online_users' => $allPresenceUsers
-                ->filter(fn (array $item) => !$item['is_online'] && $item['last_seen_ts'] > 0)
+                ->filter(fn (array $item) => !$item['is_online'] && $item['last_seen_ts'] >= $cutoff24hTs)
                 ->sortByDesc('last_seen_ts')
                 ->values()
                 ->all(),

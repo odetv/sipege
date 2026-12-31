@@ -4,6 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $guide['code'] }} - {{ $guide['title'] }} | SIPEGE</title>
+    @php
+        $localAppCss = null;
+        $manifestPath = public_path('build/manifest.json');
+        if (is_file($manifestPath)) {
+            $manifest = json_decode((string) @file_get_contents($manifestPath), true);
+            $localAppCss = $manifest['resources/css/app.css']['file'] ?? ($manifest['resources/js/app.js']['css'][0] ?? null);
+        }
+    @endphp
+    @if ($localAppCss)
+        <link rel="stylesheet" href="{{ asset('build/' . $localAppCss) }}">
+    @endif
     <style>
         :root {
             --primary: #4f46e5;
@@ -19,7 +30,7 @@
         body {
             margin: 0;
             padding: 24px 16px 48px;
-            font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
             background: var(--slate-100);
             color: var(--slate-900);
             line-height: 1.6;

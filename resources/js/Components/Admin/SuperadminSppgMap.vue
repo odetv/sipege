@@ -80,13 +80,59 @@ const mappedStats = computed(() => {
     };
 });
 
-function createPinIcon(bgHex, labelChar) {
+function createUnitPinIcon(bgHex, photoUrl = null) {
+    const safeUrl = photoUrl ? escapeHtml(photoUrl) : "";
+    const buildingSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`;
+
+    if (safeUrl) {
+        return L.divIcon({
+            className: "sipege-map-pin",
+            html: `
+                <div style="position:relative;width:42px;height:48px;display:flex;flex-direction:column;align-items:center;">
+                    <div style="width:40px;height:40px;border-radius:9999px;background:${bgHex};padding:2.5px;box-shadow:0 4px 10px rgba(15,23,42,0.28);border:2px solid #ffffff;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+                        <img src="${safeUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;display:block;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+                        <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">${buildingSvg}</span>
+                    </div>
+                    <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${bgHex};margin-top:-2px;filter:drop-shadow(0 2px 2px rgba(15,23,42,0.2));"></div>
+                </div>
+            `,
+            iconSize: [42, 48],
+            iconAnchor: [21, 46],
+            popupAnchor: [0, -44],
+        });
+    }
+
     return L.divIcon({
         className: "sipege-map-pin",
-        html: `<div style="width:28px;height:28px;border-radius:8px;background:${bgHex};border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;color:#ffffff;font-weight:700;font-size:11px;font-family:system-ui,sans-serif;">${labelChar}</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-        popupAnchor: [0, -14],
+        html: `
+            <div style="position:relative;width:34px;height:42px;display:flex;flex-direction:column;align-items:center;">
+                <div style="width:34px;height:34px;border-radius:9999px;background:${bgHex};border:2.5px solid #ffffff;box-shadow:0 4px 10px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;">
+                    ${buildingSvg}
+                </div>
+                <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${bgHex};margin-top:-2px;filter:drop-shadow(0 2px 2px rgba(15,23,42,0.2));"></div>
+            </div>
+        `,
+        iconSize: [34, 42],
+        iconAnchor: [17, 40],
+        popupAnchor: [0, -38],
+    });
+}
+
+function createKepalaPinIcon(bgHex) {
+    const userSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    return L.divIcon({
+        className: "sipege-map-pin",
+        html: `
+            <div style="position:relative;width:32px;height:40px;display:flex;flex-direction:column;align-items:center;">
+                <div style="width:32px;height:32px;border-radius:9999px;background:${bgHex};border:2.5px solid #ffffff;box-shadow:0 4px 10px rgba(15,23,42,0.26);display:flex;align-items:center;justify-content:center;">
+                    ${userSvg}
+                </div>
+                <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid ${bgHex};margin-top:-2px;filter:drop-shadow(0 2px 2px rgba(15,23,42,0.2));"></div>
+            </div>
+        `,
+        iconSize: [32, 40],
+        iconAnchor: [16, 38],
+        popupAnchor: [0, -36],
     });
 }
 
@@ -188,8 +234,14 @@ function renderMarkers(shouldFit = false) {
                     ? route("admin.sppg.show", u.uuid)
                     : `/admin/kelola-sppg/${encodeURIComponent(u.uuid)}`
                 : "";
+            const photoHtml = u.photo_url
+                ? `<div style="margin-bottom:8px;border-radius:8px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
+                        <img src="${escapeHtml(u.photo_url)}" alt="${escapeHtml(u.nama)}" style="width:100%;height:110px;object-fit:cover;display:block;" onerror="this.parentElement.style.display='none';" />
+                   </div>`
+                : "";
             const popupHtml = `
-                <div style="min-width:210px;font-family:system-ui,sans-serif;font-size:12px;line-height:1.45;color:#0f172a;">
+                <div style="min-width:220px;max-width:250px;font-family:inherit;font-size:12px;line-height:1.45;color:#0f172a;">
+                    ${photoHtml}
                     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:${unitPinColor};margin-bottom:2px;">Unit SPPG</div>
                     <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${escapeHtml(u.nama)}</div>
                     <div style="font-size:11px;color:#475569;margin-bottom:6px;">
@@ -203,7 +255,7 @@ function renderMarkers(shouldFit = false) {
                 </div>
             `;
             const marker = L.marker([Number(u.latitude), Number(u.longitude)], {
-                icon: createPinIcon(unitPinColor, "S"),
+                icon: createUnitPinIcon(unitPinColor, u.photo_url),
             }).bindPopup(popupHtml);
             unitLayerGroup.addLayer(marker);
         }
@@ -213,7 +265,7 @@ function renderMarkers(shouldFit = false) {
                 [u.user.kabupaten_domisili, u.user.provinsi_domisili].filter(Boolean).join(", ") ||
                 "-";
             const popupHtml = `
-                <div style="min-width:210px;font-family:system-ui,sans-serif;font-size:12px;line-height:1.45;color:#0f172a;">
+                <div style="min-width:210px;font-family:inherit;font-size:12px;line-height:1.45;color:#0f172a;">
                     <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:${kepalaPinColor};margin-bottom:2px;">Kepala SPPG</div>
                     <div style="font-weight:700;font-size:13px;margin-bottom:2px;">${escapeHtml(u.user.nama)}</div>
                     <div style="font-size:11px;color:#475569;margin-bottom:6px;">${escapeHtml(u.user.email || "-")}</div>
@@ -225,7 +277,7 @@ function renderMarkers(shouldFit = false) {
             const marker = L.marker(
                 [Number(u.user.latitude_domisili), Number(u.user.longitude_domisili)],
                 {
-                    icon: createPinIcon(kepalaPinColor, "K"),
+                    icon: createKepalaPinIcon(kepalaPinColor),
                 },
             ).bindPopup(popupHtml);
             kepalaLayerGroup.addLayer(marker);
@@ -394,15 +446,21 @@ watch(
 
         <div class="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-700 shrink-0">
             <span class="inline-flex items-center gap-1.5">
-                <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-blue-600 text-white text-[9px] font-bold">S</span>
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white">
+                    <Building2 class="w-3 h-3" aria-hidden="true" />
+                </span>
                 <span>Unit SPPG Operasional</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
-                <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-amber-600 text-white text-[9px] font-bold">S</span>
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-600 text-white">
+                    <Building2 class="w-3 h-3" aria-hidden="true" />
+                </span>
                 <span>Unit Belum Operasional / Suspend</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
-                <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-emerald-700 text-white text-[9px] font-bold">K</span>
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-700 text-white">
+                    <User class="w-3 h-3" aria-hidden="true" />
+                </span>
                 <span>Domisili Kepala SPPG</span>
             </span>
             <span class="inline-flex items-center gap-1.5">

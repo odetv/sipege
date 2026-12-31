@@ -4,9 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Gangguan Layanan - SIPEGE</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+    @php
+        $localAppCss = null;
+        $manifestPath = public_path('build/manifest.json');
+        if (is_file($manifestPath)) {
+            $manifest = json_decode((string) @file_get_contents($manifestPath), true);
+            $localAppCss = $manifest['resources/css/app.css']['file'] ?? ($manifest['resources/js/app.js']['css'][0] ?? null);
+        }
+    @endphp
+    @if ($localAppCss)
+        <link rel="stylesheet" href="{{ asset('build/' . $localAppCss) }}">
+    @endif
     <style>
         *, *::before, *::after { box-sizing: border-box; }
         body {
@@ -18,7 +26,7 @@
             padding: 20px;
             background-color: #f8fafc;
             color: #0f172a;
-            font-family: 'Roboto', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
             line-height: 1.5;
         }
         .card {

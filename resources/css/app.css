@@ -64,6 +64,11 @@
     font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
   }
 
+  .leaflet-container,
+  .leaflet-popup-content {
+    font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif !important;
+  }
+
   body {
     @apply bg-background text-foreground antialiased font-sans;
     font-feature-settings: "rlig" 1, "calt" 1;
