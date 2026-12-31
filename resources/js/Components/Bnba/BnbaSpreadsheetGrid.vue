@@ -9,6 +9,8 @@ import {
     Trash2,
     Download,
     Copy,
+    Scissors,
+    ArrowRightLeft,
     Undo2,
     Redo2,
     Search,
@@ -189,6 +191,18 @@ const activeCellValue = computed(() => {
     return row?.data?.[activeCell.value.colKey] || "";
 });
 
+const activeCellError = computed(() => {
+    if (activeCell.value.rowIdx === null || activeCell.value.colIdx === null) {
+        return "";
+    }
+    const row = activeRows.value[activeCell.value.rowIdx];
+    const col = activeColumns.value[activeCell.value.colIdx];
+    if (!row || !col) return "";
+    return getCellError(row, col);
+});
+
+const hoveredCell = ref({ rowIdx: null, colIdx: null });
+
 const otherCollaborators = computed(() => {
     return activeUsers.value.filter((u) => u.viewer_id !== viewerId);
 });
@@ -308,12 +322,11 @@ const rowContextMenu = ref({
 });
 
 function openRowContextMenu(e, rowIdx) {
-    if (!props.canAdd) return;
     e.preventDefault();
     rowContextMenu.value = {
         open: true,
-        x: Math.min(e.clientX, window.innerWidth - 220),
-        y: Math.min(e.clientY, window.innerHeight - 160),
+        x: Math.min(e.clientX, window.innerWidth - 260),
+        y: Math.min(e.clientY, window.innerHeight - 320),
         rowIdx,
     };
 }
@@ -334,6 +347,8 @@ function insertRowAt(targetIdx, focusColIdx = 0) {
     const defaultData = {};
     if (detectSheetKindClient(sheetName) === "kader") {
         defaultData.status_penerima = "Nonaktif";
+    } else {
+        defaultData.status_penerima = "Aktif";
     }
     const safeIdx = Math.max(0, Math.min(targetIdx, list.length));
     const newRow = {
@@ -628,7 +643,11 @@ function getCellError(row, col) {
             const tl = t.toLowerCase();
             if (opts.some((o) => tl.includes(o.toLowerCase()))) return true;
             const matches = getSmartAlergiMatches(t, opts);
-            return matches.some((m) => m.score >= 90 && (m.reason === "Cocok Kata" || m.reason === "Mirip Ejaan"));
+            return matches.some(
+                (m) =>
+                    m.score >= 90 &&
+                    (m.reason === "Sinonim" || m.reason === "Cocok Kata" || m.reason === "Mirip Ejaan")
+            );
         });
         if (closeToStandard.length > 0) {
             return `Istilah alergi "${closeToStandard.join(", ")}" belum sesuai daftar standar — pilih saran yang dimaksud`;
@@ -1526,6 +1545,7 @@ const combinedCellOverrides = ref({});
 const combinedAcceptedCustomAlergi = ref({});
 const editingCombinedCell = ref(null);
 const combinedPreviewOnlyInvalid = ref(false);
+const combinedPreviewSheetFilter = ref("all");
 const combinedAlergiCustomInput = ref("");
 const combinedAlergiPopover = ref({
     open: false,
@@ -1589,6 +1609,7 @@ function openCombinedPasteModal() {
     combinedAcceptedCustomAlergi.value = {};
     editingCombinedCell.value = null;
     combinedPreviewOnlyInvalid.value = false;
+    combinedPreviewSheetFilter.value = "all";
     combinedAlergiCustomInput.value = "";
     combinedPasteMode.value = "append";
     combinedPasteError.value = "";
@@ -1742,6 +1763,22 @@ function updateCombinedCell(rIdx, colKey, val, colDef = null, prevVal = "") {
             [rIdx]: nextVal,
         };
     }
+}
+
+function bulkSetCombinedStatusPenerima(statusVal) {
+    if (combinedPasteApplying.value) return;
+    const nextOverrides = { ...combinedCellOverrides.value };
+    for (const item of combinedFilteredPreviewItems.value) {
+        if (!item) continue;
+        if (detectSheetKindClient(item.targetSheet) === "kader") continue;
+        const actualCol = getCombinedRowActualCol(item, "status_penerima");
+        if (!actualCol || actualCol.locked) continue;
+        nextOverrides[item.idx] = {
+            ...(nextOverrides[item.idx] || {}),
+            status_penerima: statusVal,
+        };
+    }
+    combinedCellOverrides.value = nextOverrides;
 }
 
 function acceptCombinedCustomAlergi(rIdx, colKey, customVal = null) {
@@ -2227,6 +2264,15 @@ function mapHeaderToFieldKey(headerText) {
 
 const combinedPreviewColumns = computed(() => {
     const sheets = props.schema?.sheets || {};
+    if (
+        combinedPreviewSheetFilter.value !== "all" &&
+        Array.isArray(sheets[combinedPreviewSheetFilter.value])
+    ) {
+        return sheets[combinedPreviewSheetFilter.value].map((col) => ({
+            key: col.key,
+            label: col.label,
+        }));
+    }
     const seen = new Set();
     const cols = [];
     for (const sName of sheetNames.value) {
@@ -2360,8 +2406,12 @@ const combinedPastePreview = computed(() => {
             if (col.key === "kelas" && kind === "peserta_didik" && !sanitizedRaw) {
                 sanitizedRaw = sanitizeCellValue(col, finalSheet);
             }
-            if (col.key === "status_penerima" && kind === "kader") {
-                sanitizedRaw = "Nonaktif";
+            if (col.key === "status_penerima") {
+                if (kind === "kader") {
+                    sanitizedRaw = "Nonaktif";
+                } else if (!sanitizedRaw) {
+                    sanitizedRaw = "Aktif";
+                }
             }
             rawRowData[col.key] = sanitizedRaw;
             rowData[col.key] =
@@ -2550,11 +2600,14 @@ watch(
 );
 
 const combinedFilteredPreviewItems = computed(() => {
-    const items = combinedPastePreview.value.items;
-    if (!combinedPreviewOnlyInvalid.value || combinedPastePreview.value.hadErrorRowCount === 0) {
-        return items;
+    let items = combinedPastePreview.value.items;
+    if (combinedPreviewSheetFilter.value !== "all") {
+        items = items.filter((it) => it.targetSheet === combinedPreviewSheetFilter.value);
     }
-    return items.filter((it) => it.hadError);
+    if (combinedPreviewOnlyInvalid.value && combinedPastePreview.value.hadErrorRowCount > 0) {
+        items = items.filter((it) => it.hadError);
+    }
+    return items;
 });
 
 watch(
@@ -2747,7 +2800,7 @@ function handleFormulaInput(value) {
     const colKey = activeCell.value.colKey;
     const row = activeRows.value[rowIdx];
     const col = activeColumns.value[activeCell.value.colIdx];
-    if (!row || !col) return;
+    if (!row || !col || col.locked) return;
 
     if (!cellSnapshotBeforeEdit || !cellSnapshotBeforeEdit.dirty) {
         pushUndoSnapshot(
@@ -2874,7 +2927,7 @@ function handlePaste(e, startRowIdx, startColIdx) {
 
         pastedCells.forEach((val, cOffset) => {
             const col = cols[startColIdx + cOffset];
-            if (!col) return;
+            if (!col || col.locked) return;
             const raw = val.trim();
             if (col.type === "date") {
                 rowObj.data[col.key] = normalizeDateInput(raw);
@@ -2883,18 +2936,20 @@ function handlePaste(e, startRowIdx, startColIdx) {
             }
             rowChangedCols.add(col.key);
         });
-        // Auto-isi kolom kelas sesuai nama sheet jika masih kosong
+        // Auto-isi kolom kelas sesuai nama sheet (terkunci mengikuti sheet)
         const kelasCol = cols.find((c) => c.type === "kelas");
-        if (
-            kelasCol &&
-            !rowObj.data[kelasCol.key] &&
-            (kelasCol.options || []).includes(sheetName)
-        ) {
-            rowObj.data[kelasCol.key] = sheetName;
-            rowChangedCols.add(kelasCol.key);
+        if (kelasCol && (kelasCol.locked || !rowObj.data[kelasCol.key])) {
+            const lockedKelas = kelasCol.default || sheetName;
+            if (kelasCol.locked || (kelasCol.options || []).includes(lockedKelas)) {
+                rowObj.data[kelasCol.key] = lockedKelas;
+                rowChangedCols.add(kelasCol.key);
+            }
         }
         if (detectSheetKindClient(sheetName) === "kader") {
             rowObj.data.status_penerima = "Nonaktif";
+            rowChangedCols.add("status_penerima");
+        } else if (!rowObj.data.status_penerima) {
+            rowObj.data.status_penerima = "Aktif";
             rowChangedCols.add("status_penerima");
         }
         if (rowChangedCols.size > 0) {
@@ -2927,6 +2982,8 @@ function addRows(count = 1, focusNew = false, colIdx = 0) {
         }
         if (detectSheetKindClient(sheetName) === "kader") {
             defaultData.status_penerima = "Nonaktif";
+        } else {
+            defaultData.status_penerima = "Aktif";
         }
         const newRow = {
             _localKey: nextLocalKey(),
@@ -2991,6 +3048,290 @@ function toggleSelectAll() {
     } else {
         selectedUids.value = new Set(uids);
     }
+}
+
+// Clipboard internal untuk Copy / Cut / Paste / Pindah Sheet antar baris
+const rowClipboard = ref({
+    mode: null, // 'copy' | 'cut'
+    sourceSheet: null,
+    items: [],
+});
+
+const otherSheetNames = computed(() =>
+    sheetNames.value.filter((s) => s !== activeSheet.value)
+);
+
+function getRowIdentityKey(row) {
+    return row?.uid || row?.client_key || row?._localKey || null;
+}
+
+function isRowInCutClipboard(row) {
+    if (
+        rowClipboard.value.mode !== "cut" ||
+        rowClipboard.value.sourceSheet !== activeSheet.value
+    ) {
+        return false;
+    }
+    const idKey = getRowIdentityKey(row);
+    if (!idKey) return false;
+    return rowClipboard.value.items.some((it) => it.idKey === idKey);
+}
+
+function clearRowClipboard() {
+    rowClipboard.value = { mode: null, sourceSheet: null, items: [] };
+}
+
+function getSelectedRowsInActiveSheet() {
+    const list = rowsBySheet.value[activeSheet.value] || [];
+    if (selectedUids.value.size === 0) return [];
+    return list.filter((r) => r.uid && selectedUids.value.has(r.uid));
+}
+
+function getContextTargetRows() {
+    const list = rowsBySheet.value[activeSheet.value] || [];
+    const clicked = list[rowContextMenu.value.rowIdx];
+    if (!clicked) return [];
+    if (
+        selectedUids.value.size > 0 &&
+        clicked.uid &&
+        selectedUids.value.has(clicked.uid)
+    ) {
+        return getSelectedRowsInActiveSheet();
+    }
+    return [clicked];
+}
+
+function adaptRowDataForSheet(sourceData, targetSheet) {
+    const targetCols = props.schema?.sheets?.[targetSheet] || [];
+    const kind = detectSheetKindClient(targetSheet);
+    const adapted = {};
+    for (const col of targetCols) {
+        let rawVal = sourceData?.[col.key] ?? "";
+        if (!rawVal) {
+            if (col.key === "nisn" && sourceData?.nip) {
+                rawVal = sourceData.nip;
+            } else if (col.key === "nip" && sourceData?.nisn) {
+                rawVal = sourceData.nisn;
+            } else if (col.key === "jabatan" && sourceData?.kelas) {
+                rawVal = sourceData.kelas;
+            } else if (col.key === "kelas" && sourceData?.jabatan) {
+                rawVal = sourceData.jabatan;
+            }
+        }
+        let val = sanitizeCellValue(col, rawVal);
+        if (
+            col.key === "kelas" &&
+            kind === "peserta_didik" &&
+            (col.options || []).includes(targetSheet)
+        ) {
+            val = targetSheet;
+        }
+        if (col.key === "status_penerima") {
+            if (kind === "kader") {
+                val = "Nonaktif";
+            } else if (!val) {
+                val = "Aktif";
+            }
+        }
+        adapted[col.key] = val;
+    }
+    return adapted;
+}
+
+function copyRows(targetRows) {
+    const rows = (targetRows || []).filter(Boolean);
+    if (rows.length === 0) return;
+    rowClipboard.value = {
+        mode: "copy",
+        sourceSheet: activeSheet.value,
+        items: rows.map((r) => ({
+            idKey: getRowIdentityKey(r),
+            uid: r.uid || null,
+            data: { ...(r.data || {}) },
+        })),
+    };
+    const cols = activeColumns.value;
+    const tsv = rows
+        .map((r) =>
+            cols
+                .map((c) =>
+                    String(r.data?.[c.key] || "")
+                        .replace(/\t/g, " ")
+                        .replace(/\r?\n/g, " ")
+                )
+                .join("\t")
+        )
+        .join("\n");
+    navigator.clipboard?.writeText(tsv).catch(() => {});
+    saveState.value = "saved";
+    saveMessage.value = `${rows.length} baris disalin`;
+    closeRowContextMenu();
+}
+
+function cutRows(targetRows) {
+    if (!props.canDelete) return;
+    const rows = (targetRows || []).filter(Boolean);
+    if (rows.length === 0) return;
+    rowClipboard.value = {
+        mode: "cut",
+        sourceSheet: activeSheet.value,
+        items: rows.map((r) => ({
+            idKey: getRowIdentityKey(r),
+            uid: r.uid || null,
+            data: { ...(r.data || {}) },
+        })),
+    };
+    saveState.value = "saved";
+    saveMessage.value = `${rows.length} baris dipotong — buka sheet tujuan lalu klik Tempel`;
+    closeRowContextMenu();
+}
+
+async function removeSourceRowsAfterMove(sourceSheet, itemsToRemove) {
+    if (!sourceSheet || !itemsToRemove || itemsToRemove.length === 0) return;
+    const idKeys = new Set(itemsToRemove.map((it) => it.idKey).filter(Boolean));
+    const uids = itemsToRemove.map((it) => it.uid).filter(Boolean);
+
+    localMutationEpoch += 1;
+    uids.forEach((u) => {
+        recentlyDeletedUids.add(u);
+        pendingQueue.delete(`${sourceSheet}::${u}`);
+    });
+    idKeys.forEach((k) => {
+        pendingQueue.delete(`${sourceSheet}::${k}`);
+    });
+
+    rowsBySheet.value[sourceSheet] = (rowsBySheet.value[sourceSheet] || []).filter(
+        (r) => !idKeys.has(getRowIdentityKey(r))
+    );
+
+    if (uids.length > 0 && props.canDelete) {
+        try {
+            await axios.delete(props.destroyRowsUrl, {
+                data: { uids, editor_name: props.editorName || undefined },
+            });
+        } catch (err) {
+            uids.forEach((u) => recentlyDeletedUids.delete(u));
+            saveState.value = "error";
+            saveMessage.value =
+                err?.response?.data?.message || "Sebagian baris asal gagal dihapus";
+        }
+    }
+}
+
+async function pasteRowClipboard(insertAfterIdx = null) {
+    if (!props.canAdd || rowClipboard.value.items.length === 0) return;
+    const targetSheet = activeSheet.value;
+    const targetCols = props.schema?.sheets?.[targetSheet] || [];
+    const dirtyKeys = targetCols.map((c) => c.key);
+    const clip = rowClipboard.value;
+
+    if (!rowsBySheet.value[targetSheet]) {
+        rowsBySheet.value[targetSheet] = [];
+    }
+    const list = rowsBySheet.value[targetSheet];
+    pushUndoSnapshot(targetSheet, list);
+
+    const insertIdx =
+        insertAfterIdx !== null && insertAfterIdx >= 0
+            ? Math.min(insertAfterIdx + 1, list.length)
+            : list.length;
+
+    const newRows = clip.items.map((item, i) => ({
+        _localKey: nextLocalKey(),
+        uid: null,
+        client_key: makeClientKey(),
+        sub_kategori: targetSheet,
+        urutan: insertIdx + i,
+        version: 1,
+        data: adaptRowDataForSheet(item.data, targetSheet),
+    }));
+
+    list.splice(insertIdx, 0, ...newRows);
+
+    if (insertAfterIdx !== null) {
+        for (let i = insertIdx; i < list.length; i++) {
+            list[i].urutan = i;
+            if (i < insertIdx + newRows.length) {
+                queueRowSave(targetSheet, list[i], i, dirtyKeys, true);
+            } else if (list[i].uid || rowHasAnyValue(list[i])) {
+                queueRowSave(targetSheet, list[i], i, [], true);
+            }
+        }
+    } else {
+        newRows.forEach((nr, i) => {
+            queueRowSave(targetSheet, nr, insertIdx + i, dirtyKeys, true);
+        });
+    }
+
+    const wasCut = clip.mode === "cut";
+    const sourceSheet = clip.sourceSheet;
+    const cutItems = clip.items;
+
+    closeRowContextMenu();
+
+    if (wasCut && props.canDelete) {
+        clearRowClipboard();
+        selectedUids.value = new Set();
+        await removeSourceRowsAfterMove(sourceSheet, cutItems);
+    }
+
+    await flushPending();
+    saveState.value = "saved";
+    saveMessage.value = wasCut
+        ? `${newRows.length} baris dipindahkan ke ${targetSheet}`
+        : `${newRows.length} baris ditempel ke ${targetSheet}`;
+}
+
+async function moveRowsToSheet(targetRows, targetSheet) {
+    if (!props.canAdd || !props.canDelete) return;
+    if (!targetSheet || targetSheet === activeSheet.value) return;
+    const rows = (targetRows || []).filter(Boolean);
+    if (rows.length === 0) return;
+
+    const sourceSheet = activeSheet.value;
+    const targetCols = props.schema?.sheets?.[targetSheet] || [];
+    const dirtyKeys = targetCols.map((c) => c.key);
+
+    if (!rowsBySheet.value[targetSheet]) {
+        rowsBySheet.value[targetSheet] = [];
+    }
+    const targetList = rowsBySheet.value[targetSheet];
+    const startIdx = targetList.length;
+
+    const itemsToMove = rows.map((r) => ({
+        idKey: getRowIdentityKey(r),
+        uid: r.uid || null,
+        data: { ...(r.data || {}) },
+    }));
+
+    const newRows = itemsToMove.map((item, i) => ({
+        _localKey: nextLocalKey(),
+        uid: null,
+        client_key: makeClientKey(),
+        sub_kategori: targetSheet,
+        urutan: startIdx + i,
+        version: 1,
+        data: adaptRowDataForSheet(item.data, targetSheet),
+    }));
+
+    targetList.push(...newRows);
+    newRows.forEach((nr, i) => {
+        queueRowSave(targetSheet, nr, startIdx + i, dirtyKeys, true);
+    });
+
+    closeRowContextMenu();
+    selectedUids.value = new Set();
+    if (
+        rowClipboard.value.mode === "cut" &&
+        rowClipboard.value.sourceSheet === sourceSheet
+    ) {
+        clearRowClipboard();
+    }
+
+    await removeSourceRowsAfterMove(sourceSheet, itemsToMove);
+    await flushPending();
+    saveState.value = "saved";
+    saveMessage.value = `${newRows.length} baris dipindahkan ke ${targetSheet}`;
 }
 
 async function deleteSelectedRows() {
@@ -3585,6 +3926,77 @@ onBeforeUnmount(() => {
                     <span>1 aktif (Anda)</span>
                 </div>
 
+                <template v-if="selectedUids.size > 0">
+                    <button
+                        type="button"
+                        @click="copyRows(getSelectedRowsInActiveSheet())"
+                        title="Salin baris yang dicentang"
+                        class="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                        <Copy class="h-3.5 w-3.5" />
+                        Salin ({{ selectedUids.size }})
+                    </button>
+
+                    <button
+                        v-if="canDelete"
+                        type="button"
+                        @click="cutRows(getSelectedRowsInActiveSheet())"
+                        title="Potong baris yang dicentang untuk dipindahkan ke sheet lain"
+                        class="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                    >
+                        <Scissors class="h-3.5 w-3.5" />
+                        Potong ({{ selectedUids.size }})
+                    </button>
+
+                    <select
+                        v-if="canAdd && canDelete && otherSheetNames.length > 0"
+                        value=""
+                        @change="
+                            if ($event.target.value) {
+                                moveRowsToSheet(getSelectedRowsInActiveSheet(), $event.target.value);
+                                $event.target.value = '';
+                            }
+                        "
+                        title="Pindahkan baris terpilih langsung ke sheet lain"
+                        class="h-8 rounded-lg border border-blue-200 bg-blue-50 py-0 pl-2.5 pr-7 text-xs font-semibold text-blue-700 hover:bg-blue-100 focus:outline-none cursor-pointer"
+                    >
+                        <option value="">Pindah ke Sheet...</option>
+                        <option
+                            v-for="s in otherSheetNames"
+                            :key="'move-sel-' + s"
+                            :value="s"
+                        >
+                            &rarr; {{ s }}
+                        </option>
+                    </select>
+                </template>
+
+                <div
+                    v-if="canAdd && rowClipboard.items.length > 0"
+                    class="inline-flex items-center overflow-hidden rounded-lg border border-emerald-200 bg-emerald-50"
+                >
+                    <button
+                        type="button"
+                        @click="pasteRowClipboard(null)"
+                        :title="`Tempel ${rowClipboard.items.length} baris ke ${activeSheet}`"
+                        class="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                    >
+                        <ClipboardPaste class="h-3.5 w-3.5" />
+                        <span>
+                            Tempel {{ rowClipboard.items.length }} Baris
+                            {{ rowClipboard.mode === "cut" ? "(Pindah)" : "" }}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="clearRowClipboard"
+                        title="Batalkan clipboard baris"
+                        class="inline-flex h-8 items-center border-l border-emerald-200 px-1.5 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                    >
+                        <X class="h-3.5 w-3.5" />
+                    </button>
+                </div>
+
                 <button
                     v-if="canDelete && selectedUids.size > 0"
                     type="button"
@@ -3689,11 +4101,11 @@ onBeforeUnmount(() => {
 
         <!-- Spreadsheet Frame -->
         <div
-            class="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xs"
+            class="rounded-xl border border-slate-300 bg-white shadow-2xs"
         >
             <!-- Formula / Name Box Bar (ala Google Sheets) -->
             <div
-                class="flex items-center border-b border-slate-200 bg-[#f8f9fa] text-xs"
+                class="flex items-center rounded-t-xl border-b border-slate-200 bg-[#f8f9fa] text-xs overflow-hidden"
             >
                 <div
                     class="flex h-8 w-20 shrink-0 items-center justify-center border-r border-slate-200 bg-white font-mono text-xs font-bold text-slate-700"
@@ -3713,6 +4125,13 @@ onBeforeUnmount(() => {
                     @input="handleFormulaInput($event.target.value)"
                     class="h-8 flex-1 border-0 bg-white px-3 text-xs text-slate-800 shadow-none outline-none focus:ring-0"
                 />
+                <div
+                    v-if="activeCellError"
+                    class="flex h-8 shrink-0 items-center gap-1.5 border-l border-rose-200 bg-rose-50 px-3 text-[11px] font-semibold text-rose-700 whitespace-nowrap"
+                >
+                    <AlertCircle class="h-3.5 w-3.5 shrink-0" />
+                    <span>{{ activeCellError }}</span>
+                </div>
             </div>
 
             <!-- Grid Table -->
@@ -3815,11 +4234,13 @@ onBeforeUnmount(() => {
                             :key="row._localKey || row.uid || row.client_key || idx"
                             @contextmenu="openRowContextMenu($event, idx)"
                             class="border-b border-[#e2e8f0]"
-                            :class="
-                                activeCell.rowIdx === idx
-                                    ? 'bg-blue-50/20'
-                                    : 'hover:bg-slate-50/70'
-                            "
+                            :class="[
+                                isRowInCutClipboard(row)
+                                    ? 'opacity-50 bg-amber-50/50'
+                                    : activeCell.rowIdx === idx
+                                      ? 'bg-blue-50/20'
+                                      : 'hover:bg-slate-50/70',
+                            ]"
                         >
                             <td
                                 v-if="canDelete"
@@ -3848,13 +4269,19 @@ onBeforeUnmount(() => {
                                 v-for="(col, colIdx) in activeColumns"
                                 :key="col.key"
                                 :title="getCellError(row, col)"
+                                @mouseenter="hoveredCell = { rowIdx: idx, colIdx }"
+                                @mouseleave="hoveredCell.rowIdx === idx && hoveredCell.colIdx === colIdx && (hoveredCell = { rowIdx: null, colIdx: null })"
                                 class="relative border-r border-[#e2e8f0] p-0 last:border-r-0"
                                 :class="[
                                     activeCell.rowIdx === idx &&
                                     activeCell.colIdx === colIdx
-                                        ? 'ring-2 ring-inset ring-blue-600 bg-blue-50/30 z-10'
+                                        ? getCellError(row, col)
+                                            ? 'ring-2 ring-inset ring-rose-500 bg-rose-50/70 z-20'
+                                            : 'ring-2 ring-inset ring-blue-600 bg-blue-50/30 z-10'
                                         : getCellError(row, col)
-                                          ? 'bg-rose-50/70 ring-1 ring-inset ring-rose-400'
+                                          ? hoveredCell.rowIdx === idx && hoveredCell.colIdx === colIdx
+                                            ? 'bg-rose-50/90 ring-1 ring-inset ring-rose-400 z-20'
+                                            : 'bg-rose-50/70 ring-1 ring-inset ring-rose-400'
                                           : '',
                                 ]"
                                 :style="
@@ -3865,6 +4292,32 @@ onBeforeUnmount(() => {
                                         : {}
                                 "
                             >
+                                <!-- Segitiga merah di pojok kanan atas sel jika tidak valid -->
+                                <span
+                                    v-if="getCellError(row, col)"
+                                    class="pointer-events-none absolute top-0 right-0 z-10 h-0 w-0"
+                                    style="border-style: solid; border-width: 0 7px 7px 0; border-color: transparent #ef4444 transparent transparent;"
+                                ></span>
+
+                                <!-- Callout masalah tepat di sel saat diklik/aktif atau di-hover -->
+                                <div
+                                    v-if="
+                                        getCellError(row, col) &&
+                                        ((activeCell.rowIdx === idx && activeCell.colIdx === colIdx) ||
+                                            (hoveredCell.rowIdx === idx && hoveredCell.colIdx === colIdx)) &&
+                                        !(col.type === 'alergi' && alergiPopover.open && activeCell.rowIdx === idx && activeCell.colIdx === colIdx)
+                                    "
+                                    class="pointer-events-none absolute z-40 min-w-[200px] max-w-[300px] rounded-lg border border-rose-700 bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-white shadow-lg whitespace-normal"
+                                    :class="[
+                                        displayIdx >= filteredRows.length - 2 ? 'bottom-full mb-1' : 'top-full mt-1',
+                                        colIdx >= activeColumns.length - 2 ? 'right-0' : 'left-0',
+                                    ]"
+                                >
+                                    <div class="flex items-start gap-1.5">
+                                        <AlertCircle class="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-100" />
+                                        <span>{{ getCellError(row, col) }}</span>
+                                    </div>
+                                </div>
                                 <!-- Badge nama kolaborator yang sedang di sel ini -->
                                 <div
                                     v-if="getCollaboratorOnCell(row.uid, col.key)"
@@ -4036,9 +4489,9 @@ onBeforeUnmount(() => {
                 </table>
             </div>
 
-            <!-- Bottom Sheet Tabs (Excel Style) -->
+            <!-- Bottom Sheet Tabs (Excel Style, Sticky di Bawah Layar) -->
             <div
-                class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-[#f1f3f4] px-3 py-1.5"
+                class="sticky bottom-0 z-30 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-slate-300 bg-[#f1f3f4] px-3 py-1.5 shadow-[0_-2px_8px_rgba(15,23,42,0.06)]"
             >
                 <div
                     class="flex items-center gap-1 overflow-x-auto whitespace-nowrap"
@@ -4091,8 +4544,8 @@ onBeforeUnmount(() => {
 
         <!-- Context Menu Klik Kanan Baris -->
         <div
-            v-if="rowContextMenu.open && canAdd"
-            class="fixed z-50 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs"
+            v-if="rowContextMenu.open"
+            class="fixed z-50 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs space-y-0.5"
             :style="{
                 left: rowContextMenu.x + 'px',
                 top: rowContextMenu.y + 'px',
@@ -4100,24 +4553,91 @@ onBeforeUnmount(() => {
             @click.stop
         >
             <div class="px-2.5 py-1 text-[11px] font-bold text-slate-400">
-                Baris #{{ rowContextMenu.rowIdx + 1 }}
+                {{
+                    getContextTargetRows().length > 1
+                        ? `${getContextTargetRows().length} Baris Terpilih`
+                        : `Baris #${rowContextMenu.rowIdx + 1}`
+                }}
             </div>
+
             <button
                 type="button"
-                @click="insertRowAt(rowContextMenu.rowIdx, 0)"
-                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                @click="copyRows(getContextTargetRows())"
+                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
-                <Plus class="h-3.5 w-3.5" />
-                Sisipkan 1 baris di atas
+                <Copy class="h-3.5 w-3.5 text-slate-500" />
+                Salin {{ getContextTargetRows().length > 1 ? `${getContextTargetRows().length} baris` : "baris" }}
             </button>
+
             <button
+                v-if="canDelete"
                 type="button"
-                @click="insertRowAt(rowContextMenu.rowIdx + 1, 0)"
-                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                @click="cutRows(getContextTargetRows())"
+                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-amber-800 hover:bg-amber-50 cursor-pointer"
             >
-                <Plus class="h-3.5 w-3.5" />
-                Sisipkan 1 baris di bawah
+                <Scissors class="h-3.5 w-3.5 text-amber-600" />
+                Potong {{ getContextTargetRows().length > 1 ? `${getContextTargetRows().length} baris` : "baris" }}
             </button>
+
+            <button
+                v-if="canAdd && rowClipboard.items.length > 0"
+                type="button"
+                @click="pasteRowClipboard(rowContextMenu.rowIdx)"
+                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+            >
+                <ClipboardPaste class="h-3.5 w-3.5 text-emerald-600" />
+                Tempel {{ rowClipboard.items.length }} baris di bawah
+            </button>
+
+            <div
+                v-if="canAdd && canDelete && otherSheetNames.length > 0"
+                class="border-t border-slate-100 pt-1 mt-1"
+            >
+                <div class="flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] font-bold text-slate-500">
+                    <ArrowRightLeft class="h-3 w-3 text-blue-600" />
+                    <span>Pindah ke Sheet</span>
+                </div>
+                <select
+                    value=""
+                    @change="
+                        if ($event.target.value) {
+                            moveRowsToSheet(getContextTargetRows(), $event.target.value);
+                            $event.target.value = '';
+                        }
+                    "
+                    class="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-semibold text-slate-700 focus:border-primary focus:bg-white focus:outline-none cursor-pointer"
+                >
+                    <option value="">— Pilih sheet tujuan —</option>
+                    <option
+                        v-for="s in otherSheetNames"
+                        :key="'ctx-move-' + s"
+                        :value="s"
+                    >
+                        {{ s }}
+                    </option>
+                </select>
+            </div>
+
+            <template v-if="canAdd">
+                <div class="border-t border-slate-100 pt-1 mt-1 space-y-0.5">
+                    <button
+                        type="button"
+                        @click="insertRowAt(rowContextMenu.rowIdx, 0)"
+                        class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                    >
+                        <Plus class="h-3.5 w-3.5" />
+                        Sisipkan 1 baris di atas
+                    </button>
+                    <button
+                        type="button"
+                        @click="insertRowAt(rowContextMenu.rowIdx + 1, 0)"
+                        class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                    >
+                        <Plus class="h-3.5 w-3.5" />
+                        Sisipkan 1 baris di bawah
+                    </button>
+                </div>
+            </template>
         </div>
 
         <!-- Popover Autocomplete Multi-Alergi -->
@@ -4238,9 +4758,9 @@ onBeforeUnmount(() => {
             <div
                 v-if="showCombinedPasteModal"
                 @click="combinedAlergiPopover.open = false"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 backdrop-blur-xs"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-1.5 sm:p-2.5 backdrop-blur-xs"
             >
-                <div class="w-full max-w-[96vw] rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+                <div class="w-full max-w-[99vw] rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden flex flex-col h-[96vh] max-h-[96vh]">
                     <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
                         <div class="flex items-center gap-2.5">
                             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -4300,8 +4820,8 @@ onBeforeUnmount(() => {
                             </div>
                             <textarea
                                 v-model="combinedPasteText"
-                                @input="combinedRowOverrides = {}; combinedCellOverrides = {}; combinedAcceptedCustomAlergi = {}; combinedPreviewOnlyInvalid = false; editingCombinedCell = null; combinedAlergiPopover.open = false"
-                                rows="5"
+                                @input="combinedRowOverrides = {}; combinedCellOverrides = {}; combinedAcceptedCustomAlergi = {}; combinedPreviewOnlyInvalid = false; combinedPreviewSheetFilter = 'all'; editingCombinedCell = null; combinedAlergiPopover.open = false"
+                                rows="4"
                                 autofocus
                                 wrap="off"
                                 placeholder="Salin baris dari Excel (boleh sertakan baris header No, NIK, NISN/NIP, Nama, Kelas/Jabatan, Tanggal Lahir, Jenis Kelamin, Agama, Alergi, Nama Orang Tua/Wali) lalu Ctrl+V di sini..."
@@ -4358,19 +4878,40 @@ onBeforeUnmount(() => {
                                 </label>
                             </div>
 
-                            <!-- Ringkasan Target per Sub-Kategori KPM -->
-                            <div class="flex flex-wrap gap-1.5">
-                                <div
+                            <!-- Ringkasan Target & Filter per Sub-Kategori KPM -->
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    @click="combinedPreviewSheetFilter = 'all'"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums cursor-pointer transition-colors"
+                                    :class="
+                                        combinedPreviewSheetFilter === 'all'
+                                            ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                    "
+                                >
+                                    <span>Semua Sheet</span>
+                                    <strong>({{ combinedPastePreview.items.length }})</strong>
+                                </button>
+                                <button
                                     v-for="st in combinedPastePreview.sheetTargetSummaries"
                                     :key="'sum-' + st.sheet"
-                                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums"
-                                    :class="
+                                    type="button"
+                                    @click="combinedPreviewSheetFilter = combinedPreviewSheetFilter === st.sheet ? 'all' : st.sheet"
+                                    :title="`Klik untuk melihat hanya baris ${st.sheet}`"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums cursor-pointer transition-all"
+                                    :class="[
                                         st.status === 'pass'
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                                             : st.status === 'kurang'
-                                              ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                              : 'border-rose-200 bg-rose-50 text-rose-800'
-                                    "
+                                              ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                              : 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100',
+                                        combinedPreviewSheetFilter === st.sheet
+                                            ? 'ring-2 ring-slate-900 ring-offset-1 shadow-xs'
+                                            : combinedPreviewSheetFilter !== 'all'
+                                              ? 'opacity-65 hover:opacity-100'
+                                              : '',
+                                    ]"
                                 >
                                     <span>{{ st.sheet }}:</span>
                                     <strong>+{{ st.pasted }}</strong>
@@ -4384,12 +4925,12 @@ onBeforeUnmount(() => {
                                                   : `Lebih ${st.diff}`
                                         }})
                                     </span>
-                                </div>
+                                </button>
                             </div>
 
                             <div
                                 @scroll.passive="combinedAlergiPopover.open = false"
-                                class="max-h-80 overflow-auto rounded-xl border border-slate-200"
+                                class="max-h-[54vh] overflow-auto rounded-xl border border-slate-200"
                             >
                                 <table class="w-full text-left text-xs whitespace-nowrap">
                                     <thead class="sticky top-0 z-10 bg-slate-100 text-[11px] font-bold text-slate-700 border-b border-slate-200">
@@ -4400,8 +4941,38 @@ onBeforeUnmount(() => {
                                                 v-for="pCol in combinedPreviewColumns"
                                                 :key="'phead-' + pCol.key"
                                                 class="px-3 py-2"
+                                                :class="pCol.key === 'status_penerima' ? 'text-center' : ''"
                                             >
                                                 {{ pCol.label }}
+                                                <div
+                                                    v-if="pCol.key === 'status_penerima' && !combinedPasteApplying"
+                                                    class="mt-1 flex items-center justify-center gap-1 font-normal"
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        @click.stop="bulkSetCombinedStatusPenerima('Aktif')"
+                                                        title="Set semua baris pratinjau menjadi Aktif"
+                                                        class="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                                    >
+                                                        Aktif
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click.stop="bulkSetCombinedStatusPenerima('Nonaktif')"
+                                                        title="Set semua baris pratinjau menjadi Nonaktif"
+                                                        class="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                                                    >
+                                                        Nonaktif
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        @click.stop="bulkSetCombinedStatusPenerima('')"
+                                                        title="Kosongkan status semua baris pratinjau"
+                                                        class="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                                    >
+                                                        Kosong
+                                                    </button>
+                                                </div>
                                             </th>
                                         </tr>
                                     </thead>

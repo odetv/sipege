@@ -263,7 +263,7 @@ class BnbaPenerimaManfaat extends Model
                 ['key' => 'nik', 'label' => 'NIK', 'width' => 155, 'type' => 'nik', 'required' => true, 'mono' => true],
                 ['key' => 'nisn', 'label' => 'NISN', 'width' => 130, 'type' => 'digits', 'required' => true, 'mono' => true],
                 ['key' => 'nama', 'label' => 'Nama', 'width' => 185, 'type' => 'name', 'required' => true],
-                ['key' => 'kelas', 'label' => 'Kelas', 'width' => 130, 'type' => 'kelas', 'required' => true, 'options' => $kelasOptions],
+                ['key' => 'kelas', 'label' => 'Kelas', 'width' => 130, 'type' => 'kelas', 'required' => true, 'options' => $kelasOptions, 'locked' => true, 'default' => $subKategori],
                 ['key' => 'tanggal_lahir', 'label' => 'Tanggal Lahir (DD-MM-YYYY)', 'width' => 175, 'type' => 'date', 'required' => true, 'mono' => true],
                 ['key' => 'jenis_kelamin', 'label' => 'Jenis Kelamin (L/P)', 'width' => 135, 'type' => 'gender', 'required' => true, 'center' => true],
                 ['key' => 'agama', 'label' => 'Agama', 'width' => 120, 'type' => 'agama', 'required' => true, 'options' => self::AGAMA_OPTIONS],

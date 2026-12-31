@@ -1893,6 +1893,11 @@ class BnbaPenerimaManfaatController extends Controller
                     $payload['status_penerima'] = 'Nonaktif';
                 }
 
+                // Khusus sub-kategori Peserta Didik: Kelas selalu mengikuti nama sheet/sub-kategori
+                if (BnbaPenerimaManfaat::detectSubKategoriKind($subKategori) === 'peserta_didik') {
+                    $payload['kelas'] = $subKategori;
+                }
+
                 $urutan = isset($item['urutan']) ? (int) $item['urutan'] : $index;
                 $uid = $item['uid'] ?? null;
 
