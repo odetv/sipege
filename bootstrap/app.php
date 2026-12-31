@@ -60,7 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 $r2Bucket = trim((string) (config('filesystems.disks.r2.bucket') ?: env('R2_BUCKET', '')));
                 $r2Endpoint = trim((string) (config('filesystems.disks.r2.endpoint') ?: env('R2_ENDPOINT', '') ?: env('R2_ACCOUNT_ID', '')));
                 if ($r2Key === '' || $r2Secret === '' || $r2Bucket === '' || $r2Endpoint === '') {
-                    $services[] = 'Penyimpanan Cloud (Storage)';
+                    $services[] = 'Layanan Cloud Storage';
                 }
 
                 $mailHost = trim((string) (config('mail.mailers.smtp.host') ?: env('MAIL_HOST', '')));
@@ -71,7 +71,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 $fsId = trim((string) (config('services.fatsecret.client_id') ?: env('FATSECRET_CLIENT_ID', '')));
                 $fsSecret = trim((string) (config('services.fatsecret.client_secret') ?: env('FATSECRET_CLIENT_SECRET', '')));
                 if ($fsId === '' || $fsSecret === '') {
-                    $services[] = 'FatSecret API';
+                    $services[] = 'Layanan FatSecret';
                 }
 
                 $geminiKey = trim((string) (config('services.gemini.api_key') ?: env('GEMINI_API_KEY', '')));
@@ -120,7 +120,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     || str_contains($rawMsg, 'sqlstate[42s02]');
 
                 if ($isConnectionOrConfigError) {
-                    $services = $detectAffectedServices('Database');
+                    $services = $detectAffectedServices('Layanan Database');
                     return ($request->is('api/*') || $request->expectsJson())
                         ? response()->json(['message' => 'Layanan sedang mengalami gangguan sementara.', 'services' => $services, 'code' => 'SERVICE_UNAVAILABLE'], 503)
                         : response()->view('errors.env-not-ready', ['services' => $services], 503);

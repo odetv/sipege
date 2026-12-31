@@ -140,7 +140,7 @@
 </head>
 <body>
     @php
-        $affectedServices = !empty($services) && is_array($services) ? $services : ['Database'];
+        $affectedServices = !empty($services) && is_array($services) ? $services : ['Layanan Database'];
     @endphp
     <main class="card" role="main">
         <div class="brand">
