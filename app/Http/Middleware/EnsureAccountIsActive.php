@@ -2,19 +2,36 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Support\SchemaCache;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureAccountIsActive
 {
     /**
      * Pastikan akun pengguna yang sedang login berstatus aktif.
-     * Jika akun dinonaktifkan, tampilkan peringatan pada setiap halaman/aksi akunnya.
+     * Sekaligus catat waktu aktivitas terakhir (last_seen_at) untuk pantauan online Superadmin.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
+
+        if ($user) {
+            if (Cache::add("user_last_seen_touch_{$user->id}", true, 60)) {
+                $now = now();
+                Cache::put("user_last_seen_at_{$user->id}", $now->timestamp, $now->copy()->addDays(30));
+                try {
+                    if (SchemaCache::hasColumn('users', 'last_seen_at')) {
+                        User::where('id', $user->id)->update(['last_seen_at' => $now]);
+                    }
+                } catch (\Throwable) {
+                    // Jangan gagalkan request jika update last_seen_at gagal
+                }
+            }
+        }
 
         if (!$user || $user->isSuperAdmin() || $user->isActiveAccount()) {
             return $next($request);

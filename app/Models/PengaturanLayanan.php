@@ -18,6 +18,8 @@ class PengaturanLayanan extends Model
     /** @var array<string, self|null> */
     private static array $kategoriMemory = [];
 
+    private static bool $dbFailedThisRequest = false;
+
     protected $table = 'pengaturan_layanans';
 
     protected static function booted(): void
@@ -102,6 +104,10 @@ class PengaturanLayanan extends Model
      */
     public static function getKategori(string $kategori): ?self
     {
+        if (self::$dbFailedThisRequest) {
+            return null;
+        }
+
         $sig = SchemaCache::connectionSignature();
         $memKey = "{$sig}:{$kategori}";
 
@@ -138,6 +144,7 @@ class PengaturanLayanan extends Model
 
             return self::$kategoriMemory[$memKey];
         } catch (\Throwable) {
+            self::$dbFailedThisRequest = true;
             return null;
         }
     }
@@ -157,5 +164,6 @@ class PengaturanLayanan extends Model
     public static function flushMemory(): void
     {
         self::$kategoriMemory = [];
+        self::$dbFailedThisRequest = false;
     }
 }

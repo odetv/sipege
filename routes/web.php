@@ -42,12 +42,19 @@ Route::get('/', function () {
     ]);
 })->name('home');
 
+Route::get('/layanan-terganggu', function (\Illuminate\Http\Request $request) {
+    $primary = (string) $request->query('primary', 'Layanan Database');
+    $services = \App\Support\ServiceHealthDetector::detectAffectedServices($primary);
+
+    return response()->view('errors.env-not-ready', ['services' => $services], 503);
+})->name('system.service-unavailable');
+
 // Stream & Download terpusat untuk berkas TenantFile (mendukung disk Lokal maupun Cloudflare R2)
 Route::get('/files/{uuid}/stream', [TenantFileController::class, 'stream'])->name('files.stream');
 Route::get('/files/{uuid}/download', [TenantFileController::class, 'download'])->name('files.download');
 
 Route::get('/sedang-perbaikan', function (\Illuminate\Http\Request $request) {
-    $lock = \App\Services\BackupService::getActiveRestoreLock();
+    $lock = \App\Support\SystemMaintenance::getActiveLock();
     if ($lock === null) {
         return $request->user()
             ? redirect()->route('dashboard')
@@ -60,6 +67,12 @@ Route::get('/sedang-perbaikan', function (\Illuminate\Http\Request $request) {
         'isAuthenticated' => (bool) $request->user(),
     ]);
 })->name('system.maintenance');
+
+Route::get('/sedang-perbaikan/status', function () {
+    return response()->json([
+        'active' => \App\Support\SystemMaintenance::getActiveLock() === null,
+    ]);
+})->name('system.maintenance.status');
 
 // Akses Publik Terbuka khusus berkas Aset Digital yang ditandai 'public' (tanpa login)
 Route::middleware('throttle:120,1')->group(function () {
@@ -238,6 +251,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'verified', 'subscription.active'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('module:dashboard,view')->name('dashboard');
+    Route::post('/dashboard/system-status', [DashboardController::class, 'updateSystemStatus'])->middleware('superadmin')->name('dashboard.system-status.update');
     Route::put('/dashboard/user-profile', [DashboardController::class, 'updateUserProfile'])->middleware('module:dashboard,update_profile')->name('dashboard.user.update');
     Route::put('/dashboard/unit-sppg', [DashboardController::class, 'updateUnitSppg'])->middleware('module:dashboard,update_unit')->name('dashboard.unit.update');
     Route::put('/dashboard/yayasan', [DashboardController::class, 'updateYayasan'])->middleware('module:dashboard,update_unit')->name('dashboard.yayasan.update');

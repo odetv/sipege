@@ -174,6 +174,7 @@ class DashboardController extends Controller
                     ->all();
 
                 $nonSuperUsers = User::where('role', '!=', User::ROLE_SUPERADMIN);
+                $presenceSnapshot = $this->buildUserPresenceSnapshot();
 
                 return [
                     'total_units' => UnitSppg::count(),
@@ -197,6 +198,8 @@ class DashboardController extends Controller
                     'pending_users' => $pendingUsers,
                     'recent_units' => $recentUnits,
                     'map_units' => $mapUnits,
+                    'online_users' => $presenceSnapshot['online_users'],
+                    'recent_online_users' => $presenceSnapshot['recent_online_users'],
                 ];
             };
         }
@@ -238,6 +241,7 @@ class DashboardController extends Controller
             'pengawasKeuangan' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasKeuangan']),
             'keuanganSummary' => Inertia::defer(fn () => $resolveDashboardPayload()['keuanganSummary']),
             'platformStats' => $platformStats,
+            'systemMaintenance' => $user->isSuperAdmin() ? \App\Support\SystemMaintenance::getManualStatus() : null,
             'needs_onboarding' => !$user->isProfileCompleted(),
         ]);
     }
@@ -799,5 +803,82 @@ class DashboardController extends Controller
         $this->clearUnitSppgCaches($unitSppg, (int) $user->id);
 
         return redirect()->route('dashboard', ['tab' => 'mitra'])->with('success', 'Identitas Mitra SPPG berhasil diperbarui.');
+    }
+
+    /**
+     * Atur status operasional SIPEGE (Aktif / Perbaikan) oleh Superadmin.
+     */
+    public function updateSystemStatus(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->isSuperAdmin(), 403);
+
+        $validated = $request->validate([
+            'mode' => ['required', Rule::in(['active', 'maintenance'])],
+            'message' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if ($validated['mode'] === 'maintenance') {
+            $msg = trim((string) ($validated['message'] ?? ''));
+            \App\Support\SystemMaintenance::enable($msg, $user->nama);
+            return back()->with('success', 'SIPEGE dialihkan ke mode Perbaikan. Pengguna selain Superadmin akan diarahkan ke halaman pemeliharaan.');
+        }
+
+        \App\Support\SystemMaintenance::disable();
+        return back()->with('success', 'SIPEGE kembali Aktif untuk seluruh pengguna.');
+    }
+
+    /**
+     * Bangun daftar pengguna yang sedang online (5 menit terakhir) dan terakhir online.
+     *
+     * @return array{online_users: array<int, array<string, mixed>>, recent_online_users: array<int, array<string, mixed>>}
+     */
+    private function buildUserPresenceSnapshot(): array
+    {
+        $hasLastSeenCol = \App\Support\SchemaCache::hasColumn('users', 'last_seen_at');
+        $userCols = ['id', 'nama', 'email', 'role', 'unit_sppg_id', 'is_active'];
+        if ($hasLastSeenCol) {
+            $userCols[] = 'last_seen_at';
+        }
+
+        $onlineThreshold = now()->subMinutes(5);
+        $allPresenceUsers = User::with('unitSppg:id,nama,id_sppg')
+            ->get($userCols)
+            ->map(function (User $u) use ($hasLastSeenCol, $onlineThreshold) {
+                $dbSeen = $hasLastSeenCol && $u->last_seen_at ? \Illuminate\Support\Carbon::parse($u->last_seen_at) : null;
+                $cacheTs = Cache::get("user_last_seen_at_{$u->id}");
+                $cacheSeen = is_numeric($cacheTs) ? \Illuminate\Support\Carbon::createFromTimestamp((int) $cacheTs) : null;
+
+                $effectiveSeen = $dbSeen && $cacheSeen
+                    ? ($cacheSeen->greaterThan($dbSeen) ? $cacheSeen : $dbSeen)
+                    : ($cacheSeen ?? $dbSeen);
+
+                $isOnline = $effectiveSeen !== null && $effectiveSeen->greaterThanOrEqualTo($onlineThreshold);
+
+                return [
+                    'id' => $u->id,
+                    'nama' => $u->nama,
+                    'email' => $u->email,
+                    'role' => $u->role,
+                    'unit_nama' => $u->unitSppg?->nama,
+                    'is_online' => $isOnline,
+                    'last_seen_ts' => $effectiveSeen?->timestamp ?? 0,
+                    'last_seen_at' => $effectiveSeen ? WitaDateFormatter::dateTime($effectiveSeen) : null,
+                    'last_seen_human' => $effectiveSeen ? $effectiveSeen->copy()->locale('id')->diffForHumans() : null,
+                ];
+            });
+
+        return [
+            'online_users' => $allPresenceUsers
+                ->filter(fn (array $item) => $item['is_online'])
+                ->sortByDesc('last_seen_ts')
+                ->values()
+                ->all(),
+            'recent_online_users' => $allPresenceUsers
+                ->filter(fn (array $item) => !$item['is_online'] && $item['last_seen_ts'] > 0)
+                ->sortByDesc('last_seen_ts')
+                ->values()
+                ->all(),
+        ];
     }
 }

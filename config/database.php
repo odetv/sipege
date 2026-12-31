@@ -97,7 +97,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'connect_timeout' => (int) env('DB_CONNECT_TIMEOUT', 3),
             'options' => [
+                \PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 3),
                 \PDO::ATTR_EMULATE_PREPARES => filter_var(
                     env('DB_PGSQL_EMULATE_PREPARES', ((string) env('DB_PORT', '5432') === '6543' || str_contains(strtolower((string) env('DB_HOST', '')), 'pooler'))),
                     FILTER_VALIDATE_BOOLEAN

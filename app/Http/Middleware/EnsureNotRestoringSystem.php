@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Services\BackupService;
+use App\Support\SystemMaintenance;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -10,12 +10,12 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureNotRestoringSystem
 {
     /**
-     * Saat proses pemulihan (restore) sedang berjalan, tampilkan halaman pemeliharaan
+     * Saat proses pemulihan (restore) atau mode Perbaikan aktif, tampilkan halaman pemeliharaan
      * untuk semua pengguna selain Superadmin.
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $lock = BackupService::getActiveRestoreLock();
+        $lock = SystemMaintenance::getActiveLock();
         if ($lock === null) {
             return $next($request);
         }
@@ -25,10 +25,11 @@ class EnsureNotRestoringSystem
             return $next($request);
         }
 
-        // Izinkan endpoint pemeliharaan, login (untuk Superadmin), logout, dan health check
+        // Izinkan hanya halaman pemeliharaan, cek status pemeliharaan, logout, keluar impersonate, dan health check
         if ($request->routeIs(
             'system.maintenance',
-            'login',
+            'system.maintenance.status',
+            'system.service-unavailable',
             'logout',
             'impersonate.leave'
         ) || $request->is('up')) {

@@ -87,9 +87,13 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    platformTelemetry: {
+        type: Object,
+        default: () => ({}),
+    },
     initialTab: {
         type: String,
-        default: "database",
+        default: "overview",
     },
 });
 
@@ -98,7 +102,73 @@ const page = usePage();
 // ═══════════════════════════════════════════════════════════════════════════
 // ACTIVE TAB STATE
 // ═══════════════════════════════════════════════════════════════════════════
-const activeTab = ref(props.initialTab || "database");
+const activeTab = ref(props.initialTab || "overview");
+
+const telemetry = computed(() => props.platformTelemetry || {});
+const maxDailyTraffic = computed(() => {
+    const list = telemetry.value.daily_traffic || [];
+    return Math.max(1, ...list.map((d) => Number(d.total || 0)));
+});
+
+const trafficSummary = computed(() => {
+    const list = telemetry.value.daily_traffic || [];
+    const totals = {
+        total: 0,
+        work_orders: 0,
+        bnba: 0,
+        transaksi: 0,
+        files: 0,
+        share_hits: 0,
+    };
+    let peak = null;
+
+    for (const day of list) {
+        const dayTotal = Number(day.total || 0);
+        totals.total += dayTotal;
+        totals.work_orders += Number(day.work_orders || 0);
+        totals.bnba += Number(day.bnba || 0);
+        totals.transaksi += Number(day.transaksi || 0);
+        totals.files += Number(day.files || 0);
+        totals.share_hits += Number(day.share_hits || 0);
+        if (!peak || dayTotal > Number(peak.total || 0)) {
+            peak = day;
+        }
+    }
+
+    const base = Math.max(1, totals.total);
+    const categories = [
+        { label: "Entri BNBA", count: totals.bnba },
+        { label: "Upload File R2", count: totals.files },
+        { label: "Transaksi Keuangan", count: totals.transaksi },
+        { label: "Work Order (WO)", count: totals.work_orders },
+        { label: "Akses Link BNBA", count: totals.share_hits },
+    ]
+        .sort((a, b) => b.count - a.count)
+        .map((c) => ({
+            ...c,
+            pct: c.count > 0 ? Math.max(4, Math.round((c.count / base) * 100)) : 0,
+        }));
+
+    return {
+        total: totals.total,
+        peakLabel: peak ? `${peak.label} (${fmtNum(peak.total)})` : "-",
+        categories,
+    };
+});
+
+function dailyTrafficBarWidth(total) {
+    const val = Number(total || 0);
+    if (val <= 0) return "0%";
+    const ratio = Math.log10(val + 1) / Math.log10(maxDailyTraffic.value + 1);
+    return `${Math.max(10, Math.round(ratio * 100))}%`;
+}
+const totalR2CategoryBytes = computed(() => {
+    const list = telemetry.value.storage_by_category || [];
+    return Math.max(
+        1,
+        list.reduce((sum, item) => sum + Number(item.bytes || 0), 0)
+    );
+});
 
 function setActiveTab(tab) {
     activeTab.value = tab;
@@ -991,120 +1061,566 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- Navigasi Tab Layanan (Underline Bar) -->
-            <nav aria-label="Kategori Layanan" class="border-b border-slate-200 overflow-x-auto">
-                <div class="flex items-center gap-1 sm:gap-2 min-w-max">
-                    <button
-                        type="button"
-                        @click="setActiveTab('database')"
-                        :aria-current="activeTab === 'database' ? 'page' : undefined"
-                        :class="[
-                            'inline-flex items-center gap-2 min-h-[44px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                            activeTab === 'database'
-                                ? 'border-blue-600 text-blue-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-                        ]"
-                    >
-                        <Database class="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Database</span>
+            <!-- 5 Card Layanan (Tidak Terpilih di Awal, Klik untuk Kelola) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+                <button
+                    type="button"
+                    @click="setActiveTab(activeTab === 'database' ? 'overview' : 'database')"
+                    :aria-pressed="activeTab === 'database'"
+                    :class="[
+                        'group text-left rounded-xl border p-4 transition cursor-pointer flex flex-col justify-between gap-3',
+                        activeTab === 'database'
+                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs',
+                    ]"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span
+                                :class="[
+                                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                                    activeTab === 'database' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600',
+                                ]"
+                            >
+                                <Database class="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span class="text-xs font-semibold text-slate-800 leading-snug">
+                                Layanan Cloud Database
+                            </span>
+                        </div>
                         <span
                             :class="[
-                                'h-2 w-2 rounded-full shrink-0',
-                                databaseInfo.status === 'terhubung' ? 'bg-emerald-600' : 'bg-rose-600',
+                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                                databaseInfo.status === 'terhubung' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
                             ]"
-                            :title="databaseInfo.status === 'terhubung' ? 'Terhubung' : 'Terputus'"
-                        ></span>
-                    </button>
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full" :class="databaseInfo.status === 'terhubung' ? 'bg-emerald-600' : 'bg-rose-600'"></span>
+                            {{ databaseInfo.status === 'terhubung' ? 'Aktif' : 'Gangguan' }}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900 tabular-nums">
+                            {{ telemetry.services_summary?.database?.connections_active || 0 }} / {{ telemetry.services_summary?.database?.connections_max || 0 }} koneksi
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Ping {{ telemetry.services_summary?.database?.latency_ms || 0 }} ms</span>
+                            <span class="font-medium text-blue-600 group-hover:underline">
+                                {{ activeTab === 'database' ? 'Tutup' : 'Kelola' }}
+                            </span>
+                        </div>
+                    </div>
+                </button>
 
-                    <button
-                        type="button"
-                        @click="setActiveTab('storage')"
-                        :aria-current="activeTab === 'storage' ? 'page' : undefined"
-                        :class="[
-                            'inline-flex items-center gap-2 min-h-[44px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                            activeTab === 'storage'
-                                ? 'border-blue-600 text-blue-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-                        ]"
-                    >
-                        <HardDrive class="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Storage</span>
+                <button
+                    type="button"
+                    @click="setActiveTab(activeTab === 'storage' ? 'overview' : 'storage')"
+                    :aria-pressed="activeTab === 'storage'"
+                    :class="[
+                        'group text-left rounded-xl border p-4 transition cursor-pointer flex flex-col justify-between gap-3',
+                        activeTab === 'storage'
+                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs',
+                    ]"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span
+                                :class="[
+                                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                                    activeTab === 'storage' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600',
+                                ]"
+                            >
+                                <HardDrive class="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span class="text-xs font-semibold text-slate-800 leading-snug">
+                                Layanan Cloud Storage
+                            </span>
+                        </div>
                         <span
                             :class="[
-                                'h-2 w-2 rounded-full shrink-0',
-                                isStorageActiveAndConnected ? 'bg-emerald-600' : 'bg-rose-600',
+                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                                isStorageActiveAndConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
                             ]"
-                            :title="isStorageActiveAndConnected ? 'Terhubung' : 'Belum terhubung'"
-                        ></span>
-                    </button>
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full" :class="isStorageActiveAndConnected ? 'bg-emerald-600' : 'bg-rose-600'"></span>
+                            {{ isStorageActiveAndConnected ? 'Aktif' : 'Gangguan' }}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900 truncate">
+                            {{ telemetry.services_summary?.storage?.bucket || "Bucket belum diatur" }}
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                            <span class="tabular-nums">{{ fmtNum(telemetry.services_summary?.storage?.files_count) }} berkas tersimpan</span>
+                            <span class="font-medium text-blue-600 group-hover:underline">
+                                {{ activeTab === 'storage' ? 'Tutup' : 'Kelola' }}
+                            </span>
+                        </div>
+                    </div>
+                </button>
 
-                    <button
-                        type="button"
-                        @click="setActiveTab('mail')"
-                        :aria-current="activeTab === 'mail' ? 'page' : undefined"
-                        :class="[
-                            'inline-flex items-center gap-2 min-h-[44px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                            activeTab === 'mail'
-                                ? 'border-blue-600 text-blue-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-                        ]"
-                    >
-                        <Mail class="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Mail</span>
+                <button
+                    type="button"
+                    @click="setActiveTab(activeTab === 'mail' ? 'overview' : 'mail')"
+                    :aria-pressed="activeTab === 'mail'"
+                    :class="[
+                        'group text-left rounded-xl border p-4 transition cursor-pointer flex flex-col justify-between gap-3',
+                        activeTab === 'mail'
+                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs',
+                    ]"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span
+                                :class="[
+                                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                                    activeTab === 'mail' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600',
+                                ]"
+                            >
+                                <Mail class="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span class="text-xs font-semibold text-slate-800 leading-snug">
+                                Layanan Cloud Mail
+                            </span>
+                        </div>
                         <span
                             :class="[
-                                'h-2 w-2 rounded-full shrink-0',
-                                isMailActiveAndConnected ? 'bg-emerald-600' : 'bg-rose-600',
+                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                                isMailActiveAndConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
                             ]"
-                            :title="isMailActiveAndConnected ? 'Terhubung' : 'Belum terhubung'"
-                        ></span>
-                    </button>
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full" :class="isMailActiveAndConnected ? 'bg-emerald-600' : 'bg-rose-600'"></span>
+                            {{ isMailActiveAndConnected ? 'Aktif' : 'Gangguan' }}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900 tabular-nums">
+                            {{ fmtNum(telemetry.services_summary?.mail?.today) }} hari ini · {{ fmtNum(telemetry.services_summary?.mail?.total) }} total
+                        </div>
+                        <div class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                            <span class="truncate">{{ telemetry.services_summary?.mail?.host || `Driver: ${telemetry.services_summary?.mail?.driver || "smtp"}` }}</span>
+                            <span class="font-medium text-blue-600 group-hover:underline shrink-0">
+                                {{ activeTab === 'mail' ? 'Tutup' : 'Kelola' }}
+                            </span>
+                        </div>
+                    </div>
+                </button>
 
-                    <button
-                        type="button"
-                        @click="setActiveTab('fatsecret')"
-                        :aria-current="activeTab === 'fatsecret' ? 'page' : undefined"
-                        :class="[
-                            'inline-flex items-center gap-2 min-h-[44px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                            activeTab === 'fatsecret'
-                                ? 'border-blue-600 text-blue-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-                        ]"
-                    >
-                        <Utensils class="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>FatSecret</span>
+                <button
+                    type="button"
+                    @click="setActiveTab(activeTab === 'fatsecret' ? 'overview' : 'fatsecret')"
+                    :aria-pressed="activeTab === 'fatsecret'"
+                    :class="[
+                        'group text-left rounded-xl border p-4 transition cursor-pointer flex flex-col justify-between gap-3',
+                        activeTab === 'fatsecret'
+                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs',
+                    ]"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span
+                                :class="[
+                                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                                    activeTab === 'fatsecret' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600',
+                                ]"
+                            >
+                                <Utensils class="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span class="text-xs font-semibold text-slate-800 leading-snug">
+                                Layanan Cloud Database Pangan
+                            </span>
+                        </div>
                         <span
                             :class="[
-                                'h-2 w-2 rounded-full shrink-0',
-                                isFatsecretActiveAndConnected ? 'bg-emerald-600' : 'bg-slate-400',
+                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                                isFatsecretActiveAndConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600',
                             ]"
-                            :title="isFatsecretActiveAndConnected ? 'Aktif & Terhubung' : 'Mode Katalog Lokal / Belum Dites'"
-                        ></span>
-                    </button>
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full" :class="isFatsecretActiveAndConnected ? 'bg-emerald-600' : 'bg-slate-400'"></span>
+                            {{ isFatsecretActiveAndConnected ? 'Aktif' : 'Lokal' }}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900">
+                            {{ telemetry.services_summary?.fatsecret?.is_active ? "API Terhubung" : "Katalog Lokal" }}
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                            <span class="tabular-nums">{{ fmtNum(telemetry.services_summary?.fatsecret?.catalog_count) }} bahan lokal</span>
+                            <span class="font-medium text-blue-600 group-hover:underline">
+                                {{ activeTab === 'fatsecret' ? 'Tutup' : 'Kelola' }}
+                            </span>
+                        </div>
+                    </div>
+                </button>
 
-                    <button
-                        type="button"
-                        @click="setActiveTab('ai')"
-                        :aria-current="activeTab === 'ai' ? 'page' : undefined"
-                        :class="[
-                            'inline-flex items-center gap-2 min-h-[44px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                            activeTab === 'ai'
-                                ? 'border-blue-600 text-blue-700'
-                                : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300',
-                        ]"
-                    >
-                        <Server class="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>AI</span>
+                <button
+                    type="button"
+                    @click="setActiveTab(activeTab === 'ai' ? 'overview' : 'ai')"
+                    :aria-pressed="activeTab === 'ai'"
+                    :class="[
+                        'group text-left rounded-xl border p-4 transition cursor-pointer flex flex-col justify-between gap-3',
+                        activeTab === 'ai'
+                            ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-600/15'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs',
+                    ]"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span
+                                :class="[
+                                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                                    activeTab === 'ai' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600',
+                                ]"
+                            >
+                                <Server class="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span class="text-xs font-semibold text-slate-800 leading-snug">
+                                Layanan AI
+                            </span>
+                        </div>
                         <span
                             :class="[
-                                'h-2 w-2 rounded-full shrink-0',
-                                isAiActiveAndConnected ? 'bg-emerald-600' : 'bg-slate-400',
+                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold shrink-0',
+                                isAiActiveAndConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600',
                             ]"
-                            :title="isAiActiveAndConnected ? 'Terhubung' : 'Belum Dites'"
-                        ></span>
-                    </button>
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full" :class="isAiActiveAndConnected ? 'bg-emerald-600' : 'bg-slate-400'"></span>
+                            {{ isAiActiveAndConnected ? 'Aktif' : 'Siaga' }}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-slate-900 capitalize tabular-nums">
+                            {{ telemetry.services_summary?.ai?.provider || "Gemini" }} · {{ fmtNum(telemetry.services_summary?.ai?.requests_month) }} req/bln
+                        </div>
+                        <div class="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                            <span class="tabular-nums">{{ fmtNum(telemetry.services_summary?.ai?.tokens_month) }} token bulan ini</span>
+                            <span class="font-medium text-blue-600 group-hover:underline">
+                                {{ activeTab === 'ai' ? 'Tutup' : 'Kelola' }}
+                            </span>
+                        </div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Bar Kembali ke Ringkasan & Trafik saat sedang membuka salah satu layanan -->
+            <div v-if="activeTab !== 'overview'" class="flex items-center justify-between">
+                <button
+                    type="button"
+                    @click="setActiveTab('overview')"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                    <Activity class="h-3.5 w-3.5 text-blue-600" />
+                    <span>Kembali ke Ringkasan &amp; Trafik Platform</span>
+                </button>
+            </div>
+
+            <!-- TAB 0: RINGKASAN & TRAFIK PLATFORM SIPEGE (DEFAULT) -->
+            <div v-if="activeTab === 'overview'" class="space-y-5 w-full min-w-0">
+                <!-- KPI Utama Platform -->
+                <div class="rounded-xl bg-white border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden">
+                    <div class="p-4 sm:p-5 min-w-0">
+                        <span class="block text-xs font-medium text-slate-500">Pengguna &amp; Sesi Aktif</span>
+                        <div class="mt-1.5 flex items-baseline gap-1.5">
+                            <span class="text-2xl font-bold text-slate-900 tabular-nums">
+                                {{ fmtNum(telemetry.users?.active) }}
+                            </span>
+                            <span class="text-xs text-slate-500 tabular-nums">
+                                / {{ fmtNum(telemetry.users?.total) }} akun
+                            </span>
+                        </div>
+                        <p class="mt-2 text-xs text-slate-600 truncate">
+                            {{ fmtNum(telemetry.users?.active_sessions) }} sesi aktif · +{{ fmtNum(telemetry.users?.new_7d) }} akun baru (7 hari)
+                        </p>
+                    </div>
+
+                    <div class="p-4 sm:p-5 min-w-0">
+                        <span class="block text-xs font-medium text-slate-500">Unit SPPG</span>
+                        <div class="mt-1.5 flex items-baseline gap-1.5">
+                            <span class="text-2xl font-bold text-slate-900 tabular-nums">
+                                {{ fmtNum(telemetry.users?.units_operational) }}
+                            </span>
+                            <span class="text-xs text-slate-500 tabular-nums">
+                                / {{ fmtNum(telemetry.users?.units_total) }} unit operasional
+                            </span>
+                        </div>
+                        <p class="mt-2 text-xs text-slate-600 truncate">
+                            {{ fmtNum(telemetry.users?.kepala_sppg) }} Kepala SPPG · {{ fmtNum(telemetry.users?.superadmin) }} Superadmin
+                        </p>
+                    </div>
+
+                    <div class="p-4 sm:p-5 min-w-0">
+                        <span class="block text-xs font-medium text-slate-500">Kapasitas Database</span>
+                        <div class="mt-1.5 flex items-baseline gap-1.5">
+                            <span class="text-2xl font-bold text-slate-900 tabular-nums">
+                                {{ telemetry.services_summary?.database?.used_formatted || "0 B" }}
+                            </span>
+                            <span class="text-xs text-slate-500 tabular-nums">
+                                / {{ telemetry.services_summary?.database?.limit_formatted || "500 MB" }}
+                            </span>
+                        </div>
+                        <div class="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                                class="h-full rounded-full bg-blue-600"
+                                :style="{ width: Math.min(100, Math.max(2, Number(telemetry.services_summary?.database?.percent || 0))) + '%' }"
+                            ></div>
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-slate-500 truncate tabular-nums">
+                            {{ telemetry.services_summary?.database?.percent || 0 }}% terpakai · {{ fmtNum(telemetry.services_summary?.database?.tables_count) }} tabel · {{ telemetry.services_summary?.database?.latency_ms || 0 }} ms
+                        </p>
+                    </div>
+
+                    <div class="p-4 sm:p-5 min-w-0">
+                        <span class="block text-xs font-medium text-slate-500">Cloudflare R2 Storage</span>
+                        <div class="mt-1.5 flex items-baseline gap-1.5">
+                            <span class="text-2xl font-bold text-slate-900 tabular-nums">
+                                {{ telemetry.services_summary?.storage?.used_formatted || "0 B" }}
+                            </span>
+                            <span class="text-xs text-slate-500 tabular-nums">
+                                / {{ telemetry.services_summary?.storage?.limit_formatted || "10 GB" }}
+                            </span>
+                        </div>
+                        <div class="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                                class="h-full rounded-full bg-blue-600"
+                                :style="{ width: Math.min(100, Math.max(2, Number(telemetry.services_summary?.storage?.percent || 0))) + '%' }"
+                            ></div>
+                        </div>
+                        <p class="mt-1.5 text-[11px] text-slate-500 truncate tabular-nums">
+                            {{ telemetry.services_summary?.storage?.percent || 0 }}% terpakai · {{ fmtNum(telemetry.services_summary?.storage?.files_count) }} berkas tersimpan
+                        </p>
+                    </div>
                 </div>
-            </nav>
+
+                <!-- Trafik Aktivitas 7 Hari Terakhir -->
+                <div class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">
+                                Trafik Aktivitas Platform (7 Hari Terakhir)
+                            </h2>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Pembuatan Work Order, entri BNBA, transaksi keuangan, unggah berkas R2, dan akses link share BNBA.
+                            </p>
+                        </div>
+                        <span v-if="telemetry.generated_at" class="text-[11px] font-mono text-slate-500">
+                            Update: {{ telemetry.generated_at }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+                        <div class="lg:col-span-4 p-4 sm:p-5 bg-slate-50/50 space-y-4">
+                            <div class="flex items-baseline justify-between gap-3">
+                                <div>
+                                    <span class="block text-[11px] font-medium text-slate-500">Total 7 Hari</span>
+                                    <span class="text-xl font-bold font-mono text-slate-900">{{ fmtNum(trafficSummary.total) }}</span>
+                                    <span class="ml-1 text-xs text-slate-500">aktivitas</span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="block text-[11px] font-medium text-slate-500">Puncak Harian</span>
+                                    <span class="text-xs font-mono font-semibold text-slate-800">{{ trafficSummary.peakLabel }}</span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-2.5 pt-2 border-t border-slate-200/80">
+                                <div
+                                    v-for="cat in trafficSummary.categories"
+                                    :key="cat.label"
+                                    class="space-y-1"
+                                >
+                                    <div class="flex items-center justify-between text-xs">
+                                        <span class="text-slate-600 font-medium">{{ cat.label }}</span>
+                                        <span class="font-mono font-semibold text-slate-900">{{ fmtNum(cat.count) }}</span>
+                                    </div>
+                                    <div class="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                                        <div
+                                            class="h-full rounded-full bg-blue-600"
+                                            :style="{ width: cat.pct + '%' }"
+                                        ></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-8 overflow-x-auto">
+                            <table class="w-full text-left text-xs whitespace-nowrap">
+                                <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                                    <tr>
+                                        <th class="px-4 py-2.5">Tanggal</th>
+                                        <th class="px-3 py-2.5 text-right">WO</th>
+                                        <th class="px-3 py-2.5 text-right">BNBA</th>
+                                        <th class="px-3 py-2.5 text-right">Transaksi</th>
+                                        <th class="px-3 py-2.5 text-right">File</th>
+                                        <th class="px-3 py-2.5 text-right">Share</th>
+                                        <th class="px-4 py-2.5 text-right w-36">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 font-mono">
+                                    <tr v-for="day in telemetry.daily_traffic || []" :key="'row-' + day.date" class="hover:bg-slate-50/70">
+                                        <td class="px-4 py-2.5 font-sans font-semibold text-slate-800">
+                                            {{ day.label }} {{ (day.date || "").slice(0, 4) }}
+                                        </td>
+                                        <td class="px-3 py-2.5 text-right text-slate-700">{{ fmtNum(day.work_orders) }}</td>
+                                        <td class="px-3 py-2.5 text-right text-slate-700">{{ fmtNum(day.bnba) }}</td>
+                                        <td class="px-3 py-2.5 text-right text-slate-700">{{ fmtNum(day.transaksi) }}</td>
+                                        <td class="px-3 py-2.5 text-right text-slate-700">{{ fmtNum(day.files) }}</td>
+                                        <td class="px-3 py-2.5 text-right text-slate-700">{{ fmtNum(day.share_hits) }}</td>
+                                        <td class="px-4 py-2.5">
+                                            <div class="flex items-center justify-end gap-2">
+                                                <div class="w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden shrink-0">
+                                                    <div
+                                                        class="h-full rounded-full bg-blue-600"
+                                                        :style="{ width: dailyTrafficBarWidth(day.total) }"
+                                                    ></div>
+                                                </div>
+                                                <span class="font-bold text-blue-700 min-w-[3ch] text-right">{{ fmtNum(day.total) }}</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Penggunaan Data per Modul -->
+                <div class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200">
+                        <h3 class="text-sm font-bold text-slate-900">
+                            Volume Data Tersimpan per Modul
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Jumlah record aktif yang tercatat di seluruh modul operasional SIPEGE.
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+                        <div
+                            v-for="mod in telemetry.modules || []"
+                            :key="mod.group"
+                            class="min-w-0"
+                        >
+                            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                                <h4 class="text-[11px] font-bold uppercase tracking-wide text-slate-700 truncate">
+                                    {{ mod.group }}
+                                </h4>
+                                <span class="text-[11px] font-medium text-slate-500 shrink-0">
+                                    {{ (mod.items || []).length }} entitas
+                                </span>
+                            </div>
+                            <div class="divide-y divide-slate-100">
+                                <div
+                                    v-for="item in mod.items"
+                                    :key="item.label"
+                                    class="px-4 py-2 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/70"
+                                >
+                                    <span class="text-slate-600 font-medium truncate" :title="item.label">
+                                        {{ item.label }}
+                                    </span>
+                                    <span class="font-mono font-bold text-slate-900 shrink-0">
+                                        {{ fmtNum(item.count) }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rincian Penyimpanan Cloud R2 per Kategori & Top Unit SPPG -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+                    <div class="lg:col-span-2 rounded-xl bg-white border border-slate-200 overflow-hidden">
+                        <div class="px-4 py-3 border-b border-slate-200">
+                            <h3 class="text-sm font-bold text-slate-900">Rincian Berkas Storage per Kategori</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Distribusi pemakaian ruang penyimpanan dari tabel tenant_files.</p>
+                        </div>
+                        <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div
+                                v-for="cat in telemetry.storage_by_category || []"
+                                :key="cat.category"
+                                class="rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-2 space-y-1.5"
+                            >
+                                <div class="flex items-center justify-between gap-2 text-xs">
+                                    <span class="font-semibold text-slate-800 capitalize truncate">{{ cat.category.replace(/_/g, ' ') }}</span>
+                                    <span class="font-mono text-slate-700 shrink-0">
+                                        {{ fmtNum(cat.files_count) }} • <strong>{{ cat.size_formatted }}</strong>
+                                    </span>
+                                </div>
+                                <div class="h-1.5 w-full rounded-full bg-slate-200/70 overflow-hidden">
+                                    <div
+                                        class="h-full bg-blue-600 rounded-full"
+                                        :style="{ width: Math.max(3, Math.round((cat.bytes / totalR2CategoryBytes) * 100)) + '%' }"
+                                    ></div>
+                                </div>
+                            </div>
+                            <div v-if="!(telemetry.storage_by_category || []).length" class="sm:col-span-2 py-6 text-center text-xs text-slate-500">
+                                Belum ada berkas tercatat di tenant_files.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                        <div class="px-4 py-3 border-b border-slate-200">
+                            <h3 class="text-sm font-bold text-slate-900">Top 5 Unit SPPG Pemakai Storage</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Unit SPPG dengan konsumsi berkas terbesar di Cloudflare R2.</p>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            <div
+                                v-for="(u, uIdx) in telemetry.top_storage_units || []"
+                                :key="'tsu-' + uIdx"
+                                class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                            >
+                                <div class="min-w-0">
+                                    <div class="font-semibold text-slate-800 truncate">{{ u.unit_nama }}</div>
+                                    <div class="text-[11px] font-mono text-slate-500">{{ u.id_sppg || 'Global' }} • {{ fmtNum(u.files_count) }} berkas</div>
+                                </div>
+                                <span class="font-mono font-bold text-slate-900 shrink-0">{{ u.size_formatted }}</span>
+                            </div>
+                            <div v-if="!(telemetry.top_storage_units || []).length" class="px-4 py-6 text-center text-xs text-slate-500">
+                                Belum ada pemakaian storage per unit.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top 15 Tabel Terbesar di Database PostgreSQL -->
+                <div class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200">
+                        <h3 class="text-sm font-bold text-slate-900">Detail 15 Tabel Terbesar di Database (PostgreSQL)</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Statistik baris aktif, dead tuples, sequential/index scan, serta total ukuran fisik tabel + indeks.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs whitespace-nowrap">
+                            <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                                <tr>
+                                    <th class="px-4 py-2.5">#</th>
+                                    <th class="px-4 py-2.5">Nama Tabel</th>
+                                    <th class="px-4 py-2.5 text-right">Baris Aktif</th>
+                                    <th class="px-4 py-2.5 text-right">Dead Tuples</th>
+                                    <th class="px-4 py-2.5 text-right">Seq Scan</th>
+                                    <th class="px-4 py-2.5 text-right">Idx Scan</th>
+                                    <th class="px-4 py-2.5 text-right">Ukuran Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-mono">
+                                <tr v-for="(tbl, tIdx) in telemetry.top_db_tables || []" :key="tbl.table_name" class="hover:bg-slate-50/70">
+                                    <td class="px-4 py-2 text-slate-500">{{ tIdx + 1 }}</td>
+                                    <td class="px-4 py-2 font-semibold text-slate-900">{{ tbl.table_name }}</td>
+                                    <td class="px-4 py-2 text-right text-slate-700">{{ fmtNum(tbl.live_rows) }}</td>
+                                    <td class="px-4 py-2 text-right text-slate-500">{{ fmtNum(tbl.dead_rows) }}</td>
+                                    <td class="px-4 py-2 text-right text-slate-700">{{ fmtNum(tbl.seq_scan) }}</td>
+                                    <td class="px-4 py-2 text-right text-slate-700">{{ fmtNum(tbl.idx_scan) }}</td>
+                                    <td class="px-4 py-2 text-right font-bold text-blue-700">{{ tbl.size_formatted }}</td>
+                                </tr>
+                                <tr v-if="!(telemetry.top_db_tables || []).length">
+                                    <td colspan="7" class="px-4 py-6 text-center text-slate-500 font-sans">
+                                        Statistik tabel PostgreSQL belum tersedia.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
 
             <!-- TAB 1: DATABASE -->
             <div v-if="activeTab === 'database'" class="space-y-4 w-full min-w-0">

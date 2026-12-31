@@ -64,8 +64,23 @@ class AppServiceProvider extends ServiceProvider
         });
 
         if (!app()->runningUnitTests()) {
-            MailConfigService::applyConfig();
-            StorageConfigService::applyConfig();
+            $isPreLoginGet = !app()->runningInConsole()
+                && request()->isMethod('GET')
+                && request()->is(
+                    '/',
+                    'login',
+                    'register',
+                    'forgot-password',
+                    'reset-password*',
+                    'sedang-perbaikan*',
+                    'layanan-terganggu*',
+                    'up'
+                );
+
+            if (!$isPreLoginGet) {
+                MailConfigService::applyConfig();
+                StorageConfigService::applyConfig();
+            }
         }
 
         Event::listen(MessageSent::class, function () {

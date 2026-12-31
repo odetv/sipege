@@ -1,8 +1,10 @@
 <script setup>
+import { ref, onMounted, onUnmounted } from "vue";
+import axios from "axios";
 import { Head, Link, router } from "@inertiajs/vue3";
-import { RefreshCw, LogOut, ShieldAlert, Wrench } from "lucide-vue-next";
+import { RefreshCw, LogOut, Wrench } from "lucide-vue-next";
 
-defineProps({
+const props = defineProps({
     message: {
         type: String,
         default: "Sistem sedang dalam pemeliharaan dan pemulihan data oleh Administrator.",
@@ -17,9 +19,45 @@ defineProps({
     },
 });
 
+const countdown = ref(10);
+const isChecking = ref(false);
+let tickTimer = null;
+
 function reloadPage() {
-    router.visit("/dashboard", { replace: true });
+    router.visit(props.isAuthenticated ? "/dashboard" : "/", { replace: true });
 }
+
+async function checkSystemActive() {
+    if (document.visibilityState !== "visible" || isChecking.value) return;
+    isChecking.value = true;
+    try {
+        const res = await axios.get("/sedang-perbaikan/status");
+        if (res.data?.active) {
+            window.location.replace(props.isAuthenticated ? "/dashboard" : "/");
+            return;
+        }
+    } catch {
+        // Abaikan error jaringan sementara saat menunggu pemeliharaan selesai
+    } finally {
+        isChecking.value = false;
+        countdown.value = 10;
+    }
+}
+
+onMounted(() => {
+    tickTimer = setInterval(() => {
+        if (document.visibilityState !== "visible" || isChecking.value) return;
+        if (countdown.value <= 1) {
+            checkSystemActive();
+        } else {
+            countdown.value -= 1;
+        }
+    }, 1000);
+});
+
+onUnmounted(() => {
+    if (tickTimer) clearInterval(tickTimer);
+});
 </script>
 
 <template>
@@ -87,39 +125,41 @@ function reloadPage() {
                 </span>
 
                 <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                    Pemulihan &amp; Pemeliharaan Data Berlangsung
+                    Pemulihan &amp; Pemeliharaan Berlangsung
                 </h1>
 
                 <p class="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
-                    {{ message }} Akses operasional untuk sementara waktu ditutup agar integritas data tetap terjaga.
+                    {{ message }}
                 </p>
             </div>
 
-            <div class="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600 flex items-center justify-center gap-2">
-                <ShieldAlert class="h-4 w-4 text-primary shrink-0" />
-                <span>Silakan tunggu beberapa saat hingga proses selesai, lalu muat ulang halaman ini.</span>
-            </div>
+            <div class="space-y-3 pt-1">
+                <div class="flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                        type="button"
+                        @click="reloadPage"
+                        class="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                        <RefreshCw class="h-4 w-4" :class="isChecking ? 'animate-spin' : ''" />
+                        <span>Coba Muat Ulang</span>
+                    </button>
 
-            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                <button
-                    type="button"
-                    @click="reloadPage"
-                    class="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
-                >
-                    <RefreshCw class="h-4 w-4" />
-                    <span>Coba Muat Ulang</span>
-                </button>
+                    <Link
+                        v-if="isAuthenticated"
+                        :href="route('logout')"
+                        method="post"
+                        as="button"
+                        class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                        <LogOut class="h-4 w-4 text-slate-500" />
+                        <span>Keluar</span>
+                    </Link>
+                </div>
 
-                <Link
-                    v-if="isAuthenticated"
-                    :href="route('logout')"
-                    method="post"
-                    as="button"
-                    class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                >
-                    <LogOut class="h-4 w-4 text-slate-500" />
-                    <span>Keluar</span>
-                </Link>
+                <p class="text-xs text-slate-500 tabular-nums">
+                    <template v-if="isChecking">Memeriksa status sistem...</template>
+                    <template v-else>Memeriksa otomatis dalam <strong class="text-slate-700">{{ countdown }} detik</strong></template>
+                </p>
             </div>
         </div>
     </div>

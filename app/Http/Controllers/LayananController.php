@@ -421,6 +421,15 @@ class LayananController extends Controller
             'local_catalog_count' => $fsCatalogCount,
         ];
 
+        $platformTelemetry = $this->buildPlatformTelemetry(
+            $databaseInfo,
+            $storageInfo,
+            $mailInfo,
+            $fatsecretInfo,
+            $aiUsageByProvider,
+            $activeProvider
+        );
+
         return Inertia::render('Pengaturan/Layanan/Index', [
             'databaseInfo' => $databaseInfo,
             'storageInfo' => $storageInfo,
@@ -431,8 +440,297 @@ class LayananController extends Controller
             'aiUsageByProvider' => $aiUsageByProvider,
             'defaultActiveProvider' => $activeProvider,
             'unitSppg' => $unitSppg,
-            'initialTab' => $request->query('tab', 'database'),
+            'platformTelemetry' => $platformTelemetry,
+            'initialTab' => $request->query('tab', 'overview'),
         ]);
+    }
+
+    /**
+     * Bangun telemetri trafik & penggunaan platform SIPEGE secara rinci hingga level tabel & kategori berkas.
+     */
+    private function buildPlatformTelemetry(
+        array $databaseInfo,
+        array $storageInfo,
+        array $mailInfo,
+        array $fatsecretInfo,
+        array $aiUsageByProvider,
+        string $activeProvider
+    ): array {
+        $safeCount = static function (string $table, ?\Closure $scope = null): int {
+            try {
+                if (!\App\Support\SchemaCache::hasTable($table)) {
+                    return 0;
+                }
+                $q = DB::table($table);
+                if ($scope) {
+                    $scope($q);
+                }
+                return (int) $q->count();
+            } catch (\Throwable) {
+                return 0;
+            }
+        };
+
+        // 1. Pengguna, Peran & Sesi Aktif
+        $usersTotal = $safeCount('users');
+        $usersActive = $safeCount('users', fn ($q) => $q->where('is_active', true));
+        $usersSuperadmin = $safeCount('users', fn ($q) => $q->whereIn('role', [\App\Models\User::ROLE_SUPERADMIN, 'super_admin']));
+        $usersKepala = $safeCount('users', fn ($q) => $q->where('role', \App\Models\User::ROLE_ADMINISTRATOR));
+        $usersNew7d = $safeCount('users', fn ($q) => $q->where('created_at', '>=', now()->subDays(7)));
+        $unitsTotal = $safeCount('unit_sppg');
+        $unitsOperational = $safeCount('unit_sppg', fn ($q) => $q->where('status', 'Operasional'));
+
+        $activeSessions = 0;
+        try {
+            if (config('session.driver') === 'file') {
+                $sessionPath = storage_path('framework/sessions');
+                if (is_dir($sessionPath)) {
+                    $cutoff = time() - ((int) config('session.lifetime', 120) * 60);
+                    foreach (glob($sessionPath . DIRECTORY_SEPARATOR . '*') ?: [] as $sf) {
+                        if (is_file($sf) && basename($sf) !== '.gitignore' && @filemtime($sf) >= $cutoff) {
+                            $activeSessions++;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            $activeSessions = 0;
+        }
+
+        // 2. Rincian Data per Modul (Akar Data)
+        $modules = [
+            [
+                'group' => 'Data Master & PM',
+                'items' => [
+                    ['label' => 'Kategori KPM', 'count' => $safeCount('kategori_kpm')],
+                    ['label' => 'Daftar KPM', 'count' => $safeCount('kelompok_penerima_manfaat')],
+                    ['label' => 'Baris BNBA', 'count' => $safeCount('bnba_penerima_manfaat', fn ($q) => $q->whereNull('deleted_at'))],
+                    ['label' => 'Link Share BNBA', 'count' => $safeCount('kpm_bnba_share_links')],
+                    ['label' => 'Log Akses BNBA', 'count' => $safeCount('kpm_bnba_share_access_logs')],
+                    ['label' => 'Petugas SPPG', 'count' => $safeCount('petugas')],
+                    ['label' => 'Presensi Petugas', 'count' => $safeCount('absensi_petugas')],
+                    ['label' => 'Supplier', 'count' => $safeCount('suppliers')],
+                    ['label' => 'Periode & Proposal', 'count' => $safeCount('periodes') + $safeCount('proposals')],
+                ],
+            ],
+            [
+                'group' => 'Gizi & Produksi',
+                'items' => [
+                    ['label' => 'Work Order (WO)', 'count' => $safeCount('work_orders')],
+                    ['label' => 'Item Menu WO', 'count' => $safeCount('work_order_items')],
+                    ['label' => 'Kelompok WO', 'count' => $safeCount('work_order_kelompoks')],
+                    ['label' => 'Resep Menu', 'count' => $safeCount('reseps')],
+                    ['label' => 'Residu & Limbah', 'count' => $safeCount('residu_limbahs')],
+                ],
+            ],
+            [
+                'group' => 'Keuangan, Surat & Keamanan',
+                'items' => [
+                    ['label' => 'Transaksi Keuangan', 'count' => $safeCount('transaksi_keuangans')],
+                    ['label' => 'Purchase Order (PO)', 'count' => $safeCount('purchase_orders')],
+                    ['label' => 'RAB Anggaran', 'count' => $safeCount('rab_anggarans')],
+                    ['label' => 'Agenda Surat', 'count' => $safeCount('surats')],
+                    ['label' => 'Disposisi Surat', 'count' => $safeCount('surat_disposisis')],
+                    ['label' => 'Laporan Penerimaan', 'count' => $safeCount('penerimaans')],
+                    ['label' => 'Mutasi Keamanan', 'count' => $safeCount('mutasi_keamanan')],
+                ],
+            ],
+        ];
+
+        // 3. Trafik Aktivitas 7 Hari Terakhir
+        $dailyTraffic = [];
+        $startDay = now()->subDays(6)->startOfDay();
+        $dayMap = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = now()->subDays($i);
+            $key = $d->format('Y-m-d');
+            $dayMap[$key] = [
+                'date' => $key,
+                'label' => $d->translatedFormat('d M'),
+                'work_orders' => 0,
+                'bnba' => 0,
+                'transaksi' => 0,
+                'files' => 0,
+                'share_hits' => 0,
+                'total' => 0,
+            ];
+        }
+
+        $fillDaily = static function (string $table, string $field) use (&$dayMap, $startDay): void {
+            try {
+                if (!\App\Support\SchemaCache::hasTable($table)) {
+                    return;
+                }
+                $rows = DB::table($table)
+                    ->where('created_at', '>=', $startDay)
+                    ->selectRaw("DATE(created_at) as d, COUNT(*) as c")
+                    ->groupByRaw("DATE(created_at)")
+                    ->get();
+                foreach ($rows as $r) {
+                    $k = (string) $r->d;
+                    if (isset($dayMap[$k])) {
+                        $cnt = (int) $r->c;
+                        $dayMap[$k][$field] = $cnt;
+                        $dayMap[$k]['total'] += $cnt;
+                    }
+                }
+            } catch (\Throwable) {
+                // Abaikan jika tabel tidak tersedia
+            }
+        };
+
+        $fillDaily('work_orders', 'work_orders');
+        $fillDaily('bnba_penerima_manfaat', 'bnba');
+        $fillDaily('transaksi_keuangans', 'transaksi');
+        $fillDaily('tenant_files', 'files');
+        $fillDaily('kpm_bnba_share_access_logs', 'share_hits');
+        $dailyTraffic = array_values($dayMap);
+
+        // 4. Rincian Penyimpanan Cloud R2 per Kategori & Top 5 Unit SPPG
+        $storageByCategory = [];
+        $topStorageUnits = [];
+        try {
+            if (\App\Support\SchemaCache::hasTable('tenant_files')) {
+                $catRows = DB::table('tenant_files')
+                    ->selectRaw("COALESCE(NULLIF(category, ''), 'lainnya') as cat, COUNT(*) as files_count, COALESCE(SUM(size_bytes), 0) as total_bytes")
+                    ->groupByRaw("COALESCE(NULLIF(category, ''), 'lainnya')")
+                    ->orderByDesc('total_bytes')
+                    ->get();
+                foreach ($catRows as $cr) {
+                    $bytes = (int) $cr->total_bytes;
+                    $storageByCategory[] = [
+                        'category' => (string) $cr->cat,
+                        'files_count' => (int) $cr->files_count,
+                        'bytes' => $bytes,
+                        'size_formatted' => TenantFile::formatBytes($bytes),
+                    ];
+                }
+
+                $unitRows = DB::table('tenant_files as tf')
+                    ->leftJoin('unit_sppg as u', 'u.id', '=', 'tf.unit_sppg_id')
+                    ->selectRaw("tf.unit_sppg_id, COALESCE(u.nama, 'Platform / Global') as unit_nama, u.id_sppg, COUNT(*) as files_count, COALESCE(SUM(tf.size_bytes), 0) as total_bytes")
+                    ->groupBy('tf.unit_sppg_id', 'u.nama', 'u.id_sppg')
+                    ->orderByDesc('total_bytes')
+                    ->limit(5)
+                    ->get();
+                foreach ($unitRows as $ur) {
+                    $bytes = (int) $ur->total_bytes;
+                    $topStorageUnits[] = [
+                        'unit_nama' => (string) $ur->unit_nama,
+                        'id_sppg' => $ur->id_sppg,
+                        'files_count' => (int) $ur->files_count,
+                        'bytes' => $bytes,
+                        'size_formatted' => TenantFile::formatBytes($bytes),
+                    ];
+                }
+            }
+        } catch (\Throwable) {
+            // Abaikan
+        }
+
+        // 5. Top 15 Tabel Terbesar di Database PostgreSQL (Ukuran, Baris & Scan Trafik)
+        $topDbTables = [];
+        try {
+            if (config('database.default', 'pgsql') === 'pgsql') {
+                $pgStats = DB::select("
+                    SELECT
+                        relname AS table_name,
+                        n_live_tup AS live_rows,
+                        n_dead_tup AS dead_rows,
+                        seq_scan,
+                        idx_scan,
+                        pg_total_relation_size(relid) AS total_bytes
+                    FROM pg_stat_user_tables
+                    WHERE schemaname = 'public'
+                    ORDER BY pg_total_relation_size(relid) DESC
+                    LIMIT 15
+                ");
+                foreach ($pgStats as $st) {
+                    $bytes = (int) ($st->total_bytes ?? 0);
+                    $topDbTables[] = [
+                        'table_name' => (string) $st->table_name,
+                        'live_rows' => (int) ($st->live_rows ?? 0),
+                        'dead_rows' => (int) ($st->dead_rows ?? 0),
+                        'seq_scan' => (int) ($st->seq_scan ?? 0),
+                        'idx_scan' => (int) ($st->idx_scan ?? 0),
+                        'bytes' => $bytes,
+                        'size_formatted' => TenantFile::formatBytes($bytes),
+                    ];
+                }
+            }
+        } catch (\Throwable) {
+            // Abaikan
+        }
+
+        $aiActiveUsage = $aiUsageByProvider[$activeProvider] ?? [
+            'requests_today' => 0,
+            'tokens_today' => 0,
+            'requests_month' => 0,
+            'tokens_month' => 0,
+            'total_requests' => 0,
+            'total_tokens' => 0,
+        ];
+
+        return [
+            'generated_at' => \App\Support\WitaDateFormatter::dateTime(now()),
+            'users' => [
+                'total' => $usersTotal,
+                'active' => $usersActive,
+                'inactive' => max(0, $usersTotal - $usersActive),
+                'superadmin' => $usersSuperadmin,
+                'kepala_sppg' => $usersKepala,
+                'new_7d' => $usersNew7d,
+                'active_sessions' => $activeSessions,
+                'units_total' => $unitsTotal,
+                'units_operational' => $unitsOperational,
+            ],
+            'services_summary' => [
+                'database' => [
+                    'status' => $databaseInfo['status'] ?? 'gagal',
+                    'latency_ms' => $databaseInfo['latency_ms'] ?? 0,
+                    'used_formatted' => $databaseInfo['quota']['used_formatted'] ?? '0 B',
+                    'limit_formatted' => $databaseInfo['quota']['limit_formatted'] ?? '500 MB',
+                    'percent' => $databaseInfo['quota']['percent'] ?? 0,
+                    'tables_count' => $databaseInfo['tables_count'] ?? 0,
+                    'connections_active' => $databaseInfo['quota']['connections_active'] ?? 0,
+                    'connections_max' => $databaseInfo['quota']['connections_max'] ?? 0,
+                ],
+                'storage' => [
+                    'driver' => $storageInfo['active_driver'] ?? 'cloud',
+                    'bucket' => $storageInfo['r2_config']['bucket'] ?? '-',
+                    'used_formatted' => $storageInfo['quota']['cloud_r2']['used_formatted'] ?? '0 B',
+                    'limit_formatted' => $storageInfo['quota']['cloud_r2']['limit_formatted'] ?? '10 GB',
+                    'percent' => $storageInfo['quota']['cloud_r2']['percent'] ?? 0,
+                    'files_count' => $storageInfo['quota']['cloud_r2']['files_count'] ?? 0,
+                ],
+                'mail' => [
+                    'status' => $mailInfo['status_koneksi'] ?? 'belum_dites',
+                    'host' => $mailInfo['host'] ?? '-',
+                    'today' => $mailInfo['usage']['today'] ?? 0,
+                    'month' => $mailInfo['usage']['month'] ?? 0,
+                    'total' => $mailInfo['usage']['total'] ?? 0,
+                ],
+                'fatsecret' => [
+                    'is_active' => (bool) ($fatsecretInfo['is_active'] ?? false),
+                    'status' => $fatsecretInfo['status_koneksi'] ?? 'belum_dites',
+                    'catalog_count' => $fatsecretInfo['local_catalog_count'] ?? 0,
+                ],
+                'ai' => [
+                    'provider' => $activeProvider,
+                    'requests_today' => $aiActiveUsage['requests_today'] ?? 0,
+                    'tokens_today' => $aiActiveUsage['tokens_today'] ?? 0,
+                    'requests_month' => $aiActiveUsage['requests_month'] ?? 0,
+                    'tokens_month' => $aiActiveUsage['tokens_month'] ?? 0,
+                    'total_requests' => $aiActiveUsage['total_requests'] ?? 0,
+                    'total_tokens' => $aiActiveUsage['total_tokens'] ?? 0,
+                ],
+            ],
+            'daily_traffic' => $dailyTraffic,
+            'modules' => $modules,
+            'storage_by_category' => $storageByCategory,
+            'top_storage_units' => $topStorageUnits,
+            'top_db_tables' => $topDbTables,
+        ];
     }
 
     /**

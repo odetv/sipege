@@ -2566,7 +2566,7 @@ function closeMobile() {
                                 isCollapsed ? 'block lg:hidden' : 'block',
                             ]"
                         >
-                            Platform Admin
+                            Kelola
                         </p>
                     </div>
 
@@ -2634,7 +2634,24 @@ function closeMobile() {
                                 ]"
                             ></div>
                         </Link>
+                    </div>
 
+                    <div :class="['pt-3 mt-3', isCollapsed ? 'pt-2 mt-2' : '']">
+                        <div
+                            v-if="isCollapsed"
+                            class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
+                        ></div>
+                        <p
+                            :class="[
+                                'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
+                                isCollapsed ? 'block lg:hidden' : 'block',
+                            ]"
+                        >
+                            Pengaturan
+                        </p>
+                    </div>
+
+                    <div :class="['space-y-1', isCollapsed ? 'lg:space-y-1.5' : '']">
                         <Link
                             :href="route('admin.pengaturan.paket-langganan.index')"
                             :title="isCollapsed ? 'Paket Langganan' : ''"

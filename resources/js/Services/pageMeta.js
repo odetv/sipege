@@ -72,13 +72,13 @@ const EXACT_ROUTE_META = [
     { match: "aset-digital.index", trail: ["Aset Digital"], title: "Aset Digital", description: "Repositori logo, kop dokumen, denah, dan aset digital SPPG." },
 
     // Admin Panel & Lainnya
-    { match: "admin.sppg.*", trail: ["Platform Admin", "Kelola SPPG"], title: "Kelola SPPG", description: "Pengelolaan seluruh Unit SPPG pada platform SIPEGE." },
-    { match: "admin.pengguna.*", trail: ["Platform Admin", "Kelola Pengguna"], title: "Kelola Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
-    { match: "admin.pengaturan.paket-langganan.*", trail: ["Platform Admin", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
-    { match: "admin.pengaturan.hak-akses.*", trail: ["Platform Admin", "Hak Akses"], title: "Hak Akses", description: "Pengaturan hak akses modul dan tindakan berdasarkan role, paket, serta jabatan." },
+    { match: "admin.sppg.*", trail: ["Kelola", "Kelola SPPG"], title: "Kelola SPPG", description: "Pengelolaan seluruh Unit SPPG pada platform SIPEGE." },
+    { match: "admin.pengguna.*", trail: ["Kelola", "Kelola Pengguna"], title: "Kelola Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
+    { match: "admin.pengaturan.paket-langganan.*", trail: ["Pengaturan", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
+    { match: "admin.pengaturan.hak-akses.*", trail: ["Pengaturan", "Hak Akses"], title: "Hak Akses", description: "Pengaturan hak akses modul dan tindakan berdasarkan role, paket, serta jabatan." },
     { match: "cadangkan-pulihkan.*", trail: ["Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan data unit SPPG." },
-    { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Platform Admin", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
-    { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Platform Admin", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
+    { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Pengaturan", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
+    { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Pengaturan", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
 
     // Work Order
     { match: "work-order.daftar*", trail: ["Work Order", "Daftar Work Order"], title: "Daftar Work Order", description: "Daftar seluruh Work Order operasional dan distribusi SPPG." },

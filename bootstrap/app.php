@@ -52,43 +52,28 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $exceptions->render(function (\Throwable $e, Request $request) {
-            $detectAffectedServices = static function (string $primaryService): array {
-                $services = [$primaryService];
-
-                $r2Key = trim((string) (config('filesystems.disks.r2.key') ?: env('R2_ACCESS_KEY_ID', '')));
-                $r2Secret = trim((string) (config('filesystems.disks.r2.secret') ?: env('R2_SECRET_ACCESS_KEY', '')));
-                $r2Bucket = trim((string) (config('filesystems.disks.r2.bucket') ?: env('R2_BUCKET', '')));
-                $r2Endpoint = trim((string) (config('filesystems.disks.r2.endpoint') ?: env('R2_ENDPOINT', '') ?: env('R2_ACCOUNT_ID', '')));
-                if ($r2Key === '' || $r2Secret === '' || $r2Bucket === '' || $r2Endpoint === '') {
-                    $services[] = 'Layanan Cloud Storage';
+            $renderUnavailable = static function (string $primaryService) use ($request) {
+                if ($request->header('X-Inertia')) {
+                    return \Inertia\Inertia::location(
+                        route('system.service-unavailable', ['primary' => $primaryService])
+                    );
                 }
 
-                $mailHost = trim((string) (config('mail.mailers.smtp.host') ?: env('MAIL_HOST', '')));
-                if ($mailHost === '' || $mailHost === '127.0.0.1') {
-                    $services[] = 'Layanan Email';
+                $services = \App\Support\ServiceHealthDetector::detectAffectedServices($primaryService);
+
+                if ($request->is('api/*') || $request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Layanan sedang mengalami gangguan sementara.',
+                        'services' => $services,
+                        'code' => 'SERVICE_UNAVAILABLE',
+                    ], 503);
                 }
 
-                $fsId = trim((string) (config('services.fatsecret.client_id') ?: env('FATSECRET_CLIENT_ID', '')));
-                $fsSecret = trim((string) (config('services.fatsecret.client_secret') ?: env('FATSECRET_CLIENT_SECRET', '')));
-                if ($fsId === '' || $fsSecret === '') {
-                    $services[] = 'Layanan FatSecret';
-                }
-
-                $geminiKey = trim((string) (config('services.gemini.api_key') ?: env('GEMINI_API_KEY', '')));
-                $openaiKey = trim((string) env('OPENAI_API_KEY', ''));
-                $aiKey = trim((string) env('AI_API_KEY', ''));
-                if ($geminiKey === '' && $openaiKey === '' && $aiKey === '') {
-                    $services[] = 'Layanan AI';
-                }
-
-                return array_values(array_unique($services));
+                return response()->view('errors.env-not-ready', ['services' => $services], 503);
             };
 
             if ($e instanceof \Illuminate\Encryption\MissingAppKeyException) {
-                $services = $detectAffectedServices('Keamanan Aplikasi');
-                return ($request->is('api/*') || $request->expectsJson())
-                    ? response()->json(['message' => 'Layanan sedang mengalami gangguan sementara.', 'services' => $services, 'code' => 'SERVICE_UNAVAILABLE'], 503)
-                    : response()->view('errors.env-not-ready', ['services' => $services], 503);
+                return $renderUnavailable('Keamanan Aplikasi');
             }
 
             if ($e instanceof \Illuminate\Database\QueryException || $e instanceof \PDOException) {
@@ -120,11 +105,19 @@ return Application::configure(basePath: dirname(__DIR__))
                     || str_contains($rawMsg, 'sqlstate[42s02]');
 
                 if ($isConnectionOrConfigError) {
-                    $services = $detectAffectedServices('Layanan Database');
-                    return ($request->is('api/*') || $request->expectsJson())
-                        ? response()->json(['message' => 'Layanan sedang mengalami gangguan sementara.', 'services' => $services, 'code' => 'SERVICE_UNAVAILABLE'], 503)
-                        : response()->view('errors.env-not-ready', ['services' => $services], 503);
+                    return $renderUnavailable('Layanan Database');
                 }
+            }
+
+            if (
+                $e instanceof \Aws\S3\Exception\S3Exception
+                || $e instanceof \League\Flysystem\FilesystemException
+            ) {
+                return $renderUnavailable('Layanan Cloud Storage');
+            }
+
+            if ($e instanceof \Symfony\Component\Mailer\Exception\TransportExceptionInterface) {
+                return $renderUnavailable('Layanan Email');
             }
 
             return null;
