@@ -216,6 +216,7 @@ import {
     AlertTriangle,
     RefreshCw,
     Mail,
+    Megaphone,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -841,6 +842,14 @@ const isPenggunaAdminActive = computed(() => {
 const isSppgAdminActive = computed(() => {
     try {
         return route().current("admin.sppg.*");
+    } catch {
+        return false;
+    }
+});
+
+const isBeritaAdminActive = computed(() => {
+    try {
+        return route().current("admin.berita-informasi.*");
     } catch {
         return false;
     }
@@ -2628,6 +2637,38 @@ function closeMobile() {
                             </span>
                             <div
                                 v-if="isPenggunaAdminActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
+
+                        <Link
+                            :href="route('admin.berita-informasi.index')"
+                            :title="isCollapsed ? 'Berita & Informasi' : ''"
+                            :aria-current="isBeritaAdminActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isBeritaAdminActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <Megaphone class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
+                                :class="[
+                                    'flex-1 whitespace-normal leading-snug break-words',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
+                                ]"
+                            >
+                                Berita &amp; Informasi
+                            </span>
+                            <div
+                                v-if="isBeritaAdminActive"
                                 :class="[
                                     'h-2 w-2 rounded-full bg-primary shrink-0',
                                     isCollapsed ? 'inline-block lg:hidden' : 'inline-block',

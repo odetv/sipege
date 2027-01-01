@@ -504,7 +504,24 @@ class HakAksesService
                         'view' => ['label' => 'Lihat & Pratinjau Arsip Backup Global', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'create' => ['label' => 'Buat Backup Multi-Unit & Jadwal Global', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'restore' => ['label' => 'Restore Backup Global / Unggah Arsip', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
-                        'delete' => ['label' => 'Hapus Arsip Backup Global', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'delete' => ['label' => 'Hapus Backup Global', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                    ]
+                ),
+                'berita_informasi' => self::buildModuleDefault(
+                    key: 'berita_informasi',
+                    label: 'Berita & Informasi',
+                    description: 'Pengelolaan pengumuman & berita modal pada tampilan awal SIPEGE (/).',
+                    group: 'sistem',
+                    roles: [User::ROLE_SUPERADMIN],
+                    pakets: $allPakets,
+                    allJabatan: true,
+                    jabatans: $allJabatans,
+                    superadminOnly: true,
+                    actions: [
+                        'view' => ['label' => 'Lihat Halaman Berita & Informasi', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'create' => ['label' => 'Tambah Berita / Informasi Baru', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'update' => ['label' => 'Ubah Berita & Pengaturan Modal Awal', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'delete' => ['label' => 'Hapus Berita / Informasi', 'roles' => [User::ROLE_SUPERADMIN], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                     ]
                 ),
             ],

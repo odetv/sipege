@@ -1,13 +1,46 @@
 <script setup>
+import { ref, onMounted } from "vue";
 import { Head, Link } from "@inertiajs/vue3";
 import WebLinksCarousel from "@/Components/WebLinksCarousel.vue";
 import AccountMenuDropdown from "@/Components/AccountMenuDropdown.vue";
-import { LogIn } from "lucide-vue-next";
+import LandingBeritaModal from "@/Components/LandingBeritaModal.vue";
+import { LogIn, Megaphone } from "lucide-vue-next";
 
-defineProps({
+const props = defineProps({
     canLogin: Boolean,
     canRegister: Boolean,
+    beritaInformasiModal: {
+        type: Object,
+        default: () => ({ enabled: false, modal_title: "", show_once_per_session: false, items: [] }),
+    },
 });
+
+const showBeritaModal = ref(false);
+const SESSION_DISMISS_KEY = "sipege_landing_berita_dismissed_v1";
+
+onMounted(() => {
+    const cfg = props.beritaInformasiModal;
+    if (!cfg?.enabled || !Array.isArray(cfg.items) || cfg.items.length === 0) {
+        return;
+    }
+    if (cfg.show_once_per_session) {
+        try {
+            if (window.sessionStorage.getItem(SESSION_DISMISS_KEY) === "1") {
+                return;
+            }
+        } catch {}
+    }
+    showBeritaModal.value = true;
+});
+
+function closeBeritaModal() {
+    showBeritaModal.value = false;
+    if (props.beritaInformasiModal?.show_once_per_session) {
+        try {
+            window.sessionStorage.setItem(SESSION_DISMISS_KEY, "1");
+        } catch {}
+    }
+}
 </script>
 
 <template>
@@ -84,8 +117,30 @@ defineProps({
                 <div class="w-full">
                     <WebLinksCarousel />
                 </div>
+
+                <div
+                    v-if="beritaInformasiModal?.enabled && beritaInformasiModal?.items?.length > 0"
+                    class="mt-6"
+                >
+                    <button
+                        type="button"
+                        @click="showBeritaModal = true"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                    >
+                        <Megaphone class="h-3.5 w-3.5" />
+                        <span>{{ beritaInformasiModal.modal_title || "Informasi & Berita Terkini" }}</span>
+                    </button>
+                </div>
             </div>
         </main>
+
+        <LandingBeritaModal
+            v-if="beritaInformasiModal?.enabled && beritaInformasiModal?.items?.length > 0"
+            :show="showBeritaModal"
+            :modal-title="beritaInformasiModal.modal_title"
+            :items="beritaInformasiModal.items"
+            @close="closeBeritaModal"
+        />
 
         <!-- Footer -->
         <footer

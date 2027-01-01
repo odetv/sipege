@@ -609,8 +609,8 @@ class SystemGuideCatalog
                     ['label' => 'Daftar Menu (Work Order)', 'route' => 'gizi.daftar-menu', 'requires' => ['gizi', 'menu_daftar_menu']],
                 ],
                 roleAccess: 'Administrator & Member berizin Gizi (Pengajuan ke Keuangan mengikuti Paket & Hak Akses)',
-                description: 'Pembuatan Work Order menu harian otomatis (dengan bantuan standar porsi/resep & AI) maupun editor manual terperinci, pengelolaan Daftar Menu, cetak WO, dan pengajuan ke Keuangan.',
-                overview: 'Rancang Menu dan Daftar Menu (Work Order) adalah jantung perencanaan produksi SPPG: menghubungkan sasaran Daftar KPM, gramasi bahan baku per porsi kecil & besar, kebutuhan belanja, instruksi dapur, hingga alur pengajuan PO ke modul Keuangan.',
+                description: 'Pembuatan Work Order menu harian otomatis & manual (mendukung 1 atau lebih menu dalam 1 tanggal hingga ke level sub-kategori KPM), pengelolaan Daftar Menu, export PDF/Excel, dan pengajuan ke Keuangan.',
+                overview: 'Rancang Menu dan Daftar Menu (Work Order) adalah jantung perencanaan produksi SPPG: mendukung penyusunan 1 atau lebih varian menu dalam 1 Work Order yang dapat diatur per sub-kategori/kelas KPM beserta AKG dan alergi masing-masing menu, menghubungkan sasaran Daftar KPM, gramasi bahan baku, kebutuhan belanja, hingga alur pengajuan PO ke modul Keuangan.',
                 requiresAny: [
                     ['gizi', 'menu_rancang_otomatis'],
                     ['gizi', 'menu_rancang_manual'],
@@ -621,22 +621,22 @@ class SystemGuideCatalog
                 ],
                 steps: [
                     [
-                        'title' => 'Buat Work Order Melalui Rancang Menu -> Otomatis',
+                        'title' => 'Buat Work Order Melalui Rancang Menu -> Otomatis (Mendukung Multi-Menu)',
                         'requires' => ['gizi', 'menu_rancang_otomatis'],
-                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Otomatis (atau klik tombol cepat "Buat Work Order" di kiri bawah Sidebar). Pilih Periode, Tanggal Pelaksanaan, rentang sasaran KPM, dan susunan hidangan otomatis atau generate menu sesuai pagu & komposisi resep.',
-                        'fields' => ['Pilih Periode & Tanggal', 'Sasaran KPM Otomatis', 'Generator Komposisi Hidangan', 'Simpan Work Order'],
+                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Otomatis (atau klik tombol cepat "Buat Work Order" di kiri bawah Sidebar). Pilih Periode, Tanggal Pelaksanaan, tambah 1 atau lebih varian menu dalam 1 Work Order bila diperlukan, atur penetapan menu per KPM maupun per sub-kategori/kelas KPM, dan susun komposisi hidangan otomatis atau generate menu sesuai pagu.',
+                        'fields' => ['Pilih Periode & Tanggal', 'Multi-Menu dalam 1 WO (Opsional)', 'Penetapan Menu per Sub-Kategori KPM', 'Simpan Work Order'],
                     ],
                     [
                         'title' => 'Susun atau Edit Terperinci di Rancang Menu -> Manual',
                         'requires' => ['gizi', 'menu_rancang_manual'],
-                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Manual (atau klik "Edit Manual" pada Work Order yang sudah ada) untuk mengatur setiap detail menu: nama hidangan, rincian bahan baku, gramasi Porsi Kecil vs Porsi Besar, catatan alergi, estimasi biaya, dan jadwal masak.',
-                        'fields' => ['Editor Detail Hidangan', 'Gramasi Porsi Kecil vs Besar', 'Daftar Kebutuhan Bahan Total', 'Catatan Alergi Khusus'],
+                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Manual (atau klik "Edit Manual" pada Work Order yang sudah ada) untuk mengatur setiap detail menu: nama hidangan, rincian bahan baku, gramasi & kandungan gizi terpisah per menu (PK & PB), catatan alergi per menu, estimasi biaya, dan jadwal masak.',
+                        'fields' => ['Editor Detail Hidangan per Menu', 'Kandungan Gizi Terpisah per Menu', 'Daftar Kebutuhan Bahan Total', 'Catatan Alergi Khusus per Menu'],
                     ],
                     [
                         'title' => 'Kelola Status, Detail & Cetak Dokumen di Daftar Menu (Work Order)',
                         'requires' => ['gizi', 'menu_daftar_menu'],
-                        'detail' => 'Buka Operasional -> Gizi -> Daftar Menu untuk melihat seluruh Work Order. Anda dapat membuka pop-up detail WO, memantau kecukupan gizi & rincian bahan, memperbarui status pengerjaan, menduplikasi WO untuk tanggal lain, atau mencetak/mengunduh PDF Work Order.',
-                        'fields' => ['Daftar Work Order', 'Detail WO & Analisa Gizi', 'Ubah Status / Status Massal', 'Cetak PDF Work Order'],
+                        'detail' => 'Buka Operasional -> Gizi -> Daftar Menu untuk melihat seluruh Work Order. Anda dapat membuka pop-up detail WO (menampilkan rincian per menu & sub-kategori KPM), memantau kecukupan gizi & rincian bahan, memperbarui status pengerjaan, menduplikasi WO, atau mengekspor PDF/Excel (otomatis terpisah per menu bila > 1 menu).',
+                        'fields' => ['Daftar Work Order', 'Detail WO Multi-Menu & Analisa Gizi', 'Ubah Status / Status Massal', 'Export PDF/Excel Work Order & Kalender Menu'],
                     ],
                     [
                         'title' => 'Ajukan Work Order ke Modul Keuangan (Proses PO & RAB)',
@@ -809,24 +809,24 @@ class SystemGuideCatalog
                     ['label' => 'Daftar Label Kemasan', 'route' => 'label.daftar', 'requires' => ['label', 'menu_daftar']],
                 ],
                 roleAccess: 'Administrator & seluruh Member Unit SPPG (aksi cetak/buat menyesuaikan Hak Akses)',
-                description: 'Pembuatan dan pencetakan label kemasan makanan penerima manfaat ukuran 90x60 mm (termasuk informasi alergi, jam produksi, dan batas konsumsi).',
-                overview: 'Menu Operasional -> Label Kemasan menyediakan generator label kemasan otomatis berukuran presisi 90 x 60 mm dengan template standar SIPEGE yang memuat nama KPM/sekolah, komposisi menu, peringatan alergi, tanggal & waktu baik dikonsumsi (WITA), serta riwayat label.',
+                description: 'Pembuatan dan pencetakan label kemasan makanan penerima manfaat ukuran 90x60 mm (Template 01 & Template 02, format Label Multi 9/lembar, Label Tunggal, atau Kustom, serta pemisahan file per menu M1/M2/dst. dan waktu batas makan).',
+                overview: 'Menu Operasional -> Label Kemasan menyediakan generator label kemasan otomatis berukuran presisi 90 x 60 mm dengan pilihan Template 01 dan Template 02 (mode warna atau polos), opsi Label Multi (Selembar 9 Label), Label Tunggal (Selembar 1 Label), dan Kustom, serta dukungan filter & pemisahan unduhan per menu (M1, M2, M3, dst.) dan waktu batas makan (WITA).',
                 requiresAny: [['label', 'menu_buat'], ['label', 'menu_daftar']],
                 prerequisites: [
                     'Daftar KPM (termasuk rincian alergi) dan menu/Work Order harian sudah tersedia.',
                 ],
                 steps: [
                     [
-                        'title' => 'Rancang Label Kemasan Baru',
+                        'title' => 'Rancang Label Kemasan & Pilih Menu / Template',
                         'requires' => ['label', 'menu_buat'],
-                        'detail' => 'Buka Operasional -> Label Kemasan. Pilih Work Order/menu harian, tentukan Daftar KPM sasaran, verifikasi peringatan alergen khusus, tanggal/jam produksi & batas layak konsumsi (WITA), serta pilih template label.',
-                        'fields' => ['Work Order / Menu Harian', 'Sasaran KPM', 'Tag Alergi', 'Waktu Baik Dikonsumsi (WITA)', 'Template Label 90x60 mm'],
+                        'detail' => 'Buka Operasional -> Label Kemasan. Pilih Template 01 (default) atau Template 02, pilih Work Order harian, tentukan filter Semua Menu atau menu tertentu (Menu 1, Menu 2, dst.), pilih format cetak (default Label Multi - Selembar 9 Label), serta verifikasi peringatan alergen khusus dan waktu batas makan (WITA).',
+                        'fields' => ['Template 01 / Template 02', 'Filter Menu (Semua / M1 / M2)', 'Format Label Multi / Tunggal / Kustom', 'Tag Alergi & Waktu Batas Makan (WITA)'],
                     ],
                     [
-                        'title' => 'Generate & Cetak PDF Label Kemasan',
+                        'title' => 'Generate & Cetak PDF Label Kemasan (Terpisah per Menu & Waktu)',
                         'requires' => ['label', 'create'],
-                        'detail' => 'Klik tombol "Cetak / Unduh PDF Label" untuk menghasilkan berkas siap tempel ke ompreng/kemasan makanan sebelum keberangkatan armada distribusi.',
-                        'fields' => ['Pratinjau Kartu Label', 'Tombol Unduh PDF'],
+                        'detail' => 'Klik tombol "Download PDF". Bila Work Order memiliki lebih dari 1 menu atau lebih dari 1 waktu batas makan, sistem menampilkan modal pilihan agar Anda dapat mengunduh file PDF terpisah dengan kode menu (M1, M2, dst.) dan waktu masing-masing, atau mengunduh semuanya sekaligus.',
+                        'fields' => ['Pratinjau Kartu Label (Berikan Warna)', 'Modal Pilihan Menu & Waktu', 'Penamaan File M1/M2/M3 Otomatis'],
                     ],
                     [
                         'title' => 'Kelola Arsip di Daftar Label Kemasan',
@@ -929,14 +929,14 @@ class SystemGuideCatalog
                     [
                         'title' => 'Susun & Ekspor Laporan Harian Lintas Sektor',
                         'requires' => ['laporan', 'menu_harian'],
-                        'detail' => 'Buka Laporan -> Laporan Umum -> Harian. Pilih tanggal laporan, atur desain tampilan menu harian, unggah foto dokumentasi pengolahan/pemorsian/distribusi, dan verifikasi total porsi kecil vs besar lintas sektor.',
-                        'fields' => ['Tanggal Laporan', 'Rekap Porsi Lintas Sektor', 'Desain Menu Harian', 'Dokumentasi Kegiatan'],
+                        'detail' => 'Buka Laporan -> Laporan Umum -> Harian. Pilih tanggal laporan, periksa narasi otomatis & rincian porsi/alergi yang otomatis dipisah per menu bila Work Order memiliki lebih dari 1 menu, atur desain tampilan menu harian (opsi per menu), unggah foto dokumentasi, dan ekspor PDF.',
+                        'fields' => ['Tanggal Laporan', 'Rekap & Narasi Multi-Menu Lintas Sektor', 'Desain Menu Harian per Menu', 'Dokumentasi Kegiatan'],
                     ],
                     [
                         'title' => 'Tinjau & Cetak Laporan Mingguan SPPG',
                         'requires' => ['laporan', 'menu_mingguan'],
-                        'detail' => 'Buka Laporan -> Laporan Umum -> Mingguan. Pilih rentang tanggal/minggu operasional untuk menggabungkan rekap porsi, ringkasan menu, dan foto dokumentasi mingguan lalu ekspor PDF.',
-                        'fields' => ['Rentang Tanggal Mingguan', 'Ringkasan Kegiatan Mingguan', 'Export PDF Laporan Mingguan'],
+                        'detail' => 'Buka Laporan -> Laporan Umum -> Mingguan. Pilih rentang tanggal/minggu operasional untuk meninjau rincian KPM per menu & sub-kategori, susunan menu & kandungan gizi PK/PB per cell, rekapitulasi porsi utama/tambahan, dan foto dokumentasi mingguan lalu ekspor PDF.',
+                        'fields' => ['Rentang Tanggal Mingguan', 'Tabel Rincian KPM & Susunan Menu per Cell', 'Rekap Porsi Utama & Tambahan', 'Export PDF Laporan Mingguan'],
                     ],
                     [
                         'title' => 'Simpan Dokumentasi & Cetak / Unduh Laporan',
@@ -1040,8 +1040,8 @@ class SystemGuideCatalog
                     [
                         'title' => 'Catat Matriks Realisasi Harian di Rekap Distribusi',
                         'requires' => ['laporan_pm', 'menu_rekap_distribusi'],
-                        'detail' => 'Buka Laporan -> Laporan PM -> Rekap Distribusi. Pilih Periode operasional, lihat matriks distribusi per tanggal & lembaga KPM, isi atau sesuaikan jumlah porsi tersalurkan serta tinjau detail Work Order terkait, lalu simpan.',
-                        'fields' => ['Matriks Distribusi KPM per Tanggal', 'Detail Work Order Harian', 'Export Rekap Distribusi'],
+                        'detail' => 'Buka Laporan -> Laporan PM -> Rekap Distribusi. Pilih Periode operasional, lihat matriks distribusi per tanggal & lembaga KPM, klik sel untuk meninjau Detail Alokasi KPM (termasuk rincian menu & sub-kategori penerima bila terdapat > 1 menu dalam 1 WO), isi atau sesuaikan jumlah porsi tersalurkan, lalu simpan.',
+                        'fields' => ['Matriks Distribusi KPM per Tanggal', 'Detail Alokasi KPM & Multi-Menu', 'Export Rekap Distribusi'],
                     ],
                     [
                         'title' => 'Hitung Aturan & Tinjau Pembayaran Insentif KPM',

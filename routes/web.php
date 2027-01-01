@@ -39,6 +39,7 @@ Route::get('/', function () {
         'canRegister' => Route::has('register'),
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
+        'beritaInformasiModal' => \App\Services\BeritaInformasiService::getActiveForLanding(),
     ]);
 })->name('home');
 
@@ -785,6 +786,16 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->prefix('admin')-
         Route::post('/pengguna/{user}/verify-email', [PenggunaController::class, 'verifyEmailManual'])->name('pengguna.verify-email');
         Route::post('/pengguna/{user}/resend-setup', [PenggunaController::class, 'resendAccountSetup'])->name('pengguna.resend-setup');
         Route::delete('/pengguna/{user}', [PenggunaController::class, 'destroy'])->name('pengguna.destroy');
+    });
+
+    // Berita & Informasi Tampilan Awal (Khusus Superadmin Platform: /admin/berita-informasi)
+    Route::prefix('berita-informasi')->middleware('superadmin')->name('berita-informasi.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'index'])->name('index');
+        Route::put('/settings', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'updateSettings'])->name('settings');
+        Route::post('/', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'store'])->name('store');
+        Route::put('/{id}', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'update'])->name('update');
+        Route::patch('/{id}/toggle', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'toggleItem'])->name('toggle');
+        Route::delete('/{id}', [\App\Http\Controllers\Admin\BeritaInformasiController::class, 'destroy'])->name('destroy');
     });
 
     // Paket Langganan & Hak Akses (Menu Utama Platform Admin: /admin/paket-langganan & /admin/hak-akses)

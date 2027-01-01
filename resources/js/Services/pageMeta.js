@@ -74,6 +74,7 @@ const EXACT_ROUTE_META = [
     // Admin Panel & Lainnya
     { match: "admin.sppg.*", trail: ["Kelola", "Kelola SPPG"], title: "Kelola SPPG", description: "Pengelolaan seluruh Unit SPPG pada platform SIPEGE." },
     { match: "admin.pengguna.*", trail: ["Kelola", "Kelola Pengguna"], title: "Kelola Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
+    { match: "admin.berita-informasi.*", trail: ["Kelola", "Berita & Informasi"], title: "Berita & Informasi", description: "Pengelolaan berita dan informasi yang tampil sebagai modal di halaman awal SIPEGE." },
     { match: "admin.pengaturan.paket-langganan.*", trail: ["Pengaturan", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
     { match: "admin.pengaturan.hak-akses.*", trail: ["Pengaturan", "Hak Akses"], title: "Hak Akses", description: "Pengaturan hak akses modul dan tindakan berdasarkan role, paket, serta jabatan." },
     { match: "cadangkan-pulihkan.*", trail: ["Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan data unit SPPG." },
