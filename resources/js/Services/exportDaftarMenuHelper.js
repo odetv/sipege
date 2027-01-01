@@ -6,6 +6,7 @@ import { formatSppgTitleCase } from "@/Services/keuanganBuktiConfig";
 import {
     appendWorkOrderToExcelSheet,
     appendWorkOrderToPdfDoc,
+    expandWorkOrderPerMenu,
 } from "@/Services/exportDocHelper";
 
 function normalizeDaftarMenuDateKey(rawDate) {
@@ -32,6 +33,10 @@ function formatDaftarMenuSheetName(menu, idx, usedNames) {
         if (parts.length === 3) {
             base = `${parts[2]}-${parts[1]}-${parts[0]}`;
         }
+    }
+    if (menu?._menu_variant_label) {
+        const suffixLabel = ` (${menu._menu_variant_label})`;
+        base = `${base.slice(0, 31 - suffixLabel.length)}${suffixLabel}`;
     }
 
     let candidate = base;
@@ -133,8 +138,9 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
         console.warn("Gagal memuat logo ke Excel:", e);
     }
 
+    const expandedMenus = sortedMenus.flatMap((m) => expandWorkOrderPerMenu(m));
     const usedSheetNames = new Set();
-    sortedMenus.forEach((menu, idx) => {
+    expandedMenus.forEach((menu, idx) => {
         const sheetName = formatDaftarMenuSheetName(menu, idx, usedSheetNames);
         const sheet = workbook.addWorksheet(sheetName, {
             views: [{ showGridLines: true }],
@@ -182,7 +188,8 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
         compress: true,
     });
 
-    sortedMenus.forEach((menu, idx) => {
+    const expandedMenus = sortedMenus.flatMap((m) => expandWorkOrderPerMenu(m));
+    expandedMenus.forEach((menu, idx) => {
         appendWorkOrderToPdfDoc(doc, menu, kopLogos, idx === 0, {
             pejabatSppg: periodInfo.pejabatSppg || null,
         });

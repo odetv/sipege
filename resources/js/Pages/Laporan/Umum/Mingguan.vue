@@ -1283,8 +1283,23 @@ async function handleDownloadPdf() {
                                 Menu &amp; Kandungan Gizi
                             </div>
 
-                            <!-- Menu Normal -->
+                            <!-- Menu Normal (Dipisah per menu bila > 1 menu) -->
                             <div
+                                v-for="(nm, nmIdx) in parsed.normalMenusPerMenu && parsed.normalMenusPerMenu.length > 0
+                                    ? parsed.normalMenusPerMenu
+                                    : [
+                                          {
+                                              menuKey: 'menu_1',
+                                              label: 'Menu 1',
+                                              namaMenu: wo.nama_menu || parsed.subMenuNormalList.join(', '),
+                                              subMenus: parsed.subMenuNormalList,
+                                              akgPK: parsed.akgPK,
+                                              akgPB: parsed.akgPB,
+                                              hasPK: parsed.hasNormalPK,
+                                              hasPB: parsed.hasNormalPB,
+                                          },
+                                      ]"
+                                :key="nm.menuKey || nmIdx"
                                 class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2"
                             >
                                 <div
@@ -1293,24 +1308,28 @@ async function handleDownloadPdf() {
                                     <p
                                         class="text-xs font-extrabold text-slate-900"
                                     >
-                                        {{
-                                            wo.nama_menu ||
-                                            parsed.subMenuNormalList.join(", ")
-                                        }}
+                                        <span
+                                            v-if="(parsed.normalMenusPerMenu || []).length > 1"
+                                            class="text-blue-700 mr-1"
+                                            >{{ nm.label }}:</span
+                                        >
+                                        {{ nm.namaMenu }}
                                     </p>
                                     <span
                                         class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold shrink-0"
                                     >
-                                        Menu Normal
+                                        {{
+                                            (parsed.normalMenusPerMenu || []).length > 1
+                                                ? `Menu Normal • ${nm.label}`
+                                                : "Menu Normal"
+                                        }}
                                     </span>
                                 </div>
                                 <ul
                                     class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-700 list-disc list-inside"
                                 >
                                     <li
-                                        v-for="(
-                                            item, mIdx
-                                        ) in parsed.subMenuNormalList"
+                                        v-for="(item, mIdx) in nm.subMenus"
                                         :key="mIdx"
                                     >
                                         {{ item }}
@@ -1321,10 +1340,7 @@ async function handleDownloadPdf() {
                                     class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]"
                                 >
                                     <div
-                                        v-if="
-                                            parsed.hasNormalPK ||
-                                            !parsed.hasNormalPB
-                                        "
+                                        v-if="nm.hasPK || !nm.hasPB"
                                         class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5"
                                     >
                                         <span
@@ -1339,13 +1355,13 @@ async function handleDownloadPdf() {
                                             <span>{{ gf.label }}</span>
                                             <span
                                                 class="font-semibold text-slate-900"
-                                                >{{ parsed.akgPK[gf.key] }}
+                                                >{{ nm.akgPK[gf.key] }}
                                                 {{ gf.unit }}</span
                                             >
                                         </div>
                                     </div>
                                     <div
-                                        v-if="parsed.hasNormalPB"
+                                        v-if="nm.hasPB"
                                         class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5"
                                     >
                                         <span
@@ -1360,7 +1376,7 @@ async function handleDownloadPdf() {
                                             <span>{{ gf.label }}</span>
                                             <span
                                                 class="font-semibold text-slate-900"
-                                                >{{ parsed.akgPB[gf.key] }}
+                                                >{{ nm.akgPB[gf.key] }}
                                                 {{ gf.unit }}</span
                                             >
                                         </div>
@@ -1379,18 +1395,22 @@ async function handleDownloadPdf() {
                                 ]"
                             >
                                 <div
-                                    v-for="al in parsed.varianAlergiList"
-                                    :key="al.jenis"
+                                    v-for="(al, aKey) in parsed.varianAlergiList"
+                                    :key="`${al.menuLabel || 'm'}_${al.jenis}_${aKey}`"
                                     class="rounded-xl bg-rose-50/50 border border-rose-200/80 p-3 space-y-2 flex flex-col justify-between"
                                 >
                                     <div class="space-y-1.5">
                                         <div
-                                            class="flex items-center justify-between gap-2"
+                                            class="flex items-center justify-between gap-2 flex-wrap"
                                         >
                                             <span
                                                 class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10.5px] font-bold"
                                             >
-                                                Menu Alergi {{ al.jenis }}
+                                                {{
+                                                    al.menuLabel
+                                                        ? `Menu Alergi ${al.jenis} (${al.menuLabel})`
+                                                        : `Menu Alergi ${al.jenis}`
+                                                }}
                                             </span>
                                         </div>
                                         <ul

@@ -55,6 +55,90 @@ const emit = defineEmits(["saved", "back"]);
 
 // Form State
 const namaMenu = ref("");
+const activeMenuKey = ref("menu_1");
+const menuVariants = ref([
+    {
+        menu_key: "menu_1",
+        label: "Menu 1",
+        nama_menu: "",
+        sub_menus: ["", "", "", "", ""],
+        sub_menu_alergi: {},
+        akg_pk: { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+        akg_pb: { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+        akg_alergi: {},
+    },
+]);
+
+function syncActiveMenuToVariant() {
+    const idx = menuVariants.value.findIndex((m) => m.menu_key === activeMenuKey.value);
+    if (idx === -1) return;
+    menuVariants.value[idx] = {
+        ...menuVariants.value[idx],
+        nama_menu: namaMenu.value || "",
+        sub_menus: [...subMenus.value],
+        sub_menu_alergi: JSON.parse(JSON.stringify(subMenuAlergi.value || {})),
+        akg_pk: { ...akgPk.value },
+        akg_pb: { ...akgPb.value },
+        akg_alergi: JSON.parse(JSON.stringify(akgAlergi.value || {})),
+    };
+}
+
+function loadVariantIntoActiveState(variant) {
+    if (!variant) return;
+    activeMenuKey.value = variant.menu_key || "menu_1";
+    namaMenu.value = variant.nama_menu || "";
+    const sm = Array.isArray(variant.sub_menus) ? [...variant.sub_menus] : [];
+    while (sm.length < 5) sm.push("");
+    subMenus.value = sm;
+    subMenuAlergi.value = JSON.parse(JSON.stringify(variant.sub_menu_alergi || {}));
+    if (variant.akg_pk) akgPk.value = { ...variant.akg_pk };
+    if (variant.akg_pb) akgPb.value = { ...variant.akg_pb };
+    if (variant.akg_alergi) akgAlergi.value = JSON.parse(JSON.stringify(variant.akg_alergi));
+}
+
+function switchActiveMenu(targetKey) {
+    if (!targetKey || targetKey === activeMenuKey.value) return;
+    syncActiveMenuToVariant();
+    const target = menuVariants.value.find((m) => m.menu_key === targetKey);
+    if (target) loadVariantIntoActiveState(target);
+}
+
+function addMenuVariant() {
+    syncActiveMenuToVariant();
+    const nextNum = menuVariants.value.length + 1;
+    let candidateKey = `menu_${nextNum}`;
+    let counter = nextNum;
+    while (menuVariants.value.some((m) => m.menu_key === candidateKey)) {
+        counter++;
+        candidateKey = `menu_${counter}`;
+    }
+    const newVariant = {
+        menu_key: candidateKey,
+        label: `Menu ${menuVariants.value.length + 1}`,
+        nama_menu: "",
+        sub_menus: ["", "", "", "", ""],
+        sub_menu_alergi: {},
+        akg_pk: { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+        akg_pb: { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+        akg_alergi: {},
+    };
+    menuVariants.value.push(newVariant);
+    loadVariantIntoActiveState(newVariant);
+}
+
+function removeMenuVariant(targetKey) {
+    if (menuVariants.value.length <= 1 || targetKey === "menu_1") return;
+    syncActiveMenuToVariant();
+    const idx = menuVariants.value.findIndex((m) => m.menu_key === targetKey);
+    if (idx === -1) return;
+    menuVariants.value.splice(idx, 1);
+    menuVariants.value.forEach((m, i) => {
+        m.label = `Menu ${i + 1}`;
+    });
+    if (activeMenuKey.value === targetKey) {
+        loadVariantIntoActiveState(menuVariants.value[0]);
+    }
+}
 const subMenus = ref([]);
 const subMenuAlergi = ref({});
 const akgPb = ref({
@@ -118,6 +202,43 @@ watch(
     (wo) => {
         if (!wo) return;
         namaMenu.value = wo.nama_menu || "";
+
+        const rawMenus =
+            Array.isArray(wo.menus) && wo.menus.length > 0
+                ? wo.menus
+                : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+                  ? wo.catatan.menus
+                  : null;
+        if (rawMenus && rawMenus.length > 0) {
+            menuVariants.value = rawMenus.map((m, idx) => ({
+                menu_key: m.menu_key || `menu_${idx + 1}`,
+                label: m.label || `Menu ${idx + 1}`,
+                nama_menu: m.nama_menu || "",
+                sub_menus: Array.isArray(m.sub_menus) ? m.sub_menus : [],
+                sub_menu_alergi: m.sub_menu_alergi || {},
+                akg_pk: m.akg_pk || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                akg_pb: m.akg_pb || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                akg_alergi: m.akg_alergi || {},
+            }));
+            activeMenuKey.value = menuVariants.value[0].menu_key;
+            if (menuVariants.value.length > 1) {
+                namaMenu.value = menuVariants.value[0].nama_menu || "";
+            }
+        } else {
+            menuVariants.value = [
+                {
+                    menu_key: "menu_1",
+                    label: "Menu 1",
+                    nama_menu: wo.nama_menu || "",
+                    sub_menus: Array.isArray(wo.sub_menus) ? wo.sub_menus : [],
+                    sub_menu_alergi: wo.sub_menu_alergi || {},
+                    akg_pk: wo.akg_pk || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                    akg_pb: wo.akg_pb || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                    akg_alergi: wo.akg_alergi || {},
+                },
+            ];
+            activeMenuKey.value = "menu_1";
+        }
 
         // Rangkai Sub Menus (Array Dinamis)
         if (Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0) {
@@ -413,13 +534,34 @@ function handleSave(statusOverride = null) {
         }
     });
 
+    syncActiveMenuToVariant();
+    const menusPayload = menuVariants.value.map((m, idx) => {
+        const smClean = (m.sub_menus || []).map((s) => (typeof s === "string" ? s.trim() : "")).filter((s, i) => s || i < 5);
+        return {
+            menu_key: m.menu_key || `menu_${idx + 1}`,
+            label: m.label || `Menu ${idx + 1}`,
+            nama_menu: (m.nama_menu || "").trim() || `Menu ${idx + 1}`,
+            sub_menus: smClean,
+            sub_menu_alergi: m.sub_menu_alergi || {},
+            akg_pk: m.akg_pk || akgPk.value,
+            akg_pb: m.akg_pb || akgPb.value,
+            akg_alergi: m.akg_alergi || akgAlergi.value,
+        };
+    });
+    const combinedNamaMenu =
+        menusPayload.length > 1
+            ? menusPayload.map((m, idx) => `${m.label || `Menu ${idx + 1}`}: ${m.nama_menu}`).join(" | ")
+            : namaMenu.value.trim() || props.workOrder.nama_menu;
+    const firstMenu = menusPayload[0] || {};
+
     const payload = {
-        nama_menu: namaMenu.value.trim() || props.workOrder.nama_menu,
-        sub_menus: cleanSubMenus,
-        sub_menu_alergi: sanitizedAlergi,
-        akg_pb: akgPb.value,
-        akg_pk: akgPk.value,
-        akg_alergi: akgAlergi.value,
+        nama_menu: combinedNamaMenu,
+        menus: menusPayload,
+        sub_menus: firstMenu.sub_menus || cleanSubMenus,
+        sub_menu_alergi: firstMenu.sub_menu_alergi || sanitizedAlergi,
+        akg_pb: firstMenu.akg_pb || akgPb.value,
+        akg_pk: firstMenu.akg_pk || akgPk.value,
+        akg_alergi: firstMenu.akg_alergi || akgAlergi.value,
         catatan: catatan.value,
         status: (props.workOrder.status && props.workOrder.status !== "Draft") ? props.workOrder.status : "Siap Produksi",
     };
@@ -646,9 +788,41 @@ defineExpose({
             <div :class="[isEmbedded ? 'p-6 space-y-8' : 'space-y-6']">
                 <!-- 1. NAMA MENU UTAMA -->
                 <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button
+                                v-for="(mv, mIdx) in menuVariants"
+                                :key="mv.menu_key"
+                                type="button"
+                                @click="switchActiveMenu(mv.menu_key)"
+                                :class="[
+                                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer',
+                                    activeMenuKey === mv.menu_key
+                                        ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-amber-300',
+                                ]"
+                            >
+                                <span>{{ mv.label || `Menu ${mIdx + 1}` }}</span>
+                                <span
+                                    v-if="menuVariants.length > 1 && mv.menu_key !== 'menu_1'"
+                                    @click.stop="removeMenuVariant(mv.menu_key)"
+                                    class="ml-0.5 hover:text-rose-200 font-bold"
+                                >
+                                    ×
+                                </span>
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            @click="addMenuVariant"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-black cursor-pointer"
+                        >
+                            + Tambah Menu
+                        </button>
+                    </div>
                     <label class="block text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                         <ChefHat class="h-4 w-4 text-amber-600" />
-                        <span>Nama Menu Utama MBG</span>
+                        <span>Nama Menu Utama MBG <span v-if="menuVariants.length > 1">({{ menuVariants.find(m => m.menu_key === activeMenuKey)?.label || 'Menu 1' }})</span></span>
                     </label>
                     <input
                         v-model="namaMenu"

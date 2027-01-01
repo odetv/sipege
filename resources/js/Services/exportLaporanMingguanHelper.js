@@ -390,9 +390,66 @@ export function parsePorsiTambahan(wo, kpmMenerimaCount = 0) {
 
 export function parseWorkOrderForWeekly(wo) {
     if (!wo) return null;
+    const fmtLocal = (n) => Number(n || 0).toLocaleString("id-ID");
+    const rawMenus =
+        Array.isArray(wo.menus) && wo.menus.length > 0
+            ? wo.menus
+            : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+              ? wo.catatan.menus
+              : [];
     const kelompokMenerima = (wo.kelompoks || []).filter(
         (k) => k.is_menerima !== false,
     );
+
+    const buildKpmMenuCols = (k) => {
+        if (rawMenus.length <= 1) return [];
+        const rincian = getValidRincian(k);
+        const byMenu = new Map();
+        const shortenSub = (s) =>
+            String(s || "")
+                .replace(/Pendukung\s*\(Tenaga Kependidikan\)/gi, "Tendik")
+                .replace(/Pendukung\s*\(Guru\)/gi, "Guru")
+                .trim();
+
+        if (Array.isArray(rincian) && rincian.length > 0) {
+            rincian.forEach((r) => {
+                if (r.is_menerima === false) return;
+                const mk = r.menu_key || k.menu_key || "menu_1";
+                const tot =
+                    Number(
+                        r.total ??
+                            Number(r.jumlah_laki_laki || 0) +
+                                Number(r.jumlah_perempuan || 0),
+                    ) || 0;
+                if (tot <= 0) return;
+                if (!byMenu.has(mk)) byMenu.set(mk, { total: 0, subs: [] });
+                const entry = byMenu.get(mk);
+                entry.total += tot;
+                if (r.sub_kategori) {
+                    entry.subs.push(`${shortenSub(r.sub_kategori)} (${fmtLocal(tot)})`);
+                }
+            });
+        }
+
+        const activeMenuKeys = Array.from(byMenu.keys());
+        const fallbackMk = k.menu_key || "menu_1";
+
+        return rawMenus.map((mv, idx) => {
+            const mk = mv.menu_key || `menu_${idx + 1}`;
+            const nama = mv.nama_menu || mv.label || `Menu ${idx + 1}`;
+            if (byMenu.size === 0) {
+                return mk === fallbackMk ? nama : "-";
+            }
+            const data = byMenu.get(mk);
+            if (!data) return "-";
+            if (activeMenuKeys.length === 1) {
+                return `${nama} (${fmtLocal(data.total)})`;
+            }
+            return data.subs.length > 0
+                ? `${fmtLocal(data.total)} Porsi: ${data.subs.join(", ")}`
+                : `${nama} (${fmtLocal(data.total)})`;
+        });
+    };
 
     const sekolahList = kelompokMenerima
         .filter((k) => {
@@ -447,6 +504,7 @@ export function parseWorkOrderForWeekly(wo) {
 
             return {
                 nama,
+                menuCols: buildKpmMenuCols(k),
                 siswa,
                 guru,
                 tendik,
@@ -502,6 +560,7 @@ export function parseWorkOrderForWeekly(wo) {
 
             return {
                 nama,
+                menuCols: buildKpmMenuCols(k),
                 bumil,
                 busui,
                 balita,
@@ -528,17 +587,86 @@ export function parseWorkOrderForWeekly(wo) {
     );
     const totalPorsiAkhir = totalPorsi + porsiTambahan.total;
 
-    // Menu normal
-    const subMenus =
-        Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0
-            ? wo.sub_menus.filter(Boolean)
-            : [
-                  wo.sub_menu_1,
-                  wo.sub_menu_2,
-                  wo.sub_menu_3,
-                  wo.sub_menu_4,
-                  wo.sub_menu_5,
-              ].filter(Boolean);
+    // Rincian porsi per menu (bila > 1 menu dalam 1 WO)
+    const isSubKategoriPorsiKecil = (subKat, kat, namaKel) => {
+        const s = String(subKat || "").toLowerCase();
+        const kStr = String(kat || "").toLowerCase();
+        const nStr = String(namaKel || "").toLowerCase();
+        if (s.includes("guru") || s.includes("pendidik") || s.includes("tendik") || s.includes("kependidikan") || s.includes("hamil") || s.includes("bumil") || s.includes("menyusui") || s.includes("busui")) {
+            return false;
+        }
+        if (s.includes("balita") || s.includes("paud") || s.includes("tk") || s.includes("ra ") || s === "ra" || s.includes("kb ") || s.includes("tpa") || /kelas\s*[123]\b|kls\s*[123]\b/.test(s)) {
+            return true;
+        }
+        if (s.includes("kelas") || s.includes("kls")) {
+            return false;
+        }
+        if (kStr.includes("tk") || kStr.includes("paud") || kStr.includes("ra") || nStr.includes("tk ") || nStr.includes("paud") || nStr.includes("ra ")) {
+            return true;
+        }
+        return false;
+    };
+
+    const menuStatsMap = {};
+    kelompokMenerima.forEach((k) => {
+        const rincian = getValidRincian(k);
+        const kat = k.kategori || k.kelompok?.kategori || "";
+        const namaKel = k.nama_kelompok || k.kelompok?.nama_kelompok || "";
+        if (Array.isArray(rincian) && rincian.length > 0) {
+            rincian.forEach((r) => {
+                if (r.is_menerima === false) return;
+                const mk = r.menu_key || k.menu_key || "menu_1";
+                const tot =
+                    Number(
+                        r.total ??
+                            Number(r.jumlah_laki_laki || 0) +
+                                Number(r.jumlah_perempuan || 0),
+                    ) || 0;
+                if (tot <= 0) return;
+                if (!menuStatsMap[mk]) menuStatsMap[mk] = { total: 0, pk: 0, pb: 0 };
+                menuStatsMap[mk].total += tot;
+                if (r.porsi_type === "pk" || (r.porsi_type !== "pb" && isSubKategoriPorsiKecil(r.sub_kategori, kat, namaKel))) {
+                    menuStatsMap[mk].pk += tot;
+                } else {
+                    menuStatsMap[mk].pb += tot;
+                }
+            });
+        } else {
+            const mk = k.menu_key || "menu_1";
+            const pk = Number(k.porsi_kecil ?? k.total_porsi_kecil ?? 0) || 0;
+            const pb = Number(k.porsi_besar ?? k.total_porsi_besar ?? 0) || 0;
+            const tot = Number(k.total_penerima ?? pk + pb) || 0;
+            if (!menuStatsMap[mk]) menuStatsMap[mk] = { total: 0, pk: 0, pb: 0 };
+            menuStatsMap[mk].total += tot;
+            menuStatsMap[mk].pk += pk;
+            menuStatsMap[mk].pb += pb;
+        }
+    });
+
+    // Menu normal (mendukung > 1 menu dalam 1 WO)
+    let subMenus = [];
+    if (rawMenus.length > 1) {
+        rawMenus.forEach((mv, idx) => {
+            const label = mv.label || `Menu ${idx + 1}`;
+            const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+            if (subs.length > 0) {
+                subs.forEach((s) => subMenus.push(`[${label}] ${s}`));
+            } else if (mv.nama_menu) {
+                subMenus.push(`[${label}] ${mv.nama_menu}`);
+            }
+        });
+    } else {
+        subMenus =
+            Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0
+                ? wo.sub_menus.filter(Boolean)
+                : [
+                      wo.sub_menu_1,
+                      wo.sub_menu_2,
+                      wo.sub_menu_3,
+                      wo.sub_menu_4,
+                      wo.sub_menu_5,
+                  ].filter(Boolean);
+    }
 
     const subMenuNormalList =
         subMenus.length > 0
@@ -552,65 +680,184 @@ export function parseWorkOrderForWeekly(wo) {
     const hasNormalPK = hasNutrisi(akgPK);
     const hasNormalPB = hasNutrisi(akgPB);
 
-    // Varian alergi
-    const subAlergi = wo.sub_menu_alergi || {};
     const items = wo.items || [];
-    const alergiMap = {};
-
-    if (Array.isArray(subAlergi)) {
-        subAlergi.forEach((al) => {
-            if (!al) return;
-            const j = extractCleanJenis(al.jenis_alergi);
-            if (!j) return;
-            if (!alergiMap[j]) alergiMap[j] = { jenis: j, pengganti: {} };
-            const key = al.sub_menu_key || "sub_menu_2";
-            const penggantiStr =
-                typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
-                    ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
-                    : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
-            alergiMap[j].pengganti[key] = penggantiStr || "-";
+    const sumNutrisiFromItems = (filteredItems, fieldKey, suffix) => {
+        const acc = { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 };
+        filteredItems.forEach((it) => {
+            const src = it[fieldKey] || {};
+            ["energi", "protein", "lemak", "karbohidrat", "serat"].forEach((nut) => {
+                acc[nut] += Number(src[nut] ?? src[`${nut}_${suffix}`] ?? 0) || 0;
+            });
         });
-    } else if (typeof subAlergi === "object" && subAlergi !== null) {
-        Object.entries(subAlergi).forEach(([key, list]) => {
-            if (Array.isArray(list)) {
-                list.forEach((al) => {
-                    if (!al) return;
-                    const j = extractCleanJenis(al.jenis_alergi);
-                    if (!j) return;
-                    if (!alergiMap[j]) alergiMap[j] = { jenis: j, pengganti: {} };
-                    const penggantiStr =
-                        typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
-                            ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
-                            : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
-                    alergiMap[j].pengganti[key] = penggantiStr || "-";
+        ["energi", "protein", "lemak", "karbohidrat", "serat"].forEach((nut) => {
+            acc[nut] = Number(acc[nut].toFixed(1));
+        });
+        return acc;
+    };
+
+    const normalMenusPerMenu =
+        rawMenus.length > 1
+            ? rawMenus.map((mv, idx) => {
+                  const menuKey = mv.menu_key || `menu_${idx + 1}`;
+                  const label = mv.label || `Menu ${idx + 1}`;
+                  const namaMenu = mv.nama_menu || label;
+                  const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+                  const menuSubList = subs.length > 0 ? subs : [namaMenu];
+
+                  let mPK = normalizeAkgObj(mv.akg_pk || {}, {}, "pk");
+                  let mPB = normalizeAkgObj(mv.akg_pb || {}, {}, "pb");
+                  const menuNormalItems = items.filter(
+                      (it) => it.tipe_porsi === "normal" && (it.menu_key || "menu_1") === menuKey,
+                  );
+                  if (!hasNutrisi(mPK) && menuNormalItems.length > 0) {
+                      mPK = sumNutrisiFromItems(menuNormalItems, "nutrisi_pk", "pk");
+                  }
+                  if (!hasNutrisi(mPB) && menuNormalItems.length > 0) {
+                      mPB = sumNutrisiFromItems(menuNormalItems, "nutrisi_pb", "pb");
+                  }
+                  if (!hasNutrisi(mPK) && idx === 0 && hasNormalPK) mPK = akgPK;
+                  if (!hasNutrisi(mPB) && idx === 0 && hasNormalPB) mPB = akgPB;
+
+                  return {
+                      menuKey,
+                      label,
+                      namaMenu,
+                      subMenus: menuSubList,
+                      rawTotalPm: mv.total_pm !== undefined ? Number(mv.total_pm || 0) : null,
+                      rawTotalPk: mv.total_pk !== undefined ? Number(mv.total_pk || 0) : null,
+                      rawTotalPb: mv.total_pb !== undefined ? Number(mv.total_pb || 0) : null,
+                      akgPK: mPK,
+                      akgPB: mPB,
+                      hasPK: hasNutrisi(mPK),
+                      hasPB: hasNutrisi(mPB),
+                  };
+              })
+            : [
+                  {
+                      menuKey: "menu_1",
+                      label: "Menu 1",
+                      namaMenu: wo.nama_menu || subMenuNormalList.join(", "),
+                      subMenus: subMenuNormalList,
+                      akgPK,
+                      akgPB,
+                      hasPK: hasNormalPK,
+                      hasPB: hasNormalPB,
+                  },
+              ];
+
+    // Varian alergi (mendukung per-menu dari rawMenus[].sub_menu_alergi & rawMenus[].akg_alergi)
+    const alergiMap = {};
+    const akgAlergiByMenu = {};
+
+    const ensureAlergiEntry = (jenis) => {
+        if (!alergiMap[jenis]) {
+            alergiMap[jenis] = { jenis, pengganti: {}, penggantiByMenu: {} };
+        }
+        return alergiMap[jenis];
+    };
+
+    const ingestSubAlergi = (rawSubAlergi, defaultMenuKey = "menu_1") => {
+        if (!rawSubAlergi) return;
+        if (Array.isArray(rawSubAlergi)) {
+            rawSubAlergi.forEach((al) => {
+                if (!al) return;
+                const j = extractCleanJenis(al.jenis_alergi);
+                if (!j) return;
+                const entry = ensureAlergiEntry(j);
+                const key = al.sub_menu_key || "sub_menu_2";
+                const mk = al.menu_key || defaultMenuKey;
+                const penggantiStr =
+                    typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
+                        ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
+                        : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
+                entry.pengganti[key] = penggantiStr || "-";
+                if (!entry.penggantiByMenu[mk]) entry.penggantiByMenu[mk] = {};
+                entry.penggantiByMenu[mk][key] = penggantiStr || "-";
+            });
+        } else if (typeof rawSubAlergi === "object" && rawSubAlergi !== null) {
+            Object.entries(rawSubAlergi).forEach(([key, list]) => {
+                if (Array.isArray(list)) {
+                    list.forEach((al) => {
+                        if (!al) return;
+                        const j = extractCleanJenis(al.jenis_alergi);
+                        if (!j) return;
+                        const entry = ensureAlergiEntry(j);
+                        const mk = al.menu_key || defaultMenuKey;
+                        const penggantiStr =
+                            typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
+                                ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
+                                : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
+                        entry.pengganti[key] = penggantiStr || "-";
+                        if (!entry.penggantiByMenu[mk]) entry.penggantiByMenu[mk] = {};
+                        entry.penggantiByMenu[mk][key] = penggantiStr || "-";
+                    });
+                }
+            });
+        }
+    };
+
+    const parseAkgAlergiObj = (raw) => {
+        let obj = raw;
+        if (typeof obj === "string") {
+            try {
+                obj = JSON.parse(obj);
+            } catch {
+                obj = {};
+            }
+        }
+        return obj && typeof obj === "object" ? obj : {};
+    };
+
+    if (rawMenus.length > 0) {
+        rawMenus.forEach((mv, idx) => {
+            const mk = mv.menu_key || `menu_${idx + 1}`;
+            if (mv.sub_menu_alergi) {
+                ingestSubAlergi(mv.sub_menu_alergi, mk);
+            }
+            const mvAkg = parseAkgAlergiObj(mv.akg_alergi);
+            if (Object.keys(mvAkg).length > 0) {
+                akgAlergiByMenu[mk] = mvAkg;
+                Object.keys(mvAkg).forEach((k) => {
+                    const j = extractCleanJenis(k);
+                    if (j) {
+                        const data = mvAkg[k];
+                        const pkE = Number(data?.akg_pk?.energi ?? data?.pk?.energi ?? 0);
+                        const pbE = Number(data?.akg_pb?.energi ?? data?.pb?.energi ?? 0);
+                        const pkP = Number(data?.akg_pk?.protein ?? data?.pk?.protein ?? 0);
+                        const pbP = Number(data?.akg_pb?.protein ?? data?.pb?.protein ?? 0);
+                        if (pkE > 0 || pbE > 0 || pkP > 0 || pbP > 0) {
+                            const entry = ensureAlergiEntry(j);
+                            if (!entry.penggantiByMenu[mk]) entry.penggantiByMenu[mk] = {};
+                        }
+                    }
                 });
             }
         });
     }
 
+    ingestSubAlergi(wo.sub_menu_alergi || {}, "menu_1");
+
     items.forEach((it) => {
         if (it.tipe_porsi === "alergi") {
             const j = extractCleanJenis(it.jenis_alergi);
             if (j) {
-                if (!alergiMap[j]) alergiMap[j] = { jenis: j, pengganti: {} };
+                const entry = ensureAlergiEntry(j);
                 const key = it.sub_menu_key || "sub_menu_2";
-                if (it.nama_sub_menu && !alergiMap[j].pengganti[key]) {
-                    alergiMap[j].pengganti[key] = it.nama_sub_menu;
+                const mk = it.menu_key || "menu_1";
+                if (it.nama_sub_menu && !entry.pengganti[key]) {
+                    entry.pengganti[key] = it.nama_sub_menu;
+                }
+                if (it.nama_sub_menu) {
+                    if (!entry.penggantiByMenu[mk]) entry.penggantiByMenu[mk] = {};
+                    if (!entry.penggantiByMenu[mk][key]) {
+                        entry.penggantiByMenu[mk][key] = it.nama_sub_menu;
+                    }
                 }
             }
         }
     });
 
-    let safeAkgAlergi = wo.akg_alergi;
-    if (typeof safeAkgAlergi === "string") {
-        try {
-            safeAkgAlergi = JSON.parse(safeAkgAlergi);
-        } catch {
-            safeAkgAlergi = {};
-        }
-    }
-    safeAkgAlergi =
-        safeAkgAlergi && typeof safeAkgAlergi === "object" ? safeAkgAlergi : {};
+    const safeAkgAlergi = parseAkgAlergiObj(wo.akg_alergi);
 
     Object.keys(safeAkgAlergi).forEach((k) => {
         const j = extractCleanJenis(k);
@@ -621,20 +868,13 @@ export function parseWorkOrderForWeekly(wo) {
             const pkP = Number(data?.akg_pk?.protein ?? data?.pk?.protein ?? 0);
             const pbP = Number(data?.akg_pb?.protein ?? data?.pb?.protein ?? 0);
             if (pkE > 0 || pbE > 0 || pkP > 0 || pbP > 0) {
-                alergiMap[j] = { jenis: j, pengganti: {} };
+                ensureAlergiEntry(j);
             }
         }
     });
 
     const varianAlergiList = Object.values(alergiMap)
-        .map((al) => {
-            const menuList = subMenuNormalList
-                .map((baseName, idx) => {
-                    const subKey = `sub_menu_${idx + 1}`;
-                    return al.pengganti[subKey] || baseName || "";
-                })
-                .filter(Boolean);
-
+        .flatMap((al) => {
             let specificAkg = safeAkgAlergi[al.jenis];
             if (!specificAkg) {
                 const found = Object.entries(safeAkgAlergi).find(([k]) =>
@@ -651,8 +891,8 @@ export function parseWorkOrderForWeekly(wo) {
                 }
             }
 
-            let tempPK = null;
-            let tempPB = null;
+            let baseTempPK = null;
+            let baseTempPB = null;
             if (specificAkg && typeof specificAkg === "object") {
                 const rawPK =
                     specificAkg.pk !== undefined
@@ -671,26 +911,101 @@ export function parseWorkOrderForWeekly(wo) {
                             ? specificAkg
                             : null;
                 if (rawPK && typeof rawPK === "object") {
-                    tempPK = normalizeAkgObj(rawPK, {}, "pk");
+                    baseTempPK = normalizeAkgObj(rawPK, {}, "pk");
                 }
                 if (rawPB && typeof rawPB === "object") {
-                    tempPB = normalizeAkgObj(rawPB, {}, "pb");
+                    baseTempPB = normalizeAkgObj(rawPB, {}, "pb");
                 }
             }
 
-            const hasPK = hasNutrisi(tempPK);
-            const hasPB = hasNutrisi(tempPB);
+            if (normalMenusPerMenu.length > 1) {
+                const explicitKeys = Object.keys(al.penggantiByMenu || {});
+                const targetMenus =
+                    explicitKeys.length > 0
+                        ? normalMenusPerMenu.filter((nm) => explicitKeys.includes(nm.menuKey))
+                        : [normalMenusPerMenu[0]];
+                const resolvedTargets = targetMenus.length > 0 ? targetMenus : [normalMenusPerMenu[0]];
 
-            return {
-                jenis: al.jenis,
-                menuList: menuList.length > 0 ? menuList : subMenuNormalList,
-                akgPK: tempPK || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
-                akgPB: tempPB || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
-                hasPK,
-                hasPB,
-            };
+                return resolvedTargets.map((nm) => {
+                    const menuPengganti = al.penggantiByMenu?.[nm.menuKey] || al.pengganti || {};
+                    const menuList = nm.subMenus
+                        .map((baseName, idx) => {
+                            const subKey = `sub_menu_${idx + 1}`;
+                            return menuPengganti[subKey] || baseName || "";
+                        })
+                        .filter(Boolean);
+
+                    const menuAkgMap = akgAlergiByMenu[nm.menuKey] || {};
+                    let menuSpecAkg = menuAkgMap[al.jenis];
+                    if (!menuSpecAkg) {
+                        const foundM = Object.entries(menuAkgMap).find(([k]) =>
+                            matchAllergyKey(k, al.jenis),
+                        );
+                        if (foundM) menuSpecAkg = foundM[1];
+                    }
+                    let menuSpecPK = baseTempPK;
+                    let menuSpecPB = baseTempPB;
+                    if (menuSpecAkg && typeof menuSpecAkg === "object") {
+                        const rPK = menuSpecAkg.pk ?? menuSpecAkg.akg_pk ?? (menuSpecAkg.energi_pk !== undefined ? menuSpecAkg : null);
+                        const rPB = menuSpecAkg.pb ?? menuSpecAkg.akg_pb ?? (menuSpecAkg.energi_pb !== undefined ? menuSpecAkg : null);
+                        if (rPK && typeof rPK === "object") menuSpecPK = normalizeAkgObj(rPK, {}, "pk");
+                        if (rPB && typeof rPB === "object") menuSpecPB = normalizeAkgObj(rPB, {}, "pb");
+                    }
+
+                    const menuAlergiItems = items.filter(
+                        (it) =>
+                            it.tipe_porsi === "alergi" &&
+                            matchAllergyKey(it.jenis_alergi, al.jenis) &&
+                            (it.menu_key || "menu_1") === nm.menuKey,
+                    );
+                    let tempPK =
+                        menuAlergiItems.length > 0
+                            ? sumNutrisiFromItems(menuAlergiItems, "nutrisi_pk", "pk")
+                            : menuSpecPK;
+                    let tempPB =
+                        menuAlergiItems.length > 0
+                            ? sumNutrisiFromItems(menuAlergiItems, "nutrisi_pb", "pb")
+                            : menuSpecPB;
+                    if (!hasNutrisi(tempPK)) tempPK = menuSpecPK;
+                    if (!hasNutrisi(tempPB)) tempPB = menuSpecPB;
+
+                    return {
+                        jenis: al.jenis,
+                        menuLabel: nm.label,
+                        menuNama: nm.namaMenu,
+                        menuList: menuList.length > 0 ? menuList : nm.subMenus,
+                        akgPK: tempPK || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                        akgPB: tempPB || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                        hasPK: hasNutrisi(tempPK),
+                        hasPB: hasNutrisi(tempPB),
+                    };
+                });
+            }
+
+            const menuList = subMenuNormalList
+                .map((baseName, idx) => {
+                    const subKey = `sub_menu_${idx + 1}`;
+                    return al.pengganti[subKey] || baseName || "";
+                })
+                .filter(Boolean);
+
+            const hasPK = hasNutrisi(baseTempPK);
+            const hasPB = hasNutrisi(baseTempPB);
+
+            return [
+                {
+                    jenis: al.jenis,
+                    menuLabel: "",
+                    menuNama: "",
+                    menuList: menuList.length > 0 ? menuList : subMenuNormalList,
+                    akgPK: baseTempPK || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                    akgPB: baseTempPB || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                    hasPK,
+                    hasPB,
+                },
+            ];
         })
-        .filter((al) => al.hasPK || al.hasPB);
+        .filter((al) => al.hasPK || al.hasPB || (al.menuList && al.menuList.length > 0));
 
     const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
 
@@ -730,7 +1045,7 @@ export function parseWorkOrderForWeekly(wo) {
         `- Uji Organoleptik: ${fmt(porsiTambahan.organoleptik)} Porsi (PK: ${fmt(porsiTambahan.organoleptikPk)}, PB: ${fmt(porsiTambahan.organoleptikPb)})`,
     );
     kelompokLines.push(
-        `- Sampel Makanan (Arsip): ${fmt(porsiTambahan.sampel)} Porsi (PK: ${fmt(porsiTambahan.sampelPk)}, PB: ${fmt(porsiTambahan.sampelPb)})`,
+        `- Sampel Makanan: ${fmt(porsiTambahan.sampel)} Porsi (PK: ${fmt(porsiTambahan.sampelPk)}, PB: ${fmt(porsiTambahan.sampelPb)})`,
     );
     kelompokLines.push(
         `- Buffer / Cadangan: ${fmt(porsiTambahan.buffer)} Porsi (PK: ${fmt(porsiTambahan.bufferPk)}, PB: ${fmt(porsiTambahan.bufferPb)})`,
@@ -755,21 +1070,43 @@ export function parseWorkOrderForWeekly(wo) {
         menuLines.push(`- Serat: ${formatGiziAngka(akg.serat)} gr`);
     };
 
-    if (hasNormalPK || !hasNormalPB) {
-        menuLines.push("Menu Normal Porsi Kecil:");
-        subMenuNormalList.forEach((m) => menuLines.push(`- ${m}`));
-        pushGizi("Kandungan Gizi Menu Normal Porsi Kecil:", akgPK);
-    }
-    if (hasNormalPB) {
-        if (hasNormalPK) menuLines.push("");
-        menuLines.push("Menu Normal Porsi Besar:");
-        subMenuNormalList.forEach((m) => menuLines.push(`- ${m}`));
-        pushGizi("Kandungan Gizi Menu Normal Porsi Besar:", akgPB);
+    if (normalMenusPerMenu.length > 1) {
+        normalMenusPerMenu.forEach((nm, idx) => {
+            if (idx > 0) menuLines.push("");
+            menuLines.push(`${nm.label}: ${nm.namaMenu}`);
+            if (nm.hasPK || !nm.hasPB) {
+                menuLines.push(`Menu Normal (${nm.label}) Porsi Kecil:`);
+                nm.subMenus.forEach((m) => menuLines.push(`- ${m}`));
+                pushGizi(`Kandungan Gizi ${nm.label} Porsi Kecil:`, nm.akgPK);
+            }
+            if (nm.hasPB) {
+                if (nm.hasPK) menuLines.push("");
+                menuLines.push(`Menu Normal (${nm.label}) Porsi Besar:`);
+                nm.subMenus.forEach((m) => menuLines.push(`- ${m}`));
+                pushGizi(`Kandungan Gizi ${nm.label} Porsi Besar:`, nm.akgPB);
+            }
+        });
+    } else {
+        if (hasNormalPK || !hasNormalPB) {
+            menuLines.push("Menu Normal Porsi Kecil:");
+            subMenuNormalList.forEach((m) => menuLines.push(`- ${m}`));
+            pushGizi("Kandungan Gizi Menu Normal Porsi Kecil:", akgPK);
+        }
+        if (hasNormalPB) {
+            if (hasNormalPK) menuLines.push("");
+            menuLines.push("Menu Normal Porsi Besar:");
+            subMenuNormalList.forEach((m) => menuLines.push(`- ${m}`));
+            pushGizi("Kandungan Gizi Menu Normal Porsi Besar:", akgPB);
+        }
     }
 
     varianAlergiList.forEach((al) => {
         menuLines.push("");
-        menuLines.push(`Porsi Menu Alergi ${al.jenis}`);
+        menuLines.push(
+            al.menuLabel
+                ? `Porsi Menu Alergi ${al.jenis} (${al.menuLabel})`
+                : `Porsi Menu Alergi ${al.jenis}`,
+        );
         if (al.hasPK) {
             menuLines.push(`Menu Alergi ${al.jenis} Porsi Kecil:`);
             al.menuList.forEach((m) => menuLines.push(`- ${m}`));
@@ -801,6 +1138,22 @@ export function parseWorkOrderForWeekly(wo) {
         porsiTambahan,
         totalPorsiAkhir,
         subMenuNormalList,
+        normalMenusPerMenu,
+        porsiPerMenu:
+            normalMenusPerMenu.length > 1
+                ? normalMenusPerMenu.map((nm) => {
+                      const st = menuStatsMap[nm.menuKey] || { total: 0, pk: 0, pb: 0 };
+                      const useRaw = nm.rawTotalPm !== null && nm.rawTotalPm > 0;
+                      return {
+                          menuKey: nm.menuKey,
+                          label: nm.label,
+                          namaMenu: nm.namaMenu,
+                          total: useRaw ? nm.rawTotalPm : st.total,
+                          pk: useRaw && nm.rawTotalPk !== null ? nm.rawTotalPk : st.pk,
+                          pb: useRaw && nm.rawTotalPb !== null ? nm.rawTotalPb : st.pb,
+                      };
+                  })
+                : [],
         akgPK,
         akgPB,
         hasNormalPK,
@@ -1161,7 +1514,7 @@ export async function generateLaporanMingguanPdf({
 
     autoTable(doc, {
         startY: y,
-        margin: { left: marginX, right: marginX, top: marginTop, bottom: marginBottom },
+        margin: { left: marginX + 6, right: marginX, top: marginTop, bottom: marginBottom },
         theme: "grid",
         rowPageBreak: "avoid",
         styles: {
@@ -1196,7 +1549,7 @@ export async function generateLaporanMingguanPdf({
         body: sekolahBody,
         columnStyles: {
             0: { cellWidth: 10, halign: "center" },
-            1: { cellWidth: 62, halign: "left" },
+            1: { cellWidth: 56, halign: "left" },
             2: { cellWidth: 22, halign: "center" },
             3: { cellWidth: 22, halign: "center" },
             4: { cellWidth: 22, halign: "center" },
@@ -1243,7 +1596,7 @@ export async function generateLaporanMingguanPdf({
 
         autoTable(doc, {
             startY: y,
-            margin: { left: marginX, right: marginX, top: marginTop, bottom: marginBottom },
+            margin: { left: marginX + 6, right: marginX, top: marginTop, bottom: marginBottom },
             theme: "grid",
             rowPageBreak: "avoid",
             styles: {
@@ -1278,7 +1631,7 @@ export async function generateLaporanMingguanPdf({
             body: posyanduBody,
             columnStyles: {
                 0: { cellWidth: 10, halign: "center" },
-                1: { cellWidth: 62, halign: "left" },
+                1: { cellWidth: 56, halign: "left" },
                 2: { cellWidth: 22, halign: "center" },
                 3: { cellWidth: 22, halign: "center" },
                 4: { cellWidth: 22, halign: "center" },
@@ -1360,7 +1713,7 @@ export async function generateLaporanMingguanPdf({
 
     autoTable(doc, {
         startY: y,
-        margin: { left: marginX, right: marginX, top: marginTop, bottom: marginBottom },
+        margin: { left: marginX + 6, right: marginX, top: marginTop, bottom: marginBottom },
         theme: "grid",
         rowPageBreak: "avoid",
         styles: {
@@ -1382,7 +1735,7 @@ export async function generateLaporanMingguanPdf({
         body: kpmRows.length > 0 ? kpmRows : [["-", "Belum ada kelompok penerima manfaat", "-", "-"]],
         columnStyles: {
             0: { cellWidth: 10, halign: "center" },
-            1: { cellWidth: 74, halign: "left" },
+            1: { cellWidth: 68, halign: "left" },
             2: { cellWidth: 38, halign: "center" },
             3: { cellWidth: 38, halign: "center" },
         },
@@ -1487,16 +1840,18 @@ export async function generateLaporanMingguanPdf({
                     textColor: [0, 0, 0],
                     fontStyle: "bold",
                     halign: "center",
+                    valign: "middle",
                 },
                 head: [
                     [
-                        "No",
-                        "Hari / Tanggal Pemberian",
-                        "Hari Ke-",
-                        "Nomor Work Order",
-                        "Ringkasan Total Porsi",
-                        "Ket",
+                        { content: "No", rowSpan: 2 },
+                        { content: "Hari / Tanggal Pemberian", rowSpan: 2 },
+                        { content: "Hari Ke-", rowSpan: 2 },
+                        { content: "Nomor Work Order", rowSpan: 2 },
+                        { content: "Ringkasan Total Porsi", colSpan: 3 },
+                        { content: "Ket", rowSpan: 2 },
                     ],
+                    ["Porsi Utama", "Tambahan", "Porsi Akhir"],
                 ],
                 body: [
                     [
@@ -1504,10 +1859,9 @@ export async function generateLaporanMingguanPdf({
                         { content: formatTanggalIndo(wo.tanggal_distribusi), styles: { fontStyle: "bold" } },
                         { content: String(hariKe), styles: { halign: "center", fontStyle: "bold" } },
                         { content: wo.nomor_wo || "-", styles: { halign: "center" } },
-                        {
-                            content: `${fmtNum(parsed.totalPorsiAkhir)} Porsi Akhir (Utama: ${fmtNum(parsed.totalPorsi)} + Tambahan: ${fmtNum(parsed.porsiTambahan?.total)})`,
-                            styles: { halign: "center", fontStyle: "bold" },
-                        },
+                        { content: fmtNum(parsed.totalPorsi), styles: { halign: "center", fontStyle: "bold" } },
+                        { content: `+${fmtNum(parsed.porsiTambahan?.total)}`, styles: { halign: "center", fontStyle: "bold" } },
+                        { content: fmtNum(parsed.totalPorsiAkhir), styles: { halign: "center", fontStyle: "bold" } },
                         { content: ket, styles: { halign: "center" } },
                     ],
                 ],
@@ -1516,8 +1870,10 @@ export async function generateLaporanMingguanPdf({
                     1: { cellWidth: 50 },
                     2: { cellWidth: 20 },
                     3: { cellWidth: 48 },
-                    4: { cellWidth: 111 },
-                    5: { cellWidth: 30 },
+                    4: { cellWidth: 37 },
+                    5: { cellWidth: 37 },
+                    6: { cellWidth: 37 },
+                    7: { cellWidth: 30 },
                 },
             });
 
@@ -1528,12 +1884,22 @@ export async function generateLaporanMingguanPdf({
             const rightW = landContentW - leftW - gapW; // 110 mm
             const rightX = landMarginX + leftW + gapW;
 
+            const menuColList = parsed.normalMenusPerMenu || [];
+            const menuColCount = menuColList.length;
+            const isMultiMenuDay = menuColCount > 1;
+            const menuLabels = isMultiMenuDay
+                ? menuColList.map((nm, i) => nm.label || `Menu ${i + 1}`)
+                : [];
+
             // B1. Tabel Kiri (154 mm): Kelompok Sekolah
             const sekolahRows =
                 parsed.sekolahList.length > 0
                     ? parsed.sekolahList.map((s, sIdx) => [
                           String(sIdx + 1),
                           s.nama,
+                          ...(isMultiMenuDay
+                              ? Array.from({ length: menuColCount }, (_, mIdx) => s.menuCols?.[mIdx] || "-")
+                              : []),
                           fmtNum(s.siswa),
                           fmtNum(s.guru),
                           fmtNum(s.tendik),
@@ -1543,6 +1909,7 @@ export async function generateLaporanMingguanPdf({
                           [
                               "-",
                               "Tidak ada jadwal pengantaran ke Sekolah",
+                              ...(isMultiMenuDay ? Array(menuColCount).fill("-") : []),
                               "0",
                               "0",
                               "0",
@@ -1552,7 +1919,7 @@ export async function generateLaporanMingguanPdf({
             sekolahRows.push([
                 {
                     content: `Subtotal Sekolah (${parsed.sekolahList.length} Sekolah)`,
-                    colSpan: 2,
+                    colSpan: isMultiMenuDay ? 2 + menuColCount : 2,
                     styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] },
                 },
                 { content: fmtNum(parsed.totalSiswa), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
@@ -1560,6 +1927,27 @@ export async function generateLaporanMingguanPdf({
                 { content: fmtNum(parsed.totalTendik), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
                 { content: fmtNum(parsed.totalSekolahPorsi), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
             ]);
+
+            const sekolahColStyles = {};
+            if (isMultiMenuDay) {
+                const perMenuW = Number((57 / menuColCount).toFixed(2));
+                sekolahColStyles[0] = { cellWidth: 7, halign: "center" };
+                sekolahColStyles[1] = { cellWidth: 35, halign: "left" };
+                for (let i = 0; i < menuColCount; i++) {
+                    sekolahColStyles[2 + i] = { cellWidth: perMenuW, halign: "left" };
+                }
+                sekolahColStyles[2 + menuColCount] = { cellWidth: 13, halign: "center" };
+                sekolahColStyles[3 + menuColCount] = { cellWidth: 13, halign: "center" };
+                sekolahColStyles[4 + menuColCount] = { cellWidth: 13, halign: "center" };
+                sekolahColStyles[5 + menuColCount] = { cellWidth: 16, halign: "center" };
+            } else {
+                sekolahColStyles[0] = { cellWidth: 8, halign: "center" };
+                sekolahColStyles[1] = { cellWidth: 76, halign: "left" };
+                sekolahColStyles[2] = { cellWidth: 17, halign: "center" };
+                sekolahColStyles[3] = { cellWidth: 16, halign: "center" };
+                sekolahColStyles[4] = { cellWidth: 16, halign: "center" };
+                sekolahColStyles[5] = { cellWidth: 21, halign: "center" };
+            }
 
             autoTable(doc, {
                 startY: sideStartY,
@@ -1573,11 +1961,11 @@ export async function generateLaporanMingguanPdf({
                 theme: "grid",
                 styles: {
                     font: "times",
-                    fontSize: 7.4,
+                    fontSize: isMultiMenuDay ? 6.5 : 7.4,
                     textColor: [0, 0, 0],
                     lineColor: [0, 0, 0],
                     lineWidth: 0.2,
-                    cellPadding: { top: 0.65, right: 1.1, bottom: 0.65, left: 1.1 },
+                    cellPadding: { top: 0.65, right: 0.8, bottom: 0.65, left: 0.8 },
                     valign: "middle",
                     overflow: "linebreak",
                 },
@@ -1592,20 +1980,14 @@ export async function generateLaporanMingguanPdf({
                     [
                         { content: "No", rowSpan: 2 },
                         { content: `Nama Kelompok Sekolah (${parsed.sekolahList.length} Sekolah)`, rowSpan: 2 },
+                        ...(isMultiMenuDay ? [{ content: "Menu Diberikan", colSpan: menuColCount }] : []),
                         { content: "Penerima Manfaat", colSpan: 3 },
                         { content: "Total", rowSpan: 2 },
                     ],
-                    ["Siswa", "Guru", "Tendik"],
+                    [...menuLabels, "Siswa", "Guru", "Tendik"],
                 ],
                 body: sekolahRows,
-                columnStyles: {
-                    0: { cellWidth: 8, halign: "center" },
-                    1: { cellWidth: 76, halign: "left" },
-                    2: { cellWidth: 17, halign: "center" },
-                    3: { cellWidth: 16, halign: "center" },
-                    4: { cellWidth: 16, halign: "center" },
-                    5: { cellWidth: 21, halign: "center" },
-                },
+                columnStyles: sekolahColStyles,
             });
 
             const leftEndPage = doc.getNumberOfPages();
@@ -1618,6 +2000,9 @@ export async function generateLaporanMingguanPdf({
                     ? parsed.posyanduList.map((p, pIdx) => [
                           String(pIdx + 1),
                           p.nama,
+                          ...(isMultiMenuDay
+                              ? Array.from({ length: menuColCount }, (_, mIdx) => p.menuCols?.[mIdx] || "-")
+                              : []),
                           fmtNum(p.bumil),
                           fmtNum(p.busui),
                           fmtNum(p.balita),
@@ -1627,6 +2012,7 @@ export async function generateLaporanMingguanPdf({
                           [
                               "-",
                               "Tidak ada jadwal ke Posyandu 3B",
+                              ...(isMultiMenuDay ? Array(menuColCount).fill("-") : []),
                               "0",
                               "0",
                               "0",
@@ -1635,8 +2021,8 @@ export async function generateLaporanMingguanPdf({
                       ];
             posyanduRows.push([
                 {
-                    content: `Subtotal Posyandu 3B (${parsed.posyanduList.length})`,
-                    colSpan: 2,
+                    content: `Subtotal Posyandu 3B (${parsed.posyanduList.length} Posyandu)`,
+                    colSpan: isMultiMenuDay ? 2 + menuColCount : 2,
                     styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] },
                 },
                 { content: fmtNum(parsed.totalBumil), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
@@ -1644,6 +2030,27 @@ export async function generateLaporanMingguanPdf({
                 { content: fmtNum(parsed.totalBalita), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
                 { content: fmtNum(parsed.totalPosyanduPorsi), styles: { fontStyle: "bold", halign: "center", fillColor: [248, 250, 252] } },
             ]);
+
+            const posyanduColStyles = {};
+            if (isMultiMenuDay) {
+                const perMenuW = Number((34 / menuColCount).toFixed(2));
+                posyanduColStyles[0] = { cellWidth: 7, halign: "center" };
+                posyanduColStyles[1] = { cellWidth: 24, halign: "left" };
+                for (let i = 0; i < menuColCount; i++) {
+                    posyanduColStyles[2 + i] = { cellWidth: perMenuW, halign: "left" };
+                }
+                posyanduColStyles[2 + menuColCount] = { cellWidth: 11, halign: "center" };
+                posyanduColStyles[3 + menuColCount] = { cellWidth: 11, halign: "center" };
+                posyanduColStyles[4 + menuColCount] = { cellWidth: 11, halign: "center" };
+                posyanduColStyles[5 + menuColCount] = { cellWidth: 12, halign: "center" };
+            } else {
+                posyanduColStyles[0] = { cellWidth: 8, halign: "center" };
+                posyanduColStyles[1] = { cellWidth: 44, halign: "left" };
+                posyanduColStyles[2] = { cellWidth: 14, halign: "center" };
+                posyanduColStyles[3] = { cellWidth: 14, halign: "center" };
+                posyanduColStyles[4] = { cellWidth: 14, halign: "center" };
+                posyanduColStyles[5] = { cellWidth: 16, halign: "center" };
+            }
 
             autoTable(doc, {
                 startY: sideStartY,
@@ -1657,11 +2064,11 @@ export async function generateLaporanMingguanPdf({
                 theme: "grid",
                 styles: {
                     font: "times",
-                    fontSize: 7.4,
+                    fontSize: isMultiMenuDay ? 6.5 : 7.4,
                     textColor: [0, 0, 0],
                     lineColor: [0, 0, 0],
                     lineWidth: 0.2,
-                    cellPadding: { top: 0.65, right: 1.0, bottom: 0.65, left: 1.0 },
+                    cellPadding: { top: 0.65, right: 0.7, bottom: 0.65, left: 0.7 },
                     valign: "middle",
                     overflow: "linebreak",
                 },
@@ -1676,20 +2083,14 @@ export async function generateLaporanMingguanPdf({
                     [
                         { content: "No", rowSpan: 2 },
                         { content: "Posyandu 3B", rowSpan: 2 },
+                        ...(isMultiMenuDay ? [{ content: "Menu Diberikan", colSpan: menuColCount }] : []),
                         { content: "Sasaran 3B", colSpan: 3 },
                         { content: "Total", rowSpan: 2 },
                     ],
-                    ["Bumil", "Busui", "Balita"],
+                    [...menuLabels, "Bumil", "Busui", "Balita"],
                 ],
                 body: posyanduRows,
-                columnStyles: {
-                    0: { cellWidth: 8, halign: "center" },
-                    1: { cellWidth: 44, halign: "left" },
-                    2: { cellWidth: 14, halign: "center" },
-                    3: { cellWidth: 14, halign: "center" },
-                    4: { cellWidth: 14, halign: "center" },
-                    5: { cellWidth: 16, halign: "center" },
-                },
+                columnStyles: posyanduColStyles,
             });
 
             // B3. Tabel Kanan Bawah (110 mm): Rekap Porsi Utama & Detail Porsi Tambahan
@@ -1737,7 +2138,7 @@ export async function generateLaporanMingguanPdf({
                         fmtNum(pt.organoleptik),
                     ],
                     [
-                        "• Sampel Makanan (Arsip)",
+                        "• Sampel Makanan",
                         fmtNum(pt.sampelPk),
                         fmtNum(pt.sampelPb),
                         fmtNum(pt.sampel),
@@ -1786,31 +2187,105 @@ export async function generateLaporanMingguanPdf({
                 y = Math.max(leftEndY, rightEndY) + 2;
             }
 
-            // C. Tabel Jenis Menu & Kandungan Gizi (269 mm, per baris per varian menu)
-            const menuRows = [
-                [
-                    {
-                        content: `Menu Normal\n(${wo.nama_menu || parsed.subMenuNormalList.join(", ")})`,
-                        styles: { fontStyle: "bold" },
-                    },
-                    parsed.subMenuNormalList.map((m, mIdx) => `${mIdx + 1}. ${m}`).join("\n"),
-                    parsed.hasNormalPK || !parsed.hasNormalPB
-                        ? formatGiziBlock(parsed.akgPK)
-                        : "-",
-                    parsed.hasNormalPB ? formatGiziBlock(parsed.akgPB) : "-",
-                ],
-            ];
+            // C. Tabel Jenis Menu & Kandungan Gizi (269 mm, setiap komponen & variabel gizi terpisah per cell)
+            const normalMenuList =
+                Array.isArray(parsed.normalMenusPerMenu) && parsed.normalMenusPerMenu.length > 0
+                    ? parsed.normalMenusPerMenu
+                    : [
+                          {
+                              label: "Menu 1",
+                              namaMenu: wo.nama_menu || parsed.subMenuNormalList.join(", "),
+                              subMenus: parsed.subMenuNormalList,
+                              akgPK: parsed.akgPK,
+                              akgPB: parsed.akgPB,
+                              hasPK: parsed.hasNormalPK,
+                              hasPB: parsed.hasNormalPB,
+                          },
+                      ];
+
+            const isMultiMenu = normalMenuList.length > 1;
+            const buildMenuSplitRows = (varianTitle, subList, akgPkObj, akgPbObj, showPk, showPb) => {
+                const cleanSubs = Array.isArray(subList) ? subList.filter(Boolean) : [];
+                const compCells = Array.from({ length: 5 }, (_, idx) => {
+                    if (idx < 4) return cleanSubs[idx] || "-";
+                    return cleanSubs.length > 5
+                        ? cleanSubs.slice(4).join(", ")
+                        : cleanSubs[4] || "-";
+                });
+                const gPk = akgPkObj || {};
+                const gPb = akgPbObj || {};
+                const pkVals = showPk
+                    ? [
+                          formatGiziAngka(gPk.energi),
+                          formatGiziAngka(gPk.protein),
+                          formatGiziAngka(gPk.lemak),
+                          formatGiziAngka(gPk.karbohidrat),
+                          formatGiziAngka(gPk.serat),
+                      ]
+                    : ["-", "-", "-", "-", "-"];
+                const pbVals = showPb
+                    ? [
+                          formatGiziAngka(gPb.energi),
+                          formatGiziAngka(gPb.protein),
+                          formatGiziAngka(gPb.lemak),
+                          formatGiziAngka(gPb.karbohidrat),
+                          formatGiziAngka(gPb.serat),
+                      ]
+                    : ["-", "-", "-", "-", "-"];
+
+                return [
+                    [
+                        {
+                            content: varianTitle,
+                            rowSpan: 2,
+                            styles: { fontStyle: "bold", valign: "middle" },
+                        },
+                        ...compCells.map((c) => ({
+                            content: c,
+                            rowSpan: 2,
+                            styles: { valign: "middle" },
+                        })),
+                        { content: "PK", styles: { fontStyle: "bold", halign: "center" } },
+                        ...pkVals.map((v) => ({ content: v, styles: { halign: "center" } })),
+                    ],
+                    [
+                        { content: "PB", styles: { fontStyle: "bold", halign: "center" } },
+                        ...pbVals.map((v) => ({ content: v, styles: { halign: "center" } })),
+                    ],
+                ];
+            };
+
+            const menuRows = [];
+            normalMenuList.forEach((nm) => {
+                const title = isMultiMenu
+                    ? `Menu Normal (${nm.label})\n${nm.namaMenu}`
+                    : `Menu Normal\n${nm.namaMenu}`;
+                menuRows.push(
+                    ...buildMenuSplitRows(
+                        title,
+                        nm.subMenus,
+                        nm.akgPK,
+                        nm.akgPB,
+                        nm.hasPK || !nm.hasPB,
+                        nm.hasPB,
+                    ),
+                );
+            });
 
             (parsed.varianAlergiList || []).forEach((al) => {
-                menuRows.push([
-                    {
-                        content: `Menu Alergi\n${al.jenis}`,
-                        styles: { fontStyle: "bold" },
-                    },
-                    (al.menuList || []).map((m, aIdx) => `${aIdx + 1}. ${m}`).join("\n"),
-                    al.hasPK ? formatGiziBlock(al.akgPK) : "-",
-                    al.hasPB ? formatGiziBlock(al.akgPB) : "-",
-                ]);
+                const title = al.menuLabel
+                    ? `Menu Alergi (${al.menuLabel})\n${al.jenis}`
+                    : `Menu Alergi\n${al.jenis}`;
+                menuRows.push(
+                    ...buildMenuSplitRows(
+                        title,
+                        al.menuList,
+                        al.akgPK,
+                        al.akgPB,
+                        al.hasPK,
+                        al.hasPB,
+                    ),
+                );
             });
 
             autoTable(doc, {
@@ -1826,12 +2301,12 @@ export async function generateLaporanMingguanPdf({
                 rowPageBreak: "avoid",
                 styles: {
                     font: "times",
-                    fontSize: 7.4,
+                    fontSize: 7.0,
                     textColor: [0, 0, 0],
                     lineColor: [0, 0, 0],
                     lineWidth: 0.2,
-                    cellPadding: { top: 0.75, right: 1.2, bottom: 0.75, left: 1.2 },
-                    valign: "top",
+                    cellPadding: { top: 0.7, right: 0.8, bottom: 0.7, left: 0.8 },
+                    valign: "middle",
                     overflow: "linebreak",
                 },
                 headStyles: {
@@ -1843,18 +2318,31 @@ export async function generateLaporanMingguanPdf({
                 },
                 head: [
                     [
-                        "Varian & Nama Menu",
-                        "Komponen / Susunan Menu",
-                        "Kandungan Gizi Porsi Kecil (PK)",
-                        "Kandungan Gizi Porsi Besar (PB)",
+                        { content: "Varian & Nama Menu", rowSpan: 2 },
+                        { content: "Susunan Menu", colSpan: 5 },
+                        { content: "Porsi", rowSpan: 2 },
+                        { content: "Energi\n(Kkal)", rowSpan: 2 },
+                        { content: "Protein\n(gr)", rowSpan: 2 },
+                        { content: "Lemak\n(gr)", rowSpan: 2 },
+                        { content: "Karbohidrat\n(gr)", rowSpan: 2 },
+                        { content: "Serat\n(gr)", rowSpan: 2 },
                     ],
+                    ["Sub Menu 1", "Sub Menu 2", "Sub Menu 3", "Sub Menu 4", "Sub Menu 5"],
                 ],
                 body: menuRows,
                 columnStyles: {
-                    0: { cellWidth: 43, halign: "left" },
-                    1: { cellWidth: 94, halign: "left" },
-                    2: { cellWidth: 66, halign: "left" },
-                    3: { cellWidth: 66, halign: "left" },
+                    0: { cellWidth: 38, halign: "left" },
+                    1: { cellWidth: 24, halign: "left" },
+                    2: { cellWidth: 24, halign: "left" },
+                    3: { cellWidth: 24, halign: "left" },
+                    4: { cellWidth: 24, halign: "left" },
+                    5: { cellWidth: 24, halign: "left" },
+                    6: { cellWidth: 12, halign: "center" },
+                    7: { cellWidth: 20, halign: "center" },
+                    8: { cellWidth: 19, halign: "center" },
+                    9: { cellWidth: 19, halign: "center" },
+                    10: { cellWidth: 24, halign: "center" },
+                    11: { cellWidth: 17, halign: "center" },
                 },
             });
         }
@@ -1915,57 +2403,121 @@ export async function generateLaporanMingguanPdf({
             },
         );
 
-        const rekapPorsiBody = parsedWos.map(({ wo, parsed, hariKe }) => {
-            const pt = parsed.porsiTambahan || {};
-            const rowPkAkhir = Number(parsed.totalPkUtama || 0) + Number(pt.totalPk || 0);
-            const rowPbAkhir = Number(parsed.totalPbUtama || 0) + Number(pt.totalPb || 0);
+        const maxMenusInPeriod = parsedWos.reduce(
+            (max, { parsed }) => Math.max(max, (parsed.porsiPerMenu || []).length),
+            0,
+        );
+        const hasMultiMenuCols = maxMenusInPeriod > 1;
+        const menuPeriodTotals = Array.from({ length: maxMenusInPeriod }, () => ({
+            total: 0,
+            pk: 0,
+            pb: 0,
+        }));
+
+        // Tabel 1: Rekapitulasi Porsi Utama (PM) & Rincian Per Menu (setiap variabel terpisah per cell)
+        const rekapUtamaBody = parsedWos.map(({ wo, parsed, hariKe }) => {
+            const menuCols = hasMultiMenuCols
+                ? Array.from({ length: maxMenusInPeriod }, (_, mIdx) => {
+                      const pm = parsed.porsiPerMenu?.[mIdx];
+                      if (!pm) return ["-", "-", "-", "-"];
+                      menuPeriodTotals[mIdx].total += Number(pm.total || 0);
+                      menuPeriodTotals[mIdx].pk += Number(pm.pk || 0);
+                      menuPeriodTotals[mIdx].pb += Number(pm.pb || 0);
+                      return [
+                          pm.namaMenu || "-",
+                          fmtNum(pm.pk),
+                          fmtNum(pm.pb),
+                          { content: fmtNum(pm.total), styles: { fontStyle: "bold" } },
+                      ];
+                  }).flat()
+                : [];
+
             return [
                 `Hari ke-${hariKe} — ${formatTanggalIndo(wo.tanggal_distribusi)}`,
-                `${fmtNum(parsed.totalPorsi)} Porsi\n(Sek: ${fmtNum(parsed.totalSekolahPorsi)} | 3B: ${fmtNum(parsed.totalPosyanduPorsi)})\nPK ${fmtNum(parsed.totalPkUtama)} / PB ${fmtNum(parsed.totalPbUtama)}`,
-                `${fmtNum(pt.organoleptik)} (PK ${fmtNum(pt.organoleptikPk)} / PB ${fmtNum(pt.organoleptikPb)})`,
-                `${fmtNum(pt.sampel)} (PK ${fmtNum(pt.sampelPk)} / PB ${fmtNum(pt.sampelPb)})`,
-                `${fmtNum(pt.buffer)} (PK ${fmtNum(pt.bufferPk)} / PB ${fmtNum(pt.bufferPb)})`,
-                `+${fmtNum(pt.total)}\n(PK ${fmtNum(pt.totalPk)} / PB ${fmtNum(pt.totalPb)})`,
-                {
-                    content: `${fmtNum(parsed.totalPorsiAkhir)} Porsi\n(PK ${fmtNum(rowPkAkhir)} / PB ${fmtNum(rowPbAkhir)})`,
-                    styles: { fontStyle: "bold" },
-                },
+                fmtNum(parsed.totalSekolahPorsi),
+                fmtNum(parsed.totalPosyanduPorsi),
+                fmtNum(parsed.totalPkUtama),
+                fmtNum(parsed.totalPbUtama),
+                { content: fmtNum(parsed.totalPorsi), styles: { fontStyle: "bold" } },
+                ...menuCols,
             ];
         });
 
-        const totalPkAkhirAll = sumRekap.pkUtama + sumRekap.tambahanPk;
-        const totalPbAkhirAll = sumRekap.pbUtama + sumRekap.tambahanPb;
+        const totalMenuCells = hasMultiMenuCols
+            ? menuPeriodTotals.flatMap((mt) => [
+                  { content: "-", styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+                  { content: fmtNum(mt.pk), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+                  { content: fmtNum(mt.pb), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+                  { content: fmtNum(mt.total), styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] } },
+              ])
+            : [];
 
-        rekapPorsiBody.push([
+        rekapUtamaBody.push([
             {
-                content: `Total Periode (${parsedWos.length} Hari Operasional)`,
+                content: `Total Periode (${parsedWos.length} Hari)`,
                 styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
             },
-            {
-                content: `${fmtNum(sumRekap.utama)} Porsi\n(Sek: ${fmtNum(sumRekap.sekolah)} | 3B: ${fmtNum(sumRekap.posyandu)})\nPK ${fmtNum(sumRekap.pkUtama)} / PB ${fmtNum(sumRekap.pbUtama)}`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
-            },
-            {
-                content: `${fmtNum(sumRekap.org)}\n(PK ${fmtNum(sumRekap.orgPk)} / PB ${fmtNum(sumRekap.orgPb)})`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
-            },
-            {
-                content: `${fmtNum(sumRekap.sampel)}\n(PK ${fmtNum(sumRekap.sampelPk)} / PB ${fmtNum(sumRekap.sampelPb)})`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
-            },
-            {
-                content: `${fmtNum(sumRekap.buffer)}\n(PK ${fmtNum(sumRekap.bufferPk)} / PB ${fmtNum(sumRekap.bufferPb)})`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
-            },
-            {
-                content: `+${fmtNum(sumRekap.tambahan)}\n(PK ${fmtNum(sumRekap.tambahanPk)} / PB ${fmtNum(sumRekap.tambahanPb)})`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
-            },
-            {
-                content: `${fmtNum(sumRekap.akhir)} Porsi\n(PK ${fmtNum(totalPkAkhirAll)} / PB ${fmtNum(totalPbAkhirAll)})`,
-                styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] },
-            },
+            { content: fmtNum(sumRekap.sekolah), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.posyandu), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.pkUtama), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.pbUtama), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.utama), styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] } },
+            ...totalMenuCells,
         ]);
+
+        const rekapUtamaHeadRow1 = [
+            { content: "Hari / Tanggal", rowSpan: 2 },
+            { content: "Porsi Utama (PM)", colSpan: 5 },
+            ...(hasMultiMenuCols
+                ? Array.from({ length: maxMenusInPeriod }, (_, i) => ({
+                      content: `Menu ${i + 1}`,
+                      colSpan: 4,
+                  }))
+                : []),
+        ];
+        const rekapUtamaHeadRow2 = [
+            "Sekolah",
+            "3B",
+            "PK",
+            "PB",
+            "Total",
+            ...(hasMultiMenuCols
+                ? Array.from({ length: maxMenusInPeriod }, () => [
+                      "Nama Menu",
+                      "PK",
+                      "PB",
+                      "Total",
+                  ]).flat()
+                : []),
+        ];
+
+        const rekapUtamaColStyles = {};
+        if (hasMultiMenuCols) {
+            const fixedHariW = 36;
+            const pmColsW = [15, 13, 14, 14, 15]; // 71mm
+            const remainingW = landContentW - fixedHariW - pmColsW.reduce((a, b) => a + b, 0);
+            const perMenuBlockW = remainingW / maxMenusInPeriod;
+            const numW = Math.min(14, Number((perMenuBlockW * 0.17).toFixed(2)));
+            const namaW = Number((perMenuBlockW - numW * 3).toFixed(2));
+            rekapUtamaColStyles[0] = { cellWidth: fixedHariW, halign: "left" };
+            pmColsW.forEach((w, idx) => {
+                rekapUtamaColStyles[1 + idx] = { cellWidth: w, halign: "center" };
+            });
+            for (let i = 0; i < maxMenusInPeriod; i++) {
+                const base = 6 + i * 4;
+                rekapUtamaColStyles[base] = { cellWidth: namaW, halign: "left" };
+                rekapUtamaColStyles[base + 1] = { cellWidth: numW, halign: "center" };
+                rekapUtamaColStyles[base + 2] = { cellWidth: numW, halign: "center" };
+                rekapUtamaColStyles[base + 3] = { cellWidth: numW, halign: "center" };
+            }
+        } else {
+            rekapUtamaColStyles[0] = { cellWidth: 69, halign: "left" };
+            rekapUtamaColStyles[1] = { cellWidth: 40, halign: "center" };
+            rekapUtamaColStyles[2] = { cellWidth: 40, halign: "center" };
+            rekapUtamaColStyles[3] = { cellWidth: 40, halign: "center" };
+            rekapUtamaColStyles[4] = { cellWidth: 40, halign: "center" };
+            rekapUtamaColStyles[5] = { cellWidth: 40, halign: "center" };
+        }
 
         autoTable(doc, {
             startY: y,
@@ -1979,11 +2531,98 @@ export async function generateLaporanMingguanPdf({
             theme: "grid",
             styles: {
                 font: "times",
-                fontSize: 8,
+                fontSize: hasMultiMenuCols ? 7.2 : 8,
                 textColor: [0, 0, 0],
                 lineColor: [0, 0, 0],
                 lineWidth: 0.2,
-                cellPadding: { top: 1.1, right: 1.2, bottom: 1.1, left: 1.2 },
+                cellPadding: { top: 1.0, right: 0.9, bottom: 1.0, left: 0.9 },
+                valign: "middle",
+                overflow: "linebreak",
+            },
+            headStyles: {
+                fillColor: [241, 245, 249],
+                textColor: [0, 0, 0],
+                fontStyle: "bold",
+                halign: "center",
+                valign: "middle",
+            },
+            head: [rekapUtamaHeadRow1, rekapUtamaHeadRow2],
+            body: rekapUtamaBody,
+            columnStyles: rekapUtamaColStyles,
+        });
+
+        // Tabel 2: Rekapitulasi Porsi Tambahan & Total Porsi Produksi Akhir (setiap variabel terpisah per cell)
+        const totalPkAkhirAll = sumRekap.pkUtama + sumRekap.tambahanPk;
+        const totalPbAkhirAll = sumRekap.pbUtama + sumRekap.tambahanPb;
+
+        const rekapTambahanBody = parsedWos.map(({ wo, parsed, hariKe }) => {
+            const pt = parsed.porsiTambahan || {};
+            const rowPkAkhir = Number(parsed.totalPkUtama || 0) + Number(pt.totalPk || 0);
+            const rowPbAkhir = Number(parsed.totalPbUtama || 0) + Number(pt.totalPb || 0);
+            return [
+                `Hari ke-${hariKe} — ${formatTanggalIndo(wo.tanggal_distribusi)}`,
+                fmtNum(pt.organoleptikPk),
+                fmtNum(pt.organoleptikPb),
+                fmtNum(pt.organoleptik),
+                fmtNum(pt.sampelPk),
+                fmtNum(pt.sampelPb),
+                fmtNum(pt.sampel),
+                fmtNum(pt.bufferPk),
+                fmtNum(pt.bufferPb),
+                fmtNum(pt.buffer),
+                fmtNum(pt.totalPk),
+                fmtNum(pt.totalPb),
+                { content: `+${fmtNum(pt.total)}`, styles: { fontStyle: "bold" } },
+                fmtNum(rowPkAkhir),
+                fmtNum(rowPbAkhir),
+                { content: fmtNum(parsed.totalPorsiAkhir), styles: { fontStyle: "bold" } },
+            ];
+        });
+
+        rekapTambahanBody.push([
+            {
+                content: `Total Periode (${parsedWos.length} Hari)`,
+                styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] },
+            },
+            { content: fmtNum(sumRekap.orgPk), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.orgPb), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.org), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.sampelPk), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.sampelPb), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.sampel), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.bufferPk), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.bufferPb), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.buffer), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.tambahanPk), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: fmtNum(sumRekap.tambahanPb), styles: { fontStyle: "bold", halign: "center", fillColor: [241, 245, 249] } },
+            { content: `+${fmtNum(sumRekap.tambahan)}`, styles: { fontStyle: "bold", halign: "center", fillColor: [254, 243, 199] } },
+            { content: fmtNum(totalPkAkhirAll), styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] } },
+            { content: fmtNum(totalPbAkhirAll), styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] } },
+            { content: fmtNum(sumRekap.akhir), styles: { fontStyle: "bold", halign: "center", fillColor: [239, 246, 255] } },
+        ]);
+
+        const rekapTambahanColStyles = { 0: { cellWidth: 44, halign: "left" } };
+        for (let i = 1; i <= 15; i++) {
+            rekapTambahanColStyles[i] = { cellWidth: 15, halign: "center" };
+        }
+
+        autoTable(doc, {
+            startY: doc.lastAutoTable.finalY + 3,
+            margin: {
+                left: landMarginX,
+                right: landMarginX,
+                top: landMarginTop,
+                bottom: landMarginBottom,
+            },
+            tableWidth: landContentW,
+            theme: "grid",
+            styles: {
+                font: "times",
+                fontSize: 7.4,
+                textColor: [0, 0, 0],
+                lineColor: [0, 0, 0],
+                lineWidth: 0.2,
+                cellPadding: { top: 1.0, right: 0.8, bottom: 1.0, left: 0.8 },
                 valign: "middle",
                 overflow: "linebreak",
             },
@@ -1996,28 +2635,32 @@ export async function generateLaporanMingguanPdf({
             },
             head: [
                 [
-                    "Hari / Tanggal",
-                    "Porsi Utama (PM)",
-                    "Uji Organoleptik",
-                    "Sampel Makanan",
-                    "Buffer / Cadangan",
-                    "Total Tambahan",
-                    "Total Porsi Akhir",
+                    { content: "Hari / Tanggal", rowSpan: 2 },
+                    { content: "Uji Organoleptik", colSpan: 3 },
+                    { content: "Sampel Makanan", colSpan: 3 },
+                    { content: "Buffer / Cadangan", colSpan: 3 },
+                    { content: "Total Tambahan", colSpan: 3 },
+                    { content: "Total Porsi Akhir", colSpan: 3 },
+                ],
+                [
+                    "PK", "PB", "Jml",
+                    "PK", "PB", "Jml",
+                    "PK", "PB", "Jml",
+                    "PK", "PB", "Jml",
+                    "PK", "PB", "Total",
                 ],
             ],
-            body: rekapPorsiBody,
-            columnStyles: {
-                0: { cellWidth: 48, halign: "left" },
-                1: { cellWidth: 49, halign: "center" },
-                2: { cellWidth: 34, halign: "center" },
-                3: { cellWidth: 34, halign: "center" },
-                4: { cellWidth: 34, halign: "center" },
-                5: { cellWidth: 34, halign: "center" },
-                6: { cellWidth: 36, halign: "center" },
-            },
+            body: rekapTambahanBody,
+            columnStyles: rekapTambahanColStyles,
         });
 
-        // Ringkasan Total Periode (Total Porsi Utama, Total Porsi Tambahan, Total Porsi Akhir)
+        // Ringkasan Total Periode (Setiap variabel terpisah per cell)
+        const summaryColStyles = {};
+        const summaryWidths = [19, 17, 18, 18, 20, 21, 18, 18, 18, 18, 20, 20, 21, 23]; // Total = 269mm
+        summaryWidths.forEach((w, idx) => {
+            summaryColStyles[idx] = { cellWidth: w, halign: "center" };
+        });
+
         autoTable(doc, {
             startY: doc.lastAutoTable.finalY + 3,
             margin: {
@@ -2031,11 +2674,11 @@ export async function generateLaporanMingguanPdf({
             rowPageBreak: "avoid",
             styles: {
                 font: "times",
-                fontSize: 8.8,
+                fontSize: 7.8,
                 textColor: [0, 0, 0],
                 lineColor: [0, 0, 0],
                 lineWidth: 0.2,
-                cellPadding: 2.0,
+                cellPadding: 1.5,
                 valign: "middle",
                 halign: "center",
             },
@@ -2044,35 +2687,50 @@ export async function generateLaporanMingguanPdf({
                 textColor: [0, 0, 0],
                 fontStyle: "bold",
                 halign: "center",
+                valign: "middle",
             },
             head: [
                 [
-                    "TOTAL PORSI UTAMA (PM)",
-                    "TOTAL PORSI TAMBAHAN",
-                    "TOTAL PORSI PRODUKSI AKHIR",
+                    { content: "TOTAL PORSI UTAMA (PM)", colSpan: 5 },
+                    { content: "TOTAL PORSI TAMBAHAN", colSpan: 6 },
+                    { content: "TOTAL PORSI PRODUKSI AKHIR", colSpan: 3 },
+                ],
+                [
+                    "Sekolah",
+                    "3B",
+                    "PK",
+                    "PB",
+                    "Total",
+                    "Organoleptik",
+                    "Sampel",
+                    "Buffer",
+                    "PK",
+                    "PB",
+                    "Total",
+                    "PK",
+                    "PB",
+                    "Total",
                 ],
             ],
             body: [
                 [
-                    {
-                        content: `${fmtNum(sumRekap.utama)} Porsi\nSekolah: ${fmtNum(sumRekap.sekolah)} • Posyandu 3B: ${fmtNum(sumRekap.posyandu)}\nPK: ${fmtNum(sumRekap.pkUtama)} • PB: ${fmtNum(sumRekap.pbUtama)}`,
-                        styles: { fontStyle: "bold", fillColor: [255, 255, 255] },
-                    },
-                    {
-                        content: `+${fmtNum(sumRekap.tambahan)} Porsi\nOrganoleptik: ${fmtNum(sumRekap.org)} • Sampel: ${fmtNum(sumRekap.sampel)} • Buffer: ${fmtNum(sumRekap.buffer)}\nPK: ${fmtNum(sumRekap.tambahanPk)} • PB: ${fmtNum(sumRekap.tambahanPb)}`,
-                        styles: { fontStyle: "bold", fillColor: [255, 251, 235] },
-                    },
-                    {
-                        content: `${fmtNum(sumRekap.akhir)} Porsi\n(Porsi Utama ${fmtNum(sumRekap.utama)} + Tambahan ${fmtNum(sumRekap.tambahan)})\nPK: ${fmtNum(totalPkAkhirAll)} • PB: ${fmtNum(totalPbAkhirAll)}`,
-                        styles: { fontStyle: "bold", fillColor: [239, 246, 255] },
-                    },
+                    { content: fmtNum(sumRekap.sekolah), styles: { fillColor: [255, 255, 255] } },
+                    { content: fmtNum(sumRekap.posyandu), styles: { fillColor: [255, 255, 255] } },
+                    { content: fmtNum(sumRekap.pkUtama), styles: { fillColor: [255, 255, 255] } },
+                    { content: fmtNum(sumRekap.pbUtama), styles: { fillColor: [255, 255, 255] } },
+                    { content: fmtNum(sumRekap.utama), styles: { fontStyle: "bold", fillColor: [248, 250, 252] } },
+                    { content: fmtNum(sumRekap.org), styles: { fillColor: [255, 251, 235] } },
+                    { content: fmtNum(sumRekap.sampel), styles: { fillColor: [255, 251, 235] } },
+                    { content: fmtNum(sumRekap.buffer), styles: { fillColor: [255, 251, 235] } },
+                    { content: fmtNum(sumRekap.tambahanPk), styles: { fillColor: [255, 251, 235] } },
+                    { content: fmtNum(sumRekap.tambahanPb), styles: { fillColor: [255, 251, 235] } },
+                    { content: `+${fmtNum(sumRekap.tambahan)}`, styles: { fontStyle: "bold", fillColor: [254, 243, 199] } },
+                    { content: fmtNum(totalPkAkhirAll), styles: { fontStyle: "bold", fillColor: [239, 246, 255] } },
+                    { content: fmtNum(totalPbAkhirAll), styles: { fontStyle: "bold", fillColor: [239, 246, 255] } },
+                    { content: fmtNum(sumRekap.akhir), styles: { fontStyle: "bold", fillColor: [219, 234, 254] } },
                 ],
             ],
-            columnStyles: {
-                0: { cellWidth: 89 },
-                1: { cellWidth: 90 },
-                2: { cellWidth: 90 },
-            },
+            columnStyles: summaryColStyles,
         });
     }
 
@@ -2106,8 +2764,8 @@ export async function generateLaporanMingguanPdf({
             const slotCount = Math.min(8, loadedPhotos.length);
             const totalRows = slotCount > 0 ? Math.ceil(slotCount / 2) : 0;
 
-            const cellW = 78;
-            const cellH = 47;
+            const cellW = 74;
+            const cellH = 45;
             const gapX = 4;
             const gapY = 3.5;
             const gridHeight =
@@ -2125,10 +2783,10 @@ export async function generateLaporanMingguanPdf({
             doc.setFontSize(11);
             doc.text(
                 `•  Pemberian Hari ke-${hariKe} (${formatTanggalIndo(wo.tanggal_distribusi)})`,
-                marginX + 6,
+                marginX + 12,
                 y,
             );
-            y += 4;
+            y += 5;
 
             if (slotCount === 0) {
                 doc.setFont("times", "italic");
@@ -2136,15 +2794,15 @@ export async function generateLaporanMingguanPdf({
                 doc.setTextColor(100, 116, 139);
                 doc.text(
                     "Belum ada foto dokumentasi yang diunggah.",
-                    marginX + 12,
-                    y + 2,
+                    marginX + 16,
+                    y + 1,
                 );
                 doc.setTextColor(0, 0, 0);
             } else {
                 for (let slot = 0; slot < slotCount; slot++) {
                     const col = slot % 2;
                     const row = Math.floor(slot / 2);
-                    const xPos = marginX + col * (cellW + gapX);
+                    const xPos = marginX + 16 + col * (cellW + gapX);
                     const yPos = y + row * (cellH + gapY);
 
                     const imgData = loadedPhotos[slot];

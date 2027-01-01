@@ -94,6 +94,56 @@ function getDistStatusBadge(status) {
         class: "border border-dashed border-slate-300 text-slate-400 bg-white",
     };
 }
+
+const cellWoMenus = computed(() => {
+    const menus = props.selectedDetail?.menus;
+    return Array.isArray(menus) ? menus : [];
+});
+
+const isCellMultiMenuWo = computed(() => cellWoMenus.value.length > 1);
+
+function getCellMenuMeta(menuKey) {
+    const mk = menuKey || props.selectedDetail?.menu_key || "menu_1";
+    const idx = cellWoMenus.value.findIndex(
+        (m, i) => (m.menu_key || `menu_${i + 1}`) === mk,
+    );
+    const mv = idx >= 0 ? cellWoMenus.value[idx] : cellWoMenus.value[0];
+    const label = mv?.label || `Menu ${idx >= 0 ? idx + 1 : 1}`;
+    const nama = mv?.nama_menu || props.selectedDetail?.nama_menu || label;
+    const subMenus = Array.isArray(mv?.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+    return { menuKey: mk, label, nama, subMenus, idx: idx >= 0 ? idx : 0 };
+}
+
+const cellActiveMenus = computed(() => {
+    if (!isCellMultiMenuWo.value) return [];
+    const rincian = Array.isArray(props.selectedDetail?.rincian)
+        ? props.selectedDetail.rincian
+        : [];
+    const byMenu = new Map();
+    rincian.forEach((r) => {
+        if (r.is_menerima === false) return;
+        const tot = Number(r.total || 0);
+        if (tot <= 0) return;
+        const mk = r.menu_key || props.selectedDetail?.menu_key || "menu_1";
+        if (!byMenu.has(mk)) byMenu.set(mk, { total: 0, subs: [] });
+        const entry = byMenu.get(mk);
+        entry.total += tot;
+        if (r.sub_kategori) {
+            entry.subs.push({ name: r.sub_kategori, total: tot });
+        }
+    });
+    if (byMenu.size === 0) {
+        const meta = getCellMenuMeta(props.selectedDetail?.menu_key);
+        return [{ ...meta, total: props.selectedDetail?.total_penerima || 0, subs: [] }];
+    }
+    return Array.from(byMenu.entries())
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+        .map(([mk, data]) => ({
+            ...getCellMenuMeta(mk),
+            total: data.total,
+            subs: data.subs,
+        }));
+});
 </script>
 
 <template>
@@ -200,8 +250,35 @@ function getDistStatusBadge(status) {
                                 </a>
                             </div>
 
-                            <!-- Sub Menus -->
-                            <div v-if="selectedWo.sub_menus && selectedWo.sub_menus.length > 0" class="mt-3 pt-3 border-t border-emerald-100/80">
+                            <!-- Sub Menus (atau Multi-Menu jika > 1 menu) -->
+                            <div v-if="selectedWo.menus && selectedWo.menus.length > 1" class="mt-3 pt-3 border-t border-emerald-100/80 space-y-2">
+                                <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                                    <Utensils class="w-3.5 h-3.5 text-emerald-600" />
+                                    Rincian Multi-Menu ({{ selectedWo.menus.length }} Menu):
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div
+                                        v-for="(mv, mIdx) in selectedWo.menus"
+                                        :key="mv.menu_key || mIdx"
+                                        class="p-2.5 rounded-lg bg-white border border-emerald-200 space-y-1"
+                                    >
+                                        <div class="flex items-center justify-between gap-2 text-xs font-black text-emerald-800">
+                                            <span>{{ mv.label || `Menu ${mIdx + 1}` }}: {{ mv.nama_menu }}</span>
+                                            <span class="text-[10px] font-bold text-slate-600">{{ mv.total_pm || ((mv.total_pk || 0) + (mv.total_pb || 0)) }} PM</span>
+                                        </div>
+                                        <div v-if="Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0" class="flex flex-wrap gap-1">
+                                            <span
+                                                v-for="(sm, sIdx) in mv.sub_menus.filter(Boolean)"
+                                                :key="sIdx"
+                                                class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold"
+                                            >
+                                                {{ sm }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else-if="selectedWo.sub_menus && selectedWo.sub_menus.length > 0" class="mt-3 pt-3 border-t border-emerald-100/80">
                                 <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                                     <Utensils class="w-3.5 h-3.5 text-emerald-600" />
                                     Komponen Sub-Menu Makanan:
@@ -224,7 +301,7 @@ function getDistStatusBadge(status) {
                                 <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Sasaran PM</div>
                                 <div class="text-lg font-black text-slate-900 mt-0.5">
                                     {{ formatNumber(selectedWo.total_pm) }}
-                                    <span class="text-xs font-semibold text-slate-500">Jiwa</span>
+                                    <span class="text-xs font-semibold text-slate-500">PM</span>
                                 </div>
                             </div>
                             <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
@@ -271,6 +348,7 @@ function getDistStatusBadge(status) {
                                         <tr>
                                             <th class="py-2 px-2 text-center w-8">No</th>
                                             <th class="py-2 px-3">Nama Kelompok Sasaran</th>
+                                            <th v-if="selectedWo.menus && selectedWo.menus.length > 1" class="py-2 px-2 text-center w-24">Menu</th>
                                             <th class="py-2 px-2 text-center w-24">Kategori</th>
                                             <th class="py-2 px-2 text-center w-28">Status Jadwal</th>
                                             <th class="py-2 px-2 text-right w-20">PK</th>
@@ -288,6 +366,22 @@ function getDistStatusBadge(status) {
                                             <td class="py-2 px-2 text-center text-slate-400 font-medium">{{ idx + 1 }}</td>
                                             <td class="py-2 px-3 font-bold text-slate-900">
                                                 {{ k.nama_kelompok }}
+                                            </td>
+                                            <td v-if="selectedWo.menus && selectedWo.menus.length > 1" class="py-2 px-2 text-center">
+                                                <div
+                                                    v-if="Array.isArray(k.rincian) && k.rincian.length > 0 && new Set(k.rincian.map(r => r.menu_key || k.menu_key || 'menu_1')).size > 1"
+                                                    class="space-y-0.5 text-left"
+                                                >
+                                                    <div v-for="(r, rIdx) in k.rincian" :key="rIdx" class="text-[9.5px] flex items-center gap-1">
+                                                        <span class="text-slate-600 truncate max-w-[80px]">{{ r.sub_kategori }}:</span>
+                                                        <span class="px-1 py-0.5 rounded bg-primary/10 text-primary font-black">
+                                                            {{ (selectedWo.menus.find(m => (m.menu_key || 'menu_1') === (r.menu_key || k.menu_key || 'menu_1'))?.label) || 'Menu 1' }}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <span v-else class="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-black">
+                                                    {{ (selectedWo.menus.find(m => (m.menu_key || 'menu_1') === (k.menu_key || 'menu_1'))?.label) || 'Menu 1' }}
+                                                </span>
                                             </td>
                                             <td class="py-2 px-2 text-center">
                                                 <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold border', getCategoryBadge(k.kategori)]">
@@ -400,7 +494,15 @@ function getDistStatusBadge(status) {
                                     </div>
                                     <h5 class="text-sm font-black text-slate-900 mt-1 flex items-center gap-1.5">
                                         <Utensils class="w-4 h-4 text-emerald-600" />
-                                        Menu MBG: {{ selectedDetail.nama_menu }}
+                                        <span v-if="cellActiveMenus.length > 1">
+                                            Multi-Menu MBG ({{ cellActiveMenus.length }} Menu pada KPM Ini)
+                                        </span>
+                                        <span v-else-if="cellActiveMenus.length === 1">
+                                            {{ cellActiveMenus[0].label }}: {{ cellActiveMenus[0].nama }}
+                                        </span>
+                                        <span v-else>
+                                            Menu MBG: {{ selectedDetail.nama_menu }}
+                                        </span>
                                     </h5>
                                 </div>
 
@@ -417,10 +519,41 @@ function getDistStatusBadge(status) {
                                 </div>
                             </div>
 
-                            <!-- Sub Menus -->
-                            <div v-if="selectedDetail.sub_menus && selectedDetail.sub_menus.length > 0" class="pt-2 border-t border-emerald-100 flex flex-wrap gap-1.5">
+                            <!-- Multi-Menu Breakdown Cards (bila > 1 menu pada KPM ini) -->
+                            <div v-if="cellActiveMenus.length > 1" class="pt-2 border-t border-emerald-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div
+                                    v-for="cm in cellActiveMenus"
+                                    :key="cm.menuKey"
+                                    class="p-3 rounded-lg bg-white border border-emerald-200 shadow-2xs space-y-1.5"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-black text-emerald-900">
+                                            {{ cm.label }}: {{ cm.nama }}
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">
+                                            {{ formatNumber(cm.total) }} Porsi
+                                        </span>
+                                    </div>
+                                    <div v-if="cm.subs.length > 0" class="text-[11px] text-slate-600">
+                                        <span class="font-semibold text-slate-700">Sasaran:</span>
+                                        {{ cm.subs.map((s) => `${s.name} (${formatNumber(s.total)})`).join(", ") }}
+                                    </div>
+                                    <div v-if="cm.subMenus.length > 0" class="flex flex-wrap gap-1 pt-0.5">
+                                        <span
+                                            v-for="(sm, sIdx) in cm.subMenus"
+                                            :key="sIdx"
+                                            class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium"
+                                        >
+                                            {{ sm }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Sub Menus (Single Menu) -->
+                            <div v-else-if="(cellActiveMenus[0]?.subMenus?.length || selectedDetail.sub_menus?.length) > 0" class="pt-2 border-t border-emerald-100 flex flex-wrap gap-1.5">
                                 <span
-                                    v-for="(sm, sIdx) in selectedDetail.sub_menus"
+                                    v-for="(sm, sIdx) in (cellActiveMenus[0]?.subMenus?.length ? cellActiveMenus[0].subMenus : selectedDetail.sub_menus)"
                                     :key="sIdx"
                                     class="px-2 py-0.5 rounded bg-white text-slate-700 font-medium text-[11px] border border-emerald-200 shadow-2xs"
                                 >
@@ -450,7 +583,7 @@ function getDistStatusBadge(status) {
                                 <div class="text-xl font-black text-slate-900 mt-1">
                                     {{ formatNumber(selectedDetail?.total_penerima) }}
                                 </div>
-                                <div class="text-[10px] text-slate-500 mt-0.5">Jiwa Penerima Sasaran</div>
+                                <div class="text-[10px] text-slate-500 mt-0.5">Jumlah PM</div>
                             </div>
                         </div>
 
@@ -464,6 +597,7 @@ function getDistStatusBadge(status) {
                                 <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                                     <tr>
                                         <th class="py-2 px-3">Sub Kategori / Kelas</th>
+                                        <th v-if="isCellMultiMenuWo" class="py-2 px-2">Menu Diberikan</th>
                                         <th class="py-2 px-2">Jenis Porsi</th>
                                         <th class="py-2 px-2 text-right">Laki-Laki</th>
                                         <th class="py-2 px-2 text-right">Perempuan</th>
@@ -473,6 +607,18 @@ function getDistStatusBadge(status) {
                                 <tbody class="divide-y divide-slate-100">
                                     <tr v-for="(r, rIdx) in selectedDetail.rincian" :key="rIdx" class="hover:bg-slate-50">
                                         <td class="py-1.5 px-3 font-semibold text-slate-800">{{ r.sub_kategori }}</td>
+                                        <td v-if="isCellMultiMenuWo" class="py-1.5 px-2">
+                                            <span
+                                                :class="[
+                                                    'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border',
+                                                    getCellMenuMeta(r.menu_key).idx % 2 === 0
+                                                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                                        : 'bg-indigo-50 text-indigo-800 border-indigo-200',
+                                                ]"
+                                            >
+                                                {{ getCellMenuMeta(r.menu_key).label }}: {{ getCellMenuMeta(r.menu_key).nama }}
+                                            </span>
+                                        </td>
                                         <td class="py-1.5 px-2">
                                             <span :class="['px-1.5 py-0.2 rounded text-[10px] font-bold', r.jenis_porsi === 'Porsi Kecil' ? 'bg-emerald-100 text-emerald-800' : 'bg-teal-100 text-teal-800']">
                                                 {{ r.jenis_porsi }}

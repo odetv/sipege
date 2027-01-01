@@ -177,12 +177,21 @@ const savedConfigMeta = computed(() => props.workOrder?.desain_menu_config || nu
 const hasSavedDesign = computed(() => Boolean(savedConfigMeta.value?.poster_file_uuid));
 
 // Konfigurasi kartu porsi dinamis untuk UI input PB & PK
+const activeAkgPB = computed(() => {
+    const mv = getActiveMenuVariant();
+    return (mv && mv.akg_pb) || props.akgPB || {};
+});
+const activeAkgPK = computed(() => {
+    const mv = getActiveMenuVariant();
+    return (mv && mv.akg_pk) || props.akgPK || {};
+});
+
 const portionCardsMeta = computed(() => [
     {
         key: "pb",
         title: formConfig.value.pb_title || "Porsi Besar (PB)",
         badgeText: `Foto Menu ${formConfig.value.pb_title || "Porsi Besar"} (PB)`,
-        akg: props.akgPB || {},
+        akg: activeAkgPB.value || {},
         accentDot: "bg-pink-500",
         headingText: "text-pink-800",
         cardBorder: "border-pink-200",
@@ -196,7 +205,7 @@ const portionCardsMeta = computed(() => [
         key: "pk",
         title: formConfig.value.pk_title || "Porsi Kecil (PK)",
         badgeText: `Foto Menu ${formConfig.value.pk_title || "Porsi Kecil"} (PK)`,
-        akg: props.akgPK || {},
+        akg: activeAkgPK.value || {},
         accentDot: "bg-sky-500",
         headingText: "text-sky-800",
         cardBorder: "border-sky-200",
@@ -267,7 +276,37 @@ function resetPhotoHoldersOnly() {
     };
 }
 
+const activeMenuKey = ref("menu_1");
+const woMenusList = computed(() => {
+    const wo = props.workOrder || {};
+    if (Array.isArray(wo.menus) && wo.menus.length > 0) return wo.menus;
+    if (wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)) {
+        return wo.catatan.menus;
+    }
+    return [];
+});
+
+function getActiveMenuVariant() {
+    if (woMenusList.value.length === 0) return null;
+    return woMenusList.value.find((m) => (m.menu_key || "menu_1") === activeMenuKey.value) || woMenusList.value[0];
+}
+
+function getActiveMenuText() {
+    const mv = getActiveMenuVariant();
+    if (mv) {
+        const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+        return subs.length > 0 ? subs.join(", ") : (mv.nama_menu || props.workOrder?.nama_menu || "-");
+    }
+    return props.menuNormalText || props.workOrder?.nama_menu || "-";
+}
+
+function switchPosterMenu(menuKey) {
+    activeMenuKey.value = menuKey || "menu_1";
+    hydrateFromSavedOrWo();
+}
+
 function syncFromWo({ keepPhotos = true } = {}) {
+    const mv = getActiveMenuVariant();
     formConfig.value = {
         poster_title: DEFAULT_POSTER_TEXTS.posterTitle,
         nama_sppg: props.namaSppg || "SPPG",
@@ -275,9 +314,9 @@ function syncFromWo({ keepPhotos = true } = {}) {
         tanggal_label: formatTanggalDenganHari(props.selectedDate),
         date_prefix: DEFAULT_POSTER_TEXTS.datePrefix,
         menu_section_label: DEFAULT_POSTER_TEXTS.menuSectionLabel,
-        menu_text: props.menuNormalText || props.workOrder?.nama_menu || "-",
+        menu_text: getActiveMenuText(),
         pm_section_label: DEFAULT_POSTER_TEXTS.pmSectionLabel,
-        total_penerima: Number(props.totalPenerimaNormal || props.workOrder?.total_pm || 0),
+        total_penerima: Number((mv && woMenusList.value.length > 1 ? mv.total_pm : null) ?? (props.totalPenerimaNormal || props.workOrder?.total_pm || 0)),
         pm_unit_label: DEFAULT_POSTER_TEXTS.pmUnitLabel,
         pb_title: DEFAULT_POSTER_TEXTS.pbTitle,
         pb_subtitle: DEFAULT_POSTER_TEXTS.pbSubtitle,
@@ -295,7 +334,15 @@ function hydrateFromSavedOrWo() {
     resetPhotoHoldersOnly();
     syncFromWo({ keepPhotos: true });
 
-    const saved = props.workOrder?.desain_menu_config;
+    const rawSaved = props.workOrder?.desain_menu_config;
+    const saved =
+        rawSaved && typeof rawSaved === "object"
+            ? rawSaved.by_menu && typeof rawSaved.by_menu === "object"
+                ? rawSaved.by_menu[activeMenuKey.value] || (activeMenuKey.value === "menu_1" ? rawSaved : null)
+                : activeMenuKey.value === "menu_1" || !rawSaved.menu_key || rawSaved.menu_key === activeMenuKey.value
+                  ? rawSaved
+                  : null
+            : null;
     if (!saved || typeof saved !== "object") {
         selectedTemplateId.value = "template_1";
         return;
@@ -436,8 +483,8 @@ const posterPayload = computed(() => {
         rightSignLines: rightWords.length ? rightWords : DEFAULT_POSTER_TEXTS.rightSignLines,
         nutritionFields: DEFAULT_NUTRITION_FIELDS,
         cardThemes: DEFAULT_CARD_THEMES,
-        akgPB: props.akgPB || {},
-        akgPK: props.akgPK || {},
+        akgPB: activeAkgPB.value || {},
+        akgPK: activeAkgPK.value || {},
     };
 });
 
@@ -732,6 +779,7 @@ async function handleSaveToDokumentasi() {
         }
 
         const configToSave = {
+            menu_key: activeMenuKey.value || "menu_1",
             template_id: selectedTemplateId.value || "template_1",
             poster_title: formConfig.value.poster_title,
             nama_sppg: formConfig.value.nama_sppg,
@@ -829,7 +877,8 @@ async function handleDownloadJpg() {
         const imgs = await resolvePosterImages();
         const blob = await exportMenuPosterJpgBlob(posterPayload.value, imgs);
         const safeDate = (props.selectedDate || "harian").replace(/[^0-9-]/g, "");
-        const filename = `Menu_MBG_${safeDate}.jpg`;
+        const menuSuffix = woMenusList.value.length > 1 ? `_${activeMenuKey.value}` : "";
+        const filename = `Menu_MBG_${safeDate}${menuSuffix}.jpg`;
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -869,7 +918,7 @@ onBeforeUnmount(() => {
         >
             <div class="w-full max-w-6xl rounded-xl sm:rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden flex flex-col h-[95dvh] sm:h-[92vh] max-h-[95dvh] sm:max-h-[92vh] my-auto">
                 <!-- Header -->
-                <div class="px-3.5 sm:px-6 py-2.5 sm:py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
+                <div class="px-3.5 sm:px-6 py-2.5 sm:py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2.5 shrink-0 flex-wrap">
                     <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
                         <div class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-700 text-white flex items-center justify-center shadow-xs shrink-0">
                             <ImageIcon class="w-4 h-4 sm:w-5 sm:h-5" />
@@ -899,15 +948,33 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        @click="emit('close')"
-                        aria-label="Tutup modal desain menu harian"
-                        :disabled="isDownloading || isSaving"
-                        class="p-1.5 sm:p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer shrink-0 disabled:opacity-50"
-                    >
-                        <X class="w-5 h-5" />
-                    </button>
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <div v-if="woMenusList.length > 1" class="inline-flex items-center gap-1 bg-slate-200/70 p-1 rounded-xl">
+                            <button
+                                v-for="(mv, mIdx) in woMenusList"
+                                :key="mv.menu_key || mIdx"
+                                type="button"
+                                @click="switchPosterMenu(mv.menu_key || `menu_${mIdx + 1}`)"
+                                :class="[
+                                    'px-3 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer',
+                                    activeMenuKey === (mv.menu_key || `menu_${mIdx + 1}`)
+                                        ? 'bg-amber-700 text-white shadow-2xs'
+                                        : 'text-slate-600 hover:text-slate-900',
+                                ]"
+                            >
+                                {{ mv.label || `Menu ${mIdx + 1}` }}
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            @click="emit('close')"
+                            aria-label="Tutup modal desain menu harian"
+                            :disabled="isDownloading || isSaving"
+                            class="p-1.5 sm:p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                            <X class="w-5 h-5" />
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Switcher Khusus Tampilan HP (< lg) -->
@@ -1027,11 +1094,11 @@ onBeforeUnmount(() => {
                             <div class="grid grid-cols-2 gap-2 pt-1 text-[10.5px] text-slate-600">
                                 <div class="p-2 rounded-xl bg-rose-50/70 border border-rose-200/80">
                                     <span class="font-extrabold text-rose-800 block">Gizi {{ formConfig.pb_title }}</span>
-                                    <span>{{ akgPB?.energi || 0 }} kkal • P {{ akgPB?.protein || 0 }}g</span>
+                                    <span>{{ activeAkgPB?.energi || 0 }} kkal • P {{ activeAkgPB?.protein || 0 }}g</span>
                                 </div>
                                 <div class="p-2 rounded-xl bg-sky-50/70 border border-sky-200/80">
                                     <span class="font-extrabold text-sky-800 block">Gizi {{ formConfig.pk_title }}</span>
-                                    <span>{{ akgPK?.energi || 0 }} kkal • P {{ akgPK?.protein || 0 }}g</span>
+                                    <span>{{ activeAkgPK?.energi || 0 }} kkal • P {{ activeAkgPK?.protein || 0 }}g</span>
                                 </div>
                             </div>
                         </div>

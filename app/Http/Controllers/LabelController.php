@@ -70,6 +70,7 @@ class LabelController extends Controller
                         'akg_alergi' => $this->calculateAkgAlergiForWo($wo),
                         'food_cost_pk' => (float)$wo->food_cost_pk,
                         'food_cost_pb' => (float)$wo->food_cost_pb,
+                        'menus' => $wo->getNormalizedMenus(),
                         'items' => $wo->items->map(function ($it) {
                             $hargaMaster = (float)($it->harga_master ?: 0);
                             $gramPk = (float)($it->gram_pk ?: 0);
@@ -78,6 +79,7 @@ class LabelController extends Controller
                             $costPb = $hargaMaster > 0 && $gramPb > 0 ? round(($gramPb / 1000) * $hargaMaster) : 0;
                             return [
                                 'id' => $it->id,
+                                'menu_key' => $it->menu_key ?: 'menu_1',
                                 'nama' => $it->nama,
                                 'kategori' => $it->kategori,
                                 'tipe_porsi' => $it->tipe_porsi,
@@ -97,6 +99,7 @@ class LabelController extends Controller
                             return [
                                 'id' => $wk->kelompok_id ?: $wk->id,
                                 'kelompok_id' => $wk->kelompok_id,
+                                'menu_key' => $wk->menu_key ?: 'menu_1',
                                 'nama_kelompok' => $wk->nama_kelompok,
                                 'kategori' => $wk->kategori,
                                 'is_menerima' => $wk->is_menerima !== false,

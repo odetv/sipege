@@ -155,6 +155,35 @@ const isDuplicating = ref(false);
 const showRekapDropdown = ref(false);
 const page = usePage();
 
+const expandedKpmCards = ref({});
+function toggleExpandedKpmCard(cardKey) {
+    expandedKpmCards.value[cardKey] = !expandedKpmCards.value[cardKey];
+}
+
+function getKpmLabelsForMenuVariant(menu, menuKey) {
+    const key = menuKey || "menu_1";
+    const list = Array.isArray(menu?.kelompoks) ? menu.kelompoks : (menu?.raw?.kelompoks || []);
+    const labels = [];
+    list.forEach((k) => {
+        if (k.is_menerima === false || k.status_menerima === false) return;
+        const baseNama = k.nama_kelompok || k.kelompok?.nama_kelompok || "Kelompok";
+        const rincian = Array.isArray(k.rincian) ? k.rincian.filter((r) => r.is_menerima !== false) : [];
+        if (rincian.length > 0) {
+            const matched = rincian.filter((r) => (r.menu_key || k.menu_key || "menu_1") === key);
+            if (matched.length === 0) return;
+            if (matched.length < rincian.length) {
+                const subStr = matched.map((r) => r.sub_kategori).filter(Boolean).join(", ");
+                labels.push(subStr ? `${baseNama} (${subStr})` : baseNama);
+            } else {
+                labels.push(baseNama);
+            }
+        } else if ((k.menu_key || "menu_1") === key) {
+            labels.push(baseNama);
+        }
+    });
+    return labels;
+}
+
 function handleExportRekapExcel() {
     showRekapDropdown.value = false;
     if (!filteredDaftarMenu.value || filteredDaftarMenu.value.length === 0) {
@@ -598,7 +627,14 @@ const daftarMenuList = computed(() => {
                 uuid: wo.uuid || wo.id,
                 metode_wo: wo.metode_wo || "sistem",
                 nama: wo.nama_menu,
+                menus:
+                    Array.isArray(wo.menus) && wo.menus.length > 0
+                        ? wo.menus
+                        : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+                          ? wo.catatan.menus
+                          : [],
                 sub_menus: subMenus,
+                kelompoks: Array.isArray(wo.kelompoks) ? wo.kelompoks : [],
                 sub_menu_alergi: alergiSubMenus,
                 tanggal:
                     typeof wo.tanggal_distribusi === "string"
@@ -2003,7 +2039,76 @@ function executeDuplicateWo() {
 
                             <!-- 3. Nama Menu & Sub Menu -->
                             <td class="py-4 px-5 max-w-md">
-                                <div class="space-y-1.5">
+                                <!-- Tampilan Ringkasan Terpisah Per Menu (jika > 1 menu) -->
+                                <div v-if="menu.menus && menu.menus.length > 1" class="space-y-2.5">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black bg-primary/10 text-primary border border-primary/20">
+                                            {{ menu.menus.length }} Menu dalam 1 WO
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-for="(mv, mIdx) in menu.menus"
+                                        :key="mv.menu_key || mIdx"
+                                        class="p-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1.5"
+                                    >
+                                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                                            <span class="text-xs font-extrabold text-slate-900">
+                                                <span class="text-primary">{{ mv.label || `Menu ${mIdx + 1}` }}:</span>
+                                                {{ mv.nama_menu || '-' }}
+                                            </span>
+                                            <span
+                                                v-if="mv.total_pm !== undefined || mv.total_pk !== undefined || mv.total_pb !== undefined"
+                                                class="text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200"
+                                            >
+                                                {{ (mv.total_pm ?? ((mv.total_pk || 0) + (mv.total_pb || 0))).toLocaleString('id-ID') }} PM
+                                                <span class="text-slate-400">({{ mv.total_pk || 0 }} PK / {{ mv.total_pb || 0 }} PB)</span>
+                                            </span>
+                                        </div>
+                                        <div
+                                            v-if="Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0"
+                                            class="flex items-center gap-1 flex-wrap"
+                                        >
+                                            <span
+                                                v-for="(sm, smIdx) in mv.sub_menus.filter(Boolean)"
+                                                :key="smIdx"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-slate-700 border border-slate-200/80"
+                                            >
+                                                {{ sm }}
+                                            </span>
+                                        </div>
+                                        <div
+                                            v-if="getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).length > 0"
+                                            class="text-[10px] text-slate-600 leading-relaxed pt-0.5"
+                                        >
+                                            <template v-if="getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).length <= 3 || expandedKpmCards[`${menu.id}_${mv.menu_key || mIdx}`]">
+                                                <span class="font-bold text-slate-700">KPM ({{ getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).length }}):</span>
+                                                {{ getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).join(', ') }}
+                                                <button
+                                                    v-if="getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).length > 3"
+                                                    type="button"
+                                                    @click="toggleExpandedKpmCard(`${menu.id}_${mv.menu_key || mIdx}`)"
+                                                    class="ml-1 text-primary font-bold hover:underline cursor-pointer"
+                                                >
+                                                    (Tutup)
+                                                </button>
+                                            </template>
+                                            <template v-else>
+                                                <span class="font-bold text-slate-700">KPM:</span>
+                                                {{ getKpmLabelsForMenuVariant(menu, mv.menu_key || `menu_${mIdx + 1}`).length }} Kelompok Penerima Manfaat
+                                                <button
+                                                    type="button"
+                                                    @click="toggleExpandedKpmCard(`${menu.id}_${mv.menu_key || mIdx}`)"
+                                                    class="ml-1 text-primary font-bold hover:underline cursor-pointer"
+                                                >
+                                                    (Lihat daftar)
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Tampilan Standar (1 Menu) -->
+                                <div v-else class="space-y-1.5">
                                     <h4
                                         class="font-bold text-slate-900 leading-snug text-xs sm:text-sm"
                                     >

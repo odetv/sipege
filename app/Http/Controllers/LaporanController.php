@@ -100,6 +100,7 @@ class LaporanController extends Controller
                 if ($workOrder) {
                     $this->resolveAkgNormalForWo($workOrder);
                     $workOrder->akg_alergi = $this->calculateAkgAlergiForWo($workOrder);
+                    $workOrder->setAttribute('menus', $workOrder->getNormalizedMenus());
                     $workOrder->setAttribute('dokumentasi_files', $this->formatDokumentasiFiles($workOrder));
                     $workOrder->setAttribute('desain_menu_config', $this->enrichDesainMenuConfig($workOrder));
                 }
@@ -585,10 +586,17 @@ class LaporanController extends Controller
         $rawConfig = $request->input('config');
         $incomingConfig = is_string($rawConfig) ? (json_decode($rawConfig, true) ?: []) : (is_array($rawConfig) ? $rawConfig : []);
         $oldConfig = is_array($workOrder->desain_menu_config) ? $workOrder->desain_menu_config : [];
+        $targetMenuKey = !empty($incomingConfig['menu_key']) && is_string($incomingConfig['menu_key'])
+            ? trim($incomingConfig['menu_key'])
+            : 'menu_1';
+        $oldMenuMap = is_array($oldConfig['by_menu'] ?? null) ? $oldConfig['by_menu'] : [];
+        $oldSlotCfg = is_array($oldMenuMap[$targetMenuKey] ?? null)
+            ? $oldMenuMap[$targetMenuKey]
+            : ($targetMenuKey === 'menu_1' ? $oldConfig : []);
 
-        // Cari file poster dokumentasi desain menu sebelumnya agar langsung tergantikan (update tanpa duplikat)
+        // Cari file poster dokumentasi desain menu sebelumnya untuk menu_key ini agar langsung tergantikan
         $oldPosterFile = null;
-        $prevPosterUuid = $oldConfig['poster_file_uuid'] ?? null;
+        $prevPosterUuid = $oldSlotCfg['poster_file_uuid'] ?? null;
         if (!empty($prevPosterUuid)) {
             $oldPosterFile = TenantFile::where('uuid', $prevPosterUuid)
                 ->where('category', 'wo_dokumentasi')
@@ -596,10 +604,10 @@ class LaporanController extends Controller
                 ->where('fileable_id', $workOrder->id)
                 ->first();
         }
-        if (!$oldPosterFile) {
+        if (!$oldPosterFile && $targetMenuKey === 'menu_1') {
             $oldPosterFile = $workOrder->filesByCategory('wo_dokumentasi')
                 ->get()
-                ->first(fn (TenantFile $tf) => ($tf->metadata['source'] ?? null) === 'desain_menu');
+                ->first(fn (TenantFile $tf) => ($tf->metadata['source'] ?? null) === 'desain_menu' && (($tf->metadata['menu_key'] ?? 'menu_1') === 'menu_1'));
         }
 
         $existingDocsCount = $workOrder->filesByCategory('wo_dokumentasi')->count();
@@ -619,7 +627,8 @@ class LaporanController extends Controller
             $woDate = $workOrder->tanggal_distribusi
                 ? Carbon::parse($workOrder->tanggal_distribusi)->format('Ymd')
                 : date('Ymd');
-            $posterFilename = "Desain_Menu_MBG_{$woDate}_{$workOrder->nomor_wo}.{$posterExt}";
+            $posterSuffix = $targetMenuKey !== 'menu_1' ? "_{$targetMenuKey}" : '';
+            $posterFilename = "Desain_Menu_MBG_{$woDate}_{$workOrder->nomor_wo}{$posterSuffix}.{$posterExt}";
 
             $newPosterRecord = $fileService->storeUploadedFile(
                 $posterUpload,
@@ -635,7 +644,8 @@ class LaporanController extends Controller
                     'custom_filename' => $posterFilename,
                     'metadata' => [
                         'source' => 'desain_menu',
-                        'title' => "Desain Menu MBG Harian ({$workOrder->nomor_wo})",
+                        'menu_key' => $targetMenuKey,
+                        'title' => "Desain Menu MBG Harian ({$workOrder->nomor_wo}" . ($targetMenuKey !== 'menu_1' ? ' - ' . strtoupper(str_replace('_', ' ', $targetMenuKey)) : '') . ')',
                         'keterangan' => 'Desain gambar menu 4:5 portrait (1080x1350) yang dibuat pada Laporan Harian',
                     ],
                 ]
@@ -649,7 +659,7 @@ class LaporanController extends Controller
             $pbPhotoUuid = $this->syncDesignAssetUpload(
                 $request->file('pb_photo'),
                 (bool) $request->boolean('clear_pb_photo'),
-                $oldConfig['pb_photo_uuid'] ?? null,
+                $oldSlotCfg['pb_photo_uuid'] ?? null,
                 'pb_photo',
                 $workOrder,
                 $user->id,
@@ -658,7 +668,7 @@ class LaporanController extends Controller
             $pkPhotoUuid = $this->syncDesignAssetUpload(
                 $request->file('pk_photo'),
                 (bool) $request->boolean('clear_pk_photo'),
-                $oldConfig['pk_photo_uuid'] ?? null,
+                $oldSlotCfg['pk_photo_uuid'] ?? null,
                 'pk_photo',
                 $workOrder,
                 $user->id,
@@ -667,7 +677,7 @@ class LaporanController extends Controller
             $extraLogoUuid = $this->syncDesignAssetUpload(
                 $request->file('extra_logo'),
                 (bool) $request->boolean('clear_extra_logo'),
-                $oldConfig['extra_logo_uuid'] ?? null,
+                $oldSlotCfg['extra_logo_uuid'] ?? null,
                 'extra_logo',
                 $workOrder,
                 $user->id,
@@ -701,13 +711,20 @@ class LaporanController extends Controller
                     $cleanConfig[$key] = $incomingConfig[$key];
                 }
             }
+            $cleanConfig['menu_key'] = $targetMenuKey;
             $cleanConfig['poster_file_uuid'] = $newPosterRecord->uuid;
             $cleanConfig['pb_photo_uuid'] = $pbPhotoUuid;
             $cleanConfig['pk_photo_uuid'] = $pkPhotoUuid;
             $cleanConfig['extra_logo_uuid'] = $extraLogoUuid;
             $cleanConfig['updated_at'] = Carbon::now($tz)->format('d M Y, H:i') . ' WITA';
 
-            $workOrder->desain_menu_config = $cleanConfig;
+            $oldMenuMap[$targetMenuKey] = $cleanConfig;
+            $topConfig = ($targetMenuKey === 'menu_1' || empty($oldConfig['poster_file_uuid']))
+                ? $cleanConfig
+                : array_diff_key($oldConfig, ['by_menu' => true]);
+            $topConfig['by_menu'] = $oldMenuMap;
+
+            $workOrder->desain_menu_config = $topConfig;
             $workOrder->save();
 
             $freshDocs = $workOrder->files()
@@ -800,29 +817,53 @@ class LaporanController extends Controller
         }
 
         $cfg = $wo->desain_menu_config;
-        $uuids = array_values(array_filter([
+        $uuids = [
             $cfg['poster_file_uuid'] ?? null,
             $cfg['pb_photo_uuid'] ?? null,
             $cfg['pk_photo_uuid'] ?? null,
             $cfg['extra_logo_uuid'] ?? null,
-        ]));
+        ];
+        if (!empty($cfg['by_menu']) && is_array($cfg['by_menu'])) {
+            foreach ($cfg['by_menu'] as $mCfg) {
+                if (!is_array($mCfg)) {
+                    continue;
+                }
+                $uuids[] = $mCfg['poster_file_uuid'] ?? null;
+                $uuids[] = $mCfg['pb_photo_uuid'] ?? null;
+                $uuids[] = $mCfg['pk_photo_uuid'] ?? null;
+                $uuids[] = $mCfg['extra_logo_uuid'] ?? null;
+            }
+        }
+        $uuids = array_values(array_unique(array_filter($uuids)));
 
         $existingMap = !empty($uuids)
             ? TenantFile::whereIn('uuid', $uuids)->pluck('uuid')->flip()->all()
             : [];
 
-        foreach ([
-            'poster_file_uuid' => 'poster_url',
-            'pb_photo_uuid' => 'pb_photo_url',
-            'pk_photo_uuid' => 'pk_photo_url',
-            'extra_logo_uuid' => 'extra_logo_url',
-        ] as $uuidKey => $urlKey) {
-            $u = $cfg[$uuidKey] ?? null;
-            if ($u && isset($existingMap[$u])) {
-                $cfg[$urlKey] = route('files.stream', $u, false);
-            } else {
-                $cfg[$uuidKey] = null;
-                $cfg[$urlKey] = null;
+        $hydrateSlot = static function (array $slot) use ($existingMap): array {
+            foreach ([
+                'poster_file_uuid' => 'poster_url',
+                'pb_photo_uuid' => 'pb_photo_url',
+                'pk_photo_uuid' => 'pk_photo_url',
+                'extra_logo_uuid' => 'extra_logo_url',
+            ] as $uuidKey => $urlKey) {
+                $u = $slot[$uuidKey] ?? null;
+                if ($u && isset($existingMap[$u])) {
+                    $slot[$urlKey] = route('files.stream', $u, false);
+                } else {
+                    $slot[$uuidKey] = null;
+                    $slot[$urlKey] = null;
+                }
+            }
+            return $slot;
+        };
+
+        $cfg = $hydrateSlot($cfg);
+        if (!empty($cfg['by_menu']) && is_array($cfg['by_menu'])) {
+            foreach ($cfg['by_menu'] as $mk => $mCfg) {
+                if (is_array($mCfg)) {
+                    $cfg['by_menu'][$mk] = $hydrateSlot($mCfg);
+                }
             }
         }
 
@@ -876,6 +917,7 @@ class LaporanController extends Controller
 
             $trimmedRincian = collect($effectiveRincian)->map(fn ($r) => [
                 'is_menerima' => $r['is_menerima'] ?? true,
+                'menu_key' => $r['menu_key'] ?? ($k->menu_key ?: 'menu_1'),
                 'sub_kategori' => $r['sub_kategori'] ?? '',
                 'total' => $r['total'] ?? null,
                 'jumlah_laki_laki' => (int) ($r['jumlah_laki_laki'] ?? 0),
@@ -885,6 +927,7 @@ class LaporanController extends Controller
             return [
                 'id' => $k->id,
                 'kelompok_id' => $k->kelompok_id,
+                'menu_key' => $k->menu_key ?: 'menu_1',
                 'nama_kelompok' => $k->nama_kelompok ?: ($kel?->nama_kelompok),
                 'kategori' => $k->kategori ?: ($kel?->kategori),
                 'is_menerima' => (bool) ($k->is_menerima ?? true),
@@ -897,6 +940,7 @@ class LaporanController extends Controller
 
         $items = ($wo->items ?? collect())->map(fn ($it) => [
             'id' => $it->id,
+            'menu_key' => $it->menu_key ?: 'menu_1',
             'tipe_porsi' => $it->tipe_porsi,
             'jenis_alergi' => $it->jenis_alergi,
             'sub_menu_key' => $it->sub_menu_key,
@@ -913,6 +957,7 @@ class LaporanController extends Controller
                 ? substr($wo->tanggal_distribusi, 0, 10)
                 : ($wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null),
             'nama_menu' => $wo->nama_menu,
+            'menus' => $wo->getNormalizedMenus(),
             'status' => $wo->status,
             'total_pm' => (int) ($wo->total_pm ?? 0),
             'total_pk' => (int) ($wo->total_pk ?? 0),

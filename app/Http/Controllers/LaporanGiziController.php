@@ -114,19 +114,42 @@ class LaporanGiziController extends Controller
                 ->values();
         }
 
-        $menuRows = $workOrders->map(function ($wo) {
-            $pt = is_array($wo->porsi_tambahan) ? $wo->porsi_tambahan : [];
-            $sampel = (int) ($pt['sampel']['pk'] ?? 0) + (int) ($pt['sampel']['pb'] ?? 0);
-            $organoleptik = (int) ($pt['organoleptik']['pk'] ?? 0) + (int) ($pt['organoleptik']['pb'] ?? 0);
-            return [
-                'id' => $wo->id,
-                'nomor_wo' => $wo->nomor_wo,
-                'nama_menu' => $wo->nama_menu ?: 'Menu Harian SPPG',
-                'total_porsi' => (int) ($wo->total_porsi ?? 0),
-                'sampel_porsi' => $sampel > 0 ? $sampel : 2,
-                'organoleptik_porsi' => $organoleptik > 0 ? $organoleptik : 1,
-                'jam_distribusi' => $wo->jam_distribusi ?? '09:00 WITA',
-            ];
+        $menuRows = $workOrders->flatMap(function ($wo) {
+            $wo->loadMissing('kelompoks');
+            $menus = $wo->getNormalizedMenus();
+            $isMulti = count($menus) > 1;
+
+            return collect($menus)->map(function ($m, $idx) use ($wo, $isMulti) {
+                $mKey = $m['menu_key'] ?? 'menu_1';
+                $pt = is_array($m['porsi_tambahan'] ?? null)
+                    ? $m['porsi_tambahan']
+                    : ($idx === 0 && is_array($wo->porsi_tambahan) ? $wo->porsi_tambahan : []);
+                $sampel = (int) ($pt['sampel']['pk'] ?? 0) + (int) ($pt['sampel']['pb'] ?? 0);
+                $organoleptik = (int) ($pt['organoleptik']['pk'] ?? 0) + (int) ($pt['organoleptik']['pb'] ?? 0);
+
+                if ($isMulti && $wo->kelompoks && $wo->kelompoks->isNotEmpty()) {
+                    $porsiMenu = (int) $wo->kelompoks
+                        ->filter(fn ($k) => ($k->is_menerima !== false) && (($k->menu_key ?: 'menu_1') === $mKey))
+                        ->sum('total_penerima');
+                } else {
+                    $porsiMenu = (int) ($wo->total_pm ?? $wo->total_porsi ?? 0);
+                }
+
+                $displayMenu = ($m['nama_menu'] ?? '') ?: ($wo->nama_menu ?: 'Menu Harian SPPG');
+                if ($isMulti) {
+                    $displayMenu = '[' . ($m['label'] ?? ('Menu ' . ($idx + 1))) . '] ' . $displayMenu;
+                }
+
+                return [
+                    'id' => $wo->id . '-' . $mKey,
+                    'nomor_wo' => $wo->nomor_wo,
+                    'nama_menu' => $displayMenu,
+                    'total_porsi' => $porsiMenu,
+                    'sampel_porsi' => $sampel > 0 ? $sampel : 2,
+                    'organoleptik_porsi' => $organoleptik > 0 ? $organoleptik : 1,
+                    'jam_distribusi' => $wo->jam_distribusi ?? '09:00 WITA',
+                ];
+            });
         })->values();
 
         return Inertia::render('Laporan/Gizi/LaporanGiziChecklist', [

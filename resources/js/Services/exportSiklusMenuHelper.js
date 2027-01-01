@@ -71,6 +71,13 @@ function extractMenuCycleData(wo) {
         };
     }
 
+    const rawMenus =
+        Array.isArray(wo.menus) && wo.menus.length > 0
+            ? wo.menus
+            : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+              ? wo.catatan.menus
+              : [];
+
     const namaMenu = wo.nama_menu || wo.namaMenu || "-";
     const karbohidrat = wo.sub_menu_1 || (wo.sub_menus && wo.sub_menus[0]) || "-";
     const proteinHewani = wo.sub_menu_2 || (wo.sub_menus && wo.sub_menus[1]) || "-";
@@ -182,6 +189,40 @@ function extractMenuCycleData(wo) {
 /**
  * Render 1 sheet tabel siklus menu
  */
+function extractMenuCycleVariants(wo) {
+    if (!wo) return [extractMenuCycleData(null)];
+    const rawMenus =
+        Array.isArray(wo.menus) && wo.menus.length > 0
+            ? wo.menus
+            : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+              ? wo.catatan.menus
+              : [];
+    if (rawMenus.length <= 1) {
+        return [extractMenuCycleData(wo)];
+    }
+    return rawMenus.map((mv, mIdx) => {
+        const mSubs = Array.isArray(mv.sub_menus) ? mv.sub_menus : [];
+        const mKey = mv.menu_key || `menu_${mIdx + 1}`;
+        const mItems = Array.isArray(wo.items)
+            ? wo.items.filter((it) => (it.menu_key || "menu_1") === mKey)
+            : [];
+        return extractMenuCycleData({
+            ...wo,
+            nama_menu: `${mv.label || `Menu ${mIdx + 1}`}: ${mv.nama_menu || "-"}`,
+            menus: [mv],
+            sub_menus: mSubs,
+            sub_menu_1: mSubs[0] || "-",
+            sub_menu_2: mSubs[1] || "-",
+            sub_menu_3: mSubs[2] || "-",
+            sub_menu_4: mSubs[3] || "-",
+            sub_menu_5: mSubs[4] || "-",
+            sub_menu_6: mSubs[5] || null,
+            sub_menu_alergi: mv.sub_menu_alergi || wo.sub_menu_alergi || {},
+            items: mItems,
+        });
+    });
+}
+
 function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {}) {
     const {
         unitSppg,
@@ -203,13 +244,20 @@ function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {
         },
     });
 
-    const maxCols = Math.max(dates.length + 1, 6);
+    // Build date groups (each date has 1 column or N columns if >1 menu)
+    const dateGroups = dates.map((d) => {
+        const wo = (workOrdersMap[d] && workOrdersMap[d][0]) || null;
+        return { dateStr: d, cols: extractMenuCycleVariants(wo) };
+    });
+    const dayDataList = dateGroups.flatMap((g) => g.cols);
+
+    const maxCols = Math.max(dayDataList.length + 1, 6);
     const lastColLetter = colToLetter(maxCols);
 
     // Columns configuration
     const colDefs = [{ width: 30 }]; // Col 1: Kategori / Kebutuhan
-    dates.forEach(() => {
-        colDefs.push({ width: 28 }); // Date columns
+    dayDataList.forEach(() => {
+        colDefs.push({ width: 28 }); // Menu columns
     });
     // Padding if less than 6 columns
     while (colDefs.length < maxCols) {
@@ -242,7 +290,7 @@ function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {
     // Row 8: Spacing
     sheet.getRow(8).height = 12;
 
-    // Row 9: Table Header
+    // Row 9: Table Header (merged across N menu columns per date if > 1 menu)
     const headerRow = sheet.getRow(9);
     headerRow.height = 28;
     headerRow.getCell(1).value = "Kategori / Kebutuhan";
@@ -251,20 +299,21 @@ function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {
     headerRow.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
     headerRow.getCell(1).border = borderThin;
 
-    dates.forEach((dateStr, idx) => {
-        const colIdx = idx + 2;
-        const cell = headerRow.getCell(colIdx);
-        cell.value = formatHeaderDateIndo(dateStr);
-        cell.font = { name: "Arial", size: 10.5, bold: true, color: { argb: "FFFFFFFF" } };
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF23496D" } };
-        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-        cell.border = borderThin;
-    });
-
-    // Extract data for each date
-    const dayDataList = dates.map((d) => {
-        const wo = (workOrdersMap[d] && workOrdersMap[d][0]) || null;
-        return extractMenuCycleData(wo);
+    let curHeaderCol = 2;
+    dateGroups.forEach((grp) => {
+        const span = grp.cols.length;
+        for (let i = 0; i < span; i++) {
+            const c = headerRow.getCell(curHeaderCol + i);
+            if (i === 0) c.value = formatHeaderDateIndo(grp.dateStr);
+            c.font = { name: "Arial", size: 10.5, bold: true, color: { argb: "FFFFFFFF" } };
+            c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF23496D" } };
+            c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+            c.border = borderThin;
+        }
+        if (span > 1) {
+            sheet.mergeCells(9, curHeaderCol, 9, curHeaderCol + span - 1);
+        }
+        curHeaderCol += span;
     });
 
     // Check if any extra alergi exists across dayDataList
@@ -748,10 +797,11 @@ export async function exportSiklusMenuPdf({
         doc.setTextColor(71, 85, 105);
         doc.text(pg.sub, pageWidth / 2, y + 8.5, { align: "center" });
 
-        const dayDataList = pg.dates.map((d) => {
+        const dateGroups = pg.dates.map((d) => {
             const wo = (workOrdersMap[d] && workOrdersMap[d][0]) || null;
-            return extractMenuCycleData(wo);
+            return { dateStr: d, cols: extractMenuCycleVariants(wo) };
         });
+        const dayDataList = dateGroups.flatMap((g) => g.cols);
 
         const allExtraAlergiKeys = new Set();
         dayDataList.forEach((dd) => {
@@ -773,7 +823,14 @@ export async function exportSiklusMenuPdf({
             categories.push({ label: k, key: `__extra__${k}` });
         });
 
-        const head = [["Kategori / Kebutuhan", ...pg.dates.map((d) => formatHeaderDateIndo(d))]];
+        const head = [[
+            "Kategori / Kebutuhan",
+            ...dateGroups.map((g) => ({
+                content: formatHeaderDateIndo(g.dateStr),
+                colSpan: g.cols.length,
+                styles: { halign: "center" },
+            })),
+        ]];
         const body = categories.map((cat) => [
             cat.label,
             ...dayDataList.map((dd) => {
@@ -787,9 +844,9 @@ export async function exportSiklusMenuPdf({
 
         const contentW = pageWidth - 20;
         const catColW = 44;
-        const dateColW = (contentW - catColW) / Math.max(1, pg.dates.length);
+        const dateColW = (contentW - catColW) / Math.max(1, dayDataList.length);
         const colStyles = { 0: { cellWidth: catColW, fontStyle: "bold" } };
-        pg.dates.forEach((_, idx) => {
+        dayDataList.forEach((_, idx) => {
             colStyles[idx + 1] = { cellWidth: dateColW, halign: "center" };
         });
 

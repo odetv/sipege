@@ -429,6 +429,7 @@ const sekolahList = computed(() => {
                 guru,
                 tendik,
                 totalPorsi: totalPorsi || siswa + guru + tendik,
+                menuGroups: buildKelompokMenuGroups(k),
             };
         });
 });
@@ -493,6 +494,7 @@ const posyanduList = computed(() => {
                 busui,
                 balita,
                 totalPorsi: totalPorsi || bumil + busui + balita,
+                menuGroups: buildKelompokMenuGroups(k),
             };
         });
 });
@@ -838,9 +840,69 @@ const totalProduksiHarian = computed(() => {
     return totalPorsiKeseluruhan.value + porsiTambahanData.value.total;
 });
 
-// Menu MBG & Kandungan Gizi
+function buildKelompokMenuGroups(k) {
+    const menus = woMenusList.value;
+    if (!menus || menus.length <= 1) return [];
+    const rincian = getValidRincian(k);
+    const groupsMap = {};
+    const addEntry = (mk, subName, porsi) => {
+        const key = mk || "menu_1";
+        const mv = menus.find((m) => (m.menu_key || "menu_1") === key) || menus[0];
+        if (!groupsMap[key]) {
+            groupsMap[key] = {
+                menu_key: key,
+                label: mv?.label || "Menu 1",
+                nama_menu: mv?.nama_menu || "-",
+                sub_kategoris: [],
+                totalPorsi: 0,
+            };
+        }
+        if (subName) {
+            groupsMap[key].sub_kategoris.push({ name: subName, porsi });
+        }
+        groupsMap[key].totalPorsi += porsi;
+    };
+
+    if (Array.isArray(rincian) && rincian.length > 0) {
+        rincian.forEach((r) => {
+            const tot = Number(r.total ?? (Number(r.jumlah_laki_laki || 0) + Number(r.jumlah_perempuan || 0))) || 0;
+            if (tot <= 0) return;
+            addEntry(r.menu_key || k.menu_key || "menu_1", r.sub_kategori || "", tot);
+        });
+    } else {
+        const tot = Number(k.total_penerima) || (Number(k.porsi_kecil ?? k.total_porsi_kecil ?? 0) + Number(k.porsi_besar ?? k.total_porsi_besar ?? 0));
+        if (tot > 0) {
+            addEntry(k.menu_key || "menu_1", "", tot);
+        }
+    }
+    return Object.values(groupsMap);
+}
+
+// Menu MBG & Kandungan Gizi (mendukung > 1 menu dalam 1 WO)
+const woMenusList = computed(() => {
+    const wo = props.workOrder || {};
+    if (Array.isArray(wo.menus) && wo.menus.length > 0) return wo.menus;
+    if (wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)) {
+        return wo.catatan.menus;
+    }
+    return [];
+});
+
 const subMenuNormalList = computed(() => {
     const wo = props.workOrder || {};
+    if (woMenusList.value.length > 1) {
+        const merged = [];
+        woMenusList.value.forEach((mv, idx) => {
+            const label = mv.label || `Menu ${idx + 1}`;
+            const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+            if (subs.length > 0) {
+                subs.forEach((s) => merged.push(`[${label}] ${s}`));
+            } else if (mv.nama_menu) {
+                merged.push(`[${label}] ${mv.nama_menu}`);
+            }
+        });
+        if (merged.length > 0) return merged;
+    }
     if (Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0) {
         return wo.sub_menus.filter(Boolean);
     }
@@ -859,6 +921,15 @@ const subMenuNormalList = computed(() => {
 });
 
 const menuNormalText = computed(() => {
+    if (woMenusList.value.length > 1) {
+        return woMenusList.value
+            .map((mv, idx) => {
+                const label = mv.label || `Menu ${idx + 1}`;
+                const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+                return `${label}: ${subs.length > 0 ? subs.join(", ") : (mv.nama_menu || "-")}`;
+            })
+            .join(" | ");
+    }
     const raw = (props.workOrder?.nama_menu || "").trim();
     const subs = subMenuNormalList.value || [];
     if (subs.length > 1) {
@@ -1027,13 +1098,7 @@ function extractCleanJenis(val) {
     return str;
 }
 
-// Varian Khusus Alergi
-const varianAlergiList = computed(() => {
-    const wo = props.workOrder;
-    if (!wo) return [];
-    const subAlergi = wo.sub_menu_alergi || {};
-    const items = wo.items || [];
-
+function buildVarianAlergiForSource(subAlergi, items, rawAkgAlergi, baseItems) {
     const alergiMap = {};
 
     if (Array.isArray(subAlergi)) {
@@ -1044,44 +1109,30 @@ const varianAlergiList = computed(() => {
             if (!alergiMap[j]) alergiMap[j] = { jenis: j, pengganti: {} };
             const key = al.sub_menu_key || "sub_menu_2";
             const penggantiStr =
-                typeof al.menu_pengganti === "object" &&
-                al.menu_pengganti !== null
-                    ? al.menu_pengganti?.nama ||
-                      al.menu_pengganti?.nama_menu ||
-                      ""
-                    : String(
-                          al.menu_pengganti || al.nama || al.nama_menu || "-",
-                      );
+                typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
+                    ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
+                    : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
             alergiMap[j].pengganti[key] = penggantiStr || "-";
         });
-    } else if (typeof subAlergi === "object") {
+    } else if (subAlergi && typeof subAlergi === "object") {
         Object.entries(subAlergi).forEach(([key, list]) => {
             if (Array.isArray(list)) {
                 list.forEach((al) => {
                     if (!al) return;
                     const j = extractCleanJenis(al.jenis_alergi);
                     if (!j) return;
-                    if (!alergiMap[j])
-                        alergiMap[j] = { jenis: j, pengganti: {} };
+                    if (!alergiMap[j]) alergiMap[j] = { jenis: j, pengganti: {} };
                     const penggantiStr =
-                        typeof al.menu_pengganti === "object" &&
-                        al.menu_pengganti !== null
-                            ? al.menu_pengganti?.nama ||
-                              al.menu_pengganti?.nama_menu ||
-                              ""
-                            : String(
-                                  al.menu_pengganti ||
-                                      al.nama ||
-                                      al.nama_menu ||
-                                      "-",
-                              );
+                        typeof al.menu_pengganti === "object" && al.menu_pengganti !== null
+                            ? al.menu_pengganti?.nama || al.menu_pengganti?.nama_menu || ""
+                            : String(al.menu_pengganti || al.nama || al.nama_menu || "-");
                     alergiMap[j].pengganti[key] = penggantiStr || "-";
                 });
             }
         });
     }
 
-    items.forEach((it) => {
+    (items || []).forEach((it) => {
         if (it.tipe_porsi === "alergi") {
             const j = extractCleanJenis(it.jenis_alergi);
             if (j) {
@@ -1094,7 +1145,7 @@ const varianAlergiList = computed(() => {
         }
     });
 
-    let safeAkgAlergi = wo.akg_alergi;
+    let safeAkgAlergi = rawAkgAlergi;
     if (typeof safeAkgAlergi === "string") {
         try {
             safeAkgAlergi = JSON.parse(safeAkgAlergi);
@@ -1102,10 +1153,8 @@ const varianAlergiList = computed(() => {
             safeAkgAlergi = {};
         }
     }
-    safeAkgAlergi =
-        safeAkgAlergi && typeof safeAkgAlergi === "object" ? safeAkgAlergi : {};
+    safeAkgAlergi = safeAkgAlergi && typeof safeAkgAlergi === "object" ? safeAkgAlergi : {};
 
-    // Pastikan seluruh alergi di safeAkgAlergi yang memiliki nilai gizi riil terdaftar di alergiMap
     if (Object.keys(safeAkgAlergi).length > 0) {
         Object.keys(safeAkgAlergi).forEach((k) => {
             const j = extractCleanJenis(k);
@@ -1124,8 +1173,7 @@ const varianAlergiList = computed(() => {
 
     return Object.values(alergiMap)
         .map((al) => {
-            const baseItems = subMenuNormalList.value;
-            const menuList = baseItems
+            const menuList = (baseItems || [])
                 .map((baseName, idx) => {
                     const subKey = `sub_menu_${idx + 1}`;
                     return al.pengganti[subKey] || baseName || "";
@@ -1171,108 +1219,121 @@ const varianAlergiList = computed(() => {
 
                 if (rawPK && typeof rawPK === "object") {
                     tempPK = {
-                        energi:
-                            Number(
-                                rawPK.energi ??
-                                    rawPK.energy ??
-                                    rawPK.energi_pk ??
-                                    0,
-                            ) || 0,
-                        protein:
-                            Number(
-                                rawPK.protein ??
-                                    rawPK.prot ??
-                                    rawPK.protein_pk ??
-                                    rawPK.prot_pk ??
-                                    0,
-                            ) || 0,
-                        lemak:
-                            Number(
-                                rawPK.lemak ??
-                                    rawPK.lmk ??
-                                    rawPK.lemak_pk ??
-                                    rawPK.lmk_pk ??
-                                    0,
-                            ) || 0,
-                        karbohidrat:
-                            Number(
-                                rawPK.karbohidrat ??
-                                    rawPK.karbo ??
-                                    rawPK.karbohidrat_pk ??
-                                    rawPK.karbo_pk ??
-                                    0,
-                            ) || 0,
-                        serat:
-                            Number(rawPK.serat ?? rawPK.serat_pk ?? 0) || 0,
+                        energi: Number(rawPK.energi ?? rawPK.energy ?? rawPK.energi_pk ?? 0) || 0,
+                        protein: Number(rawPK.protein ?? rawPK.prot ?? rawPK.protein_pk ?? rawPK.prot_pk ?? 0) || 0,
+                        lemak: Number(rawPK.lemak ?? rawPK.lmk ?? rawPK.lemak_pk ?? rawPK.lmk_pk ?? 0) || 0,
+                        karbohidrat: Number(rawPK.karbohidrat ?? rawPK.karbo ?? rawPK.karbohidrat_pk ?? rawPK.karbo_pk ?? 0) || 0,
+                        serat: Number(rawPK.serat ?? rawPK.serat_pk ?? 0) || 0,
                     };
                 }
 
                 if (rawPB && typeof rawPB === "object") {
                     tempPB = {
-                        energi:
-                            Number(
-                                rawPB.energi ??
-                                    rawPB.energy ??
-                                    rawPB.energi_pb ??
-                                    0,
-                            ) || 0,
-                        protein:
-                            Number(
-                                rawPB.protein ??
-                                    rawPB.prot ??
-                                    rawPB.protein_pb ??
-                                    rawPB.prot_pb ??
-                                    0,
-                            ) || 0,
-                        lemak:
-                            Number(
-                                rawPB.lemak ??
-                                    rawPB.lmk ??
-                                    rawPB.lemak_pb ??
-                                    rawPB.lmk_pb ??
-                                    0,
-                            ) || 0,
-                        karbohidrat:
-                            Number(
-                                rawPB.karbohidrat ??
-                                    rawPB.karbo ??
-                                    rawPB.karbohidrat_pb ??
-                                    rawPB.karbo_pb ??
-                                    0,
-                            ) || 0,
-                        serat:
-                            Number(rawPB.serat ?? rawPB.serat_pb ?? 0) || 0,
+                        energi: Number(rawPB.energi ?? rawPB.energy ?? rawPB.energi_pb ?? 0) || 0,
+                        protein: Number(rawPB.protein ?? rawPB.prot ?? rawPB.protein_pb ?? rawPB.prot_pb ?? 0) || 0,
+                        lemak: Number(rawPB.lemak ?? rawPB.lmk ?? rawPB.lemak_pb ?? rawPB.lmk_pb ?? 0) || 0,
+                        karbohidrat: Number(rawPB.karbohidrat ?? rawPB.karbo ?? rawPB.karbohidrat_pb ?? rawPB.karbo_pb ?? 0) || 0,
+                        serat: Number(rawPB.serat ?? rawPB.serat_pb ?? 0) || 0,
                     };
                 }
             }
 
-            // Porsi hanya dianggap ada jika bernilai > 0 (jika nilainya 0 semua, maka hasPK/hasPB = false)
             const hasPK = hasNutrisi(tempPK);
             const hasPB = hasNutrisi(tempPB);
 
             return {
                 jenis: al.jenis,
-                menuList:
-                    menuList.length > 0 ? menuList : subMenuNormalList.value,
-                akgPK: tempPK || {
-                    energi: 0,
-                    protein: 0,
-                    lemak: 0,
-                    karbohidrat: 0,
-                    serat: 0,
-                },
-                akgPB: tempPB || {
-                    energi: 0,
-                    protein: 0,
-                    lemak: 0,
-                    karbohidrat: 0,
-                    serat: 0,
-                },
+                menuList: menuList.length > 0 ? menuList : baseItems,
+                akgPK: tempPK || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
+                akgPB: tempPB || { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 },
                 hasPK,
                 hasPB,
             };
         })
         .filter((al) => al.hasPK || al.hasPB);
+}
+
+// Menu Normal per menu (dipisah bila > 1 menu dalam 1 WO)
+const normalMenusPerMenu = computed(() => {
+    const wo = props.workOrder;
+    if (!wo) return [];
+    if (woMenusList.value.length > 1) {
+        return woMenusList.value.map((mv, idx) => {
+            const mKey = mv.menu_key || `menu_${idx + 1}`;
+            const label = mv.label || `Menu ${idx + 1}`;
+            const namaMenu = mv.nama_menu || label;
+            const subs = Array.isArray(mv.sub_menus) ? mv.sub_menus.filter(Boolean) : [];
+            const menuSubs = subs.length > 0 ? subs : [namaMenu];
+            const mAkgPk = mv.akg_pk || akgPK.value;
+            const mAkgPb = mv.akg_pb || akgPB.value;
+            const pk = Number(mv.total_pk || 0) > 0 || (mv.total_pk === undefined && hasNormalPK.value);
+            const pb = Number(mv.total_pb || 0) > 0 || (mv.total_pb === undefined && hasNormalPB.value);
+            return {
+                menuKey: mKey,
+                label,
+                namaMenu,
+                subMenus: menuSubs,
+                akgPK: mAkgPk,
+                akgPB: mAkgPb,
+                hasPK: pk && hasNutrisi(mAkgPk),
+                hasPB: pb && hasNutrisi(mAkgPb),
+            };
+        });
+    }
+    return [
+        {
+            menuKey: "menu_1",
+            label: "Menu 1",
+            namaMenu: wo.nama_menu || subMenuNormalList.value.join(", "),
+            subMenus: subMenuNormalList.value,
+            akgPK: akgPK.value,
+            akgPB: akgPB.value,
+            hasPK: hasNormalPK.value,
+            hasPB: hasNormalPB.value,
+        },
+    ];
+});
+
+// Varian Khusus Alergi (mendukung multi-menu per menu_key)
+const varianAlergiList = computed(() => {
+    const wo = props.workOrder;
+    if (!wo) return [];
+    if (woMenusList.value.length > 1) {
+        const list = [];
+        woMenusList.value.forEach((mv, idx) => {
+            const mKey = mv.menu_key || `menu_${idx + 1}`;
+            const mLabel = mv.label || `Menu ${idx + 1}`;
+            const mNama = mv.nama_menu || mLabel;
+            const mSubs =
+                Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0
+                    ? mv.sub_menus.filter(Boolean)
+                    : [mNama];
+            const menuItems = (wo.items || []).filter(
+                (it) => (it.menu_key || "menu_1") === mKey,
+            );
+            const menuAllergies = buildVarianAlergiForSource(
+                mv.sub_menu_alergi || (idx === 0 ? wo.sub_menu_alergi : {}) || {},
+                menuItems,
+                mv.akg_alergi || (idx === 0 ? wo.akg_alergi : {}) || {},
+                mSubs,
+            );
+            menuAllergies.forEach((al) => {
+                list.push({
+                    ...al,
+                    menuKey: mKey,
+                    menuLabel: mLabel,
+                    menuNama: mNama,
+                });
+            });
+        });
+        if (list.length > 0) return list;
+    }
+    return buildVarianAlergiForSource(
+        wo.sub_menu_alergi || {},
+        wo.items || [],
+        wo.akg_alergi,
+        subMenuNormalList.value,
+    ).map((al) => ({ ...al, menuKey: "menu_1", menuLabel: "", menuNama: "" }));
 });
 
 // Generator Narasi Teks Otomatis Persis Format yang Diminta
@@ -1396,7 +1457,107 @@ const defaultNarasiText = computed(() => {
     lines.push(judulMenu);
     lines.push(``);
 
-    if (hasNormalPK.value || hasNormalPB.value) {
+    if (woMenusList.value.length > 1) {
+        woMenusList.value.forEach((mv, mIdx) => {
+            if (mIdx > 0) lines.push(``);
+            const mKey = mv.menu_key || `menu_${mIdx + 1}`;
+            const mLabel = mv.label || `Menu ${mIdx + 1}`;
+            const mName = mv.nama_menu || "-";
+            const mSubs = Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0
+                ? mv.sub_menus.filter(Boolean)
+                : [mName];
+            const mAkgPk = mv.akg_pk || akgPK.value;
+            const mAkgPb = mv.akg_pb || akgPB.value;
+            const showPk = Number(mv.total_pk || 0) > 0 || (mv.total_pk === undefined && hasNormalPK.value);
+            const showPb = Number(mv.total_pb || 0) > 0 || (mv.total_pb === undefined && hasNormalPB.value);
+
+            // Daftar KPM penerima menu ini
+            const penerimaList = [];
+            [...sekolahList.value, ...posyanduList.value].forEach((kItem) => {
+                const matched = (kItem.menuGroups || []).find((g) => g.menu_key === mKey);
+                if (matched) {
+                    if ((kItem.menuGroups || []).length > 1 && matched.sub_kategoris.length > 0) {
+                        const subsStr = matched.sub_kategoris.map((sc) => `${sc.name}: ${sc.porsi}`).join(", ");
+                        penerimaList.push(`${kItem.nama} [${subsStr}] (${matched.totalPorsi} Porsi)`);
+                    } else {
+                        penerimaList.push(`${kItem.nama} (${matched.totalPorsi} Porsi)`);
+                    }
+                }
+            });
+
+            lines.push(`*${mLabel}: ${mName}*`);
+            if (penerimaList.length > 0) {
+                lines.push(`Penerima: ${penerimaList.join("; ")}`);
+                lines.push(``);
+            }
+
+            if (showPk) {
+                lines.push(`*${mLabel} Porsi Kecil:*`);
+                mSubs.forEach((sm) => {
+                    lines.push(`- ${sm}`);
+                });
+                lines.push(`*Kandungan Gizi ${mLabel} Porsi Kecil:*`);
+                lines.push(`- Energi: ${mAkgPk.energi || 0} Kkal`);
+                lines.push(`- Protein: ${mAkgPk.protein || 0} gr`);
+                lines.push(`- Lemak: ${mAkgPk.lemak || 0} gr`);
+                lines.push(`- Karbohidrat: ${mAkgPk.karbohidrat || 0} gr`);
+                lines.push(`- Serat: ${mAkgPk.serat || 0} gr`);
+            }
+
+            if (showPb) {
+                if (showPk) lines.push(``);
+                lines.push(`*${mLabel} Porsi Besar:*`);
+                mSubs.forEach((sm) => {
+                    lines.push(`- ${sm}`);
+                });
+                lines.push(`*Kandungan Gizi ${mLabel} Porsi Besar:*`);
+                lines.push(`- Energi: ${mAkgPb.energi || 0} Kkal`);
+                lines.push(`- Protein: ${mAkgPb.protein || 0} gr`);
+                lines.push(`- Lemak: ${mAkgPb.lemak || 0} gr`);
+                lines.push(`- Karbohidrat: ${mAkgPb.karbohidrat || 0} gr`);
+                lines.push(`- Serat: ${mAkgPb.serat || 0} gr`);
+            }
+
+            // Varian Alergi Khusus untuk Menu Ini
+            const menuAllergies = buildVarianAlergiForSource(
+                mv.sub_menu_alergi || {},
+                (props.workOrder?.items || []).filter((it) => (it.menu_key || "menu_1") === mKey),
+                mv.akg_alergi || props.workOrder?.akg_alergi || {},
+                mSubs,
+            );
+            if (menuAllergies.length > 0) {
+                menuAllergies.forEach((al) => {
+                    lines.push(``);
+                    lines.push(`*Porsi Menu Alergi ${al.jenis} (${mLabel}):*`);
+                    if (al.hasPK) {
+                        lines.push(`*${mLabel} Alergi ${al.jenis} Porsi Kecil:*`);
+                        al.menuList.forEach((sm) => {
+                            lines.push(`- ${sm}`);
+                        });
+                        lines.push(`*Kandungan Gizi ${mLabel} Alergi ${al.jenis} Porsi Kecil:*`);
+                        lines.push(`- Energi: ${al.akgPK.energi || 0} Kkal`);
+                        lines.push(`- Protein: ${al.akgPK.protein || 0} gr`);
+                        lines.push(`- Lemak: ${al.akgPK.lemak || 0} gr`);
+                        lines.push(`- Karbohidrat: ${al.akgPK.karbohidrat || 0} gr`);
+                        lines.push(`- Serat: ${al.akgPK.serat || 0} gr`);
+                    }
+                    if (al.hasPB) {
+                        if (al.hasPK) lines.push(``);
+                        lines.push(`*${mLabel} Alergi ${al.jenis} Porsi Besar:*`);
+                        al.menuList.forEach((sm) => {
+                            lines.push(`- ${sm}`);
+                        });
+                        lines.push(`*Kandungan Gizi ${mLabel} Alergi ${al.jenis} Porsi Besar:*`);
+                        lines.push(`- Energi: ${al.akgPB.energi || 0} Kkal`);
+                        lines.push(`- Protein: ${al.akgPB.protein || 0} gr`);
+                        lines.push(`- Lemak: ${al.akgPB.lemak || 0} gr`);
+                        lines.push(`- Karbohidrat: ${al.akgPB.karbohidrat || 0} gr`);
+                        lines.push(`- Serat: ${al.akgPB.serat || 0} gr`);
+                    }
+                });
+            }
+        });
+    } else if (hasNormalPK.value || hasNormalPB.value) {
         lines.push(`*Porsi Menu Normal*`);
 
         if (hasNormalPK.value) {
@@ -1429,8 +1590,8 @@ const defaultNarasiText = computed(() => {
         }
     }
 
-    // Porsi Menu Alergi Jika Ada
-    if (varianAlergiList.value.length > 0) {
+    // Porsi Menu Alergi Jika Ada (hanya untuk mode 1 menu; untuk >1 menu sudah dijabarkan di masing-masing menu)
+    if (woMenusList.value.length <= 1 && varianAlergiList.value.length > 0) {
         varianAlergiList.value.forEach((al) => {
             if (
                 hasNormalPK.value ||
@@ -3210,128 +3371,146 @@ function scrollToDokumentasiSection() {
                         </div>
                     </div>
 
+                    <!-- Menu Normal (Dipisah per menu bila > 1 menu) -->
                     <div
-                        v-if="hasNormalPK || hasNormalPB"
-                        :class="[
-                            'grid gap-4',
-                            hasNormalPK && hasNormalPB
-                                ? 'grid-cols-1 md:grid-cols-2'
-                                : 'grid-cols-1',
-                        ]"
+                        v-for="(nm, nmIdx) in normalMenusPerMenu"
+                        :key="nm.menuKey || nmIdx"
+                        class="space-y-2.5"
                     >
-                        <!-- Menu Normal PK -->
                         <div
-                            v-if="hasNormalPK"
-                            class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+                            v-if="normalMenusPerMenu.length > 1"
+                            class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200/80"
                         >
-                            <span
-                                class="text-xs font-black text-slate-900 block"
-                            >
-                                Porsi Kecil (PK)
+                            <span class="text-xs font-black text-blue-950">
+                                {{ nm.label }}: {{ nm.namaMenu }}
                             </span>
-                            <div class="space-y-1 text-xs text-slate-700">
-                                <div
-                                    v-for="(sm, idx) in subMenuNormalList"
-                                    :key="idx"
-                                    class="flex items-center gap-1.5"
-                                >
-                                    <span
-                                        class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
-                                    ></span>
-                                    <span>{{ sm }}</span>
-                                </div>
-                            </div>
-                            <div
-                                class="pt-2 border-t border-slate-200 text-[11px] text-slate-600 grid grid-cols-3 sm:grid-cols-5 gap-1.5 font-medium"
-                            >
-                                <span
-                                    >Energi:
-                                    <strong
-                                        >{{ akgPK.energi || 0 }} Kkal</strong
-                                    ></span
-                                >
-                                <span
-                                    >Protein:
-                                    <strong
-                                        >{{ akgPK.protein || 0 }}g</strong
-                                    ></span
-                                >
-                                <span
-                                    >Lemak:
-                                    <strong
-                                        >{{ akgPK.lemak || 0 }}g</strong
-                                    ></span
-                                >
-                                <span
-                                    >Karbo:
-                                    <strong
-                                        >{{ akgPK.karbohidrat || 0 }}g</strong
-                                    ></span
-                                >
-                                <span
-                                    >Serat:
-                                    <strong
-                                        >{{ akgPK.serat || 0 }}g</strong
-                                    ></span
-                                >
-                            </div>
+                            <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-white border border-blue-200 text-blue-700">
+                                Menu Normal
+                            </span>
                         </div>
-
-                        <!-- Menu Normal PB -->
                         <div
-                            v-if="hasNormalPB"
-                            class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+                            v-if="nm.hasPK || nm.hasPB"
+                            :class="[
+                                'grid gap-4',
+                                nm.hasPK && nm.hasPB
+                                    ? 'grid-cols-1 md:grid-cols-2'
+                                    : 'grid-cols-1',
+                            ]"
                         >
-                            <span
-                                class="text-xs font-black text-slate-900 block"
+                            <!-- Menu Normal PK -->
+                            <div
+                                v-if="nm.hasPK"
+                                class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
                             >
-                                Porsi Besar (PB)
-                            </span>
-                            <div class="space-y-1 text-xs text-slate-700">
+                                <span
+                                    class="text-xs font-black text-slate-900 block"
+                                >
+                                    Porsi Kecil (PK)
+                                </span>
+                                <div class="space-y-1 text-xs text-slate-700">
+                                    <div
+                                        v-for="(sm, idx) in nm.subMenus"
+                                        :key="idx"
+                                        class="flex items-center gap-1.5"
+                                    >
+                                        <span
+                                            class="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                                        ></span>
+                                        <span>{{ sm }}</span>
+                                    </div>
+                                </div>
                                 <div
-                                    v-for="(sm, idx) in subMenuNormalList"
-                                    :key="idx"
-                                    class="flex items-center gap-1.5"
+                                    class="pt-2 border-t border-slate-200 text-[11px] text-slate-600 grid grid-cols-3 sm:grid-cols-5 gap-1.5 font-medium"
                                 >
                                     <span
-                                        class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"
-                                    ></span>
-                                    <span>{{ sm }}</span>
+                                        >Energi:
+                                        <strong
+                                            >{{ nm.akgPK.energi || 0 }} Kkal</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Protein:
+                                        <strong
+                                            >{{ nm.akgPK.protein || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Lemak:
+                                        <strong
+                                            >{{ nm.akgPK.lemak || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Karbo:
+                                        <strong
+                                            >{{ nm.akgPK.karbohidrat || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Serat:
+                                        <strong
+                                            >{{ nm.akgPK.serat || 0 }}g</strong
+                                        ></span
+                                    >
                                 </div>
                             </div>
+
+                            <!-- Menu Normal PB -->
                             <div
-                                class="pt-2 border-t border-slate-200 text-[11px] text-slate-600 grid grid-cols-3 sm:grid-cols-5 gap-1.5 font-medium"
+                                v-if="nm.hasPB"
+                                class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
                             >
                                 <span
-                                    >Energi:
-                                    <strong
-                                        >{{ akgPB.energi || 0 }} Kkal</strong
-                                    ></span
+                                    class="text-xs font-black text-slate-900 block"
                                 >
-                                <span
-                                    >Protein:
-                                    <strong
-                                        >{{ akgPB.protein || 0 }}g</strong
-                                    ></span
+                                    Porsi Besar (PB)
+                                </span>
+                                <div class="space-y-1 text-xs text-slate-700">
+                                    <div
+                                        v-for="(sm, idx) in nm.subMenus"
+                                        :key="idx"
+                                        class="flex items-center gap-1.5"
+                                    >
+                                        <span
+                                            class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"
+                                        ></span>
+                                        <span>{{ sm }}</span>
+                                    </div>
+                                </div>
+                                <div
+                                    class="pt-2 border-t border-slate-200 text-[11px] text-slate-600 grid grid-cols-3 sm:grid-cols-5 gap-1.5 font-medium"
                                 >
-                                <span
-                                    >Lemak:
-                                    <strong
-                                        >{{ akgPB.lemak || 0 }}g</strong
-                                    ></span
-                                >
-                                <span
-                                    >Karbo:
-                                    <strong
-                                        >{{ akgPB.karbohidrat || 0 }}g</strong
-                                    ></span
-                                >
-                                <span
-                                    >Serat:
-                                    <strong
-                                        >{{ akgPB.serat || 0 }}g</strong
-                                    ></span
-                                >
+                                    <span
+                                        >Energi:
+                                        <strong
+                                            >{{ nm.akgPB.energi || 0 }} Kkal</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Protein:
+                                        <strong
+                                            >{{ nm.akgPB.protein || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Lemak:
+                                        <strong
+                                            >{{ nm.akgPB.lemak || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Karbo:
+                                        <strong
+                                            >{{ nm.akgPB.karbohidrat || 0 }}g</strong
+                                        ></span
+                                    >
+                                    <span
+                                        >Serat:
+                                        <strong
+                                            >{{ nm.akgPB.serat || 0 }}g</strong
+                                        ></span
+                                    >
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -3371,12 +3550,12 @@ function scrollToDokumentasiSection() {
                         </div>
 
                         <div
-                            v-for="al in varianAlergiList"
-                            :key="al.jenis"
+                            v-for="(al, aIdx) in varianAlergiList"
+                            :key="`${al.menuKey || 'm'}_${al.jenis}_${aIdx}`"
                             class="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-3"
                         >
                             <div
-                                class="flex items-center justify-between border-b border-amber-200/60 pb-2"
+                                class="flex items-center justify-between border-b border-amber-200/60 pb-2 gap-2 flex-wrap"
                             >
                                 <span
                                     class="text-xs font-black text-amber-950 flex items-center gap-1.5"
@@ -3384,7 +3563,12 @@ function scrollToDokumentasiSection() {
                                     <ShieldAlert
                                         class="w-4 h-4 text-amber-600"
                                     />
-                                    <span>Porsi Menu {{ al.jenis }}</span>
+                                    <span>
+                                        Porsi Menu {{ al.jenis }}
+                                        <template v-if="al.menuLabel">
+                                            ({{ al.menuLabel }}<template v-if="al.menuNama">: {{ al.menuNama }}</template>)
+                                        </template>
+                                    </span>
                                 </span>
                                 <span
                                     class="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-white border border-amber-200 text-amber-800"

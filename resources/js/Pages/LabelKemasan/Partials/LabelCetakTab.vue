@@ -115,7 +115,7 @@ const todayStr = getTodayDateString();
 const labelMode = ref("auto");
 
 // Pilihan Template Desain Label: 'template-01' (Grafis Modern) | 'template-02' (Standar Excel / Teks Murni)
-const selectedTemplateId = ref("template-01");
+const selectedTemplateId = ref("template-02");
 
 // Default Kustomisasi Warna Template 02: Langsung Tanpa Warna (#ffffff)
 const defaultTemplate02Colors = {
@@ -471,6 +471,30 @@ const giziDataAlergi = ref({
 
 // Filter Cetak / Download: 'semua' | 'normal' | 'alergi' (Default: semua porsi agar label normal & alergi ikut terunduh lengkap)
 const filterCetakTipe = ref("semua");
+const selectedMenuFilter = ref("all");
+const woMenusList = computed(() => {
+    const wo = activeWorkOrder.value;
+    if (!wo) return [];
+    if (Array.isArray(wo.menus) && wo.menus.length > 0) return wo.menus;
+    if (wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)) {
+        return wo.catatan.menus;
+    }
+    return [];
+});
+
+watch(selectedWoId, () => {
+    selectedMenuFilter.value = "all";
+});
+
+watch(selectedMenuFilter, (mk) => {
+    if (mk === "all" || woMenusList.value.length <= 1) return;
+    const mv = woMenusList.value.find((m) => (m.menu_key || "menu_1") === mk);
+    if (!mv) return;
+    if (Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0) {
+        menuItems.value = mv.sub_menus.filter(Boolean);
+    }
+    giziData.value = getGiziDataForKelompok({ menu_key: mk });
+});
 
 // Konfigurasi per-alergi untuk Mode Otomatis (Work Order)
 const autoAllergyConfigs = ref({});
@@ -773,6 +797,41 @@ function getInitialGroupAllergyPorsi(jenis) {
         }
     }
     return count;
+}
+
+// Helper Multi-Menu per KPM untuk Label Kemasan
+function getWoMenuVariantForKelompok(k) {
+    const wo = activeWorkOrder.value;
+    if (!wo || !Array.isArray(wo.menus) || wo.menus.length <= 1) return null;
+    const key = k?.menu_key || "menu_1";
+    return wo.menus.find((m) => (m.menu_key || "menu_1") === key) || wo.menus[0] || null;
+}
+
+function getMenuItemsForKelompok(k) {
+    const variant = getWoMenuVariantForKelompok(k);
+    if (variant && Array.isArray(variant.sub_menus) && variant.sub_menus.filter(Boolean).length > 0) {
+        return variant.sub_menus.filter(Boolean);
+    }
+    return [...menuItems.value];
+}
+
+function getGiziDataForKelompok(k) {
+    const variant = getWoMenuVariantForKelompok(k);
+    if (!variant) return { ...giziData.value };
+    const pb = variant.akg_pb || {};
+    const pk = variant.akg_pk || {};
+    return {
+        energi_pb: String(pb.energi ?? pb.energy ?? giziData.value?.energi_pb ?? "624"),
+        prot_pb: String(pb.protein ?? pb.prot ?? giziData.value?.prot_pb ?? "25.2"),
+        lmk_pb: String(pb.lemak ?? pb.lmk ?? giziData.value?.lmk_pb ?? "17.7"),
+        karbo_pb: String(pb.karbohidrat ?? pb.karbo ?? giziData.value?.karbo_pb ?? "69.6"),
+        serat_pb: String(pb.serat ?? giziData.value?.serat_pb ?? "3.8"),
+        energi_pk: String(pk.energi ?? pk.energy ?? giziData.value?.energi_pk ?? "384.2"),
+        prot_pk: String(pk.protein ?? pk.prot ?? giziData.value?.prot_pk ?? "21.4"),
+        lmk_pk: String(pk.lemak ?? pk.lmk ?? giziData.value?.lmk_pk ?? "14.2"),
+        karbo_pk: String(pk.karbohidrat ?? pk.karbo ?? giziData.value?.karbo_pk ?? "45.7"),
+        serat_pk: String(pk.serat ?? giziData.value?.serat_pk ?? "2.6"),
+    };
 }
 
 // Pastikan konfigurasi manual ada untuk jenis alergi tertentu
@@ -1386,6 +1445,30 @@ function getKelompokNormalBaseCount(k) {
     return Math.max(0, totalPm - totalAlergi);
 }
 
+function getKelompokPmForMenuFilter(k) {
+    const fullPm =
+        Number(k.total_penerima) ||
+        (Number(k.total_porsi_kecil) || 0) + (Number(k.total_porsi_besar) || 0);
+    if (selectedMenuFilter.value === "all" || woMenusList.value.length <= 1) {
+        return fullPm;
+    }
+    const targetMk = selectedMenuFilter.value;
+    const rincian = Array.isArray(k.rincian) ? k.rincian.filter((r) => r.is_menerima !== false) : [];
+    if (rincian.length > 0) {
+        return rincian
+            .filter((r) => (r.menu_key || k.menu_key || "menu_1") === targetMk)
+            .reduce(
+                (s, r) =>
+                    s +
+                    ((Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0) ||
+                        Number(r.total) ||
+                        0),
+                0,
+            );
+    }
+    return (k.menu_key || "menu_1") === targetMk ? fullPm : 0;
+}
+
 // Hitung Breakdown Porsi Normal vs Alergi
 const totalPorsiAlergiBase = computed(() => {
     if (labelMode.value === "manual") {
@@ -1404,6 +1487,14 @@ const totalPorsiAlergiBase = computed(() => {
 
     let sum = 0;
     for (const k of printableKelompokList.value) {
+        const fullPm =
+            Number(k.total_penerima) ||
+            (Number(k.total_porsi_kecil) || 0) + (Number(k.total_porsi_besar) || 0);
+        const menuPm = getKelompokPmForMenuFilter(k);
+        if (menuPm <= 0) continue;
+        const ratio = fullPm > 0 ? menuPm / fullPm : 1;
+
+        let kAlergi = 0;
         const details = k.detail_alergi || k.keterangan_alergi || [];
         if (Array.isArray(details)) {
             for (const d of details) {
@@ -1415,7 +1506,7 @@ const totalPorsiAlergiBase = computed(() => {
                     ) {
                         continue;
                     }
-                    sum +=
+                    kAlergi +=
                         (Number(d.porsi_kecil) || 0) +
                         (Number(d.porsi_besar) || 0) +
                         (Number(d.jumlah) || 0);
@@ -1427,10 +1518,11 @@ const totalPorsiAlergiBase = computed(() => {
                     ) {
                         continue;
                     }
-                    sum += 1;
+                    kAlergi += 1;
                 }
             }
         }
+        sum += Math.round(kAlergi * ratio);
     }
     return sum;
 });
@@ -1452,6 +1544,9 @@ const totalPorsiNormalBase = computed(() => {
         const pk = Number(k.total_porsi_kecil) || 0;
         const pb = Number(k.total_porsi_besar) || 0;
         const totalPm = Number(k.total_penerima) || pk + pb;
+        const menuPm = getKelompokPmForMenuFilter(k);
+        if (menuPm <= 0) continue;
+        const ratio = totalPm > 0 ? menuPm / totalPm : 1;
 
         let alergiInGroup = 0;
         const details = k.detail_alergi || k.keterangan_alergi || [];
@@ -1481,7 +1576,10 @@ const totalPorsiNormalBase = computed(() => {
                 }
             }
         }
-        sum += Math.max(0, totalPm - alergiInGroup);
+        sum += Math.max(0, menuPm - Math.round(alergiInGroup * ratio));
+    }
+    if (selectedMenuFilter.value !== "all" && woMenusList.value.length > 1) {
+        return sum;
     }
     return sum > 0
         ? sum
@@ -1521,28 +1619,36 @@ const porsiTambahanData = computed(() => {
         };
     }
     const pt = typeof raw === "string" ? JSON.parse(raw) : raw;
-    const organoleptik =
+    let organoleptik =
         Number(
             pt.organoleptik?.total ??
                 Number(pt.organoleptik?.pk || 0) +
                     Number(pt.organoleptik?.pb || 0),
         ) || 0;
-    const sampel =
+    let sampel =
         Number(
             pt.sampel?.total ??
                 Number(pt.sampel?.pk || 0) + Number(pt.sampel?.pb || 0),
         ) || 0;
-    const buffer =
+    let buffer =
         Number(
             pt.buffer?.total ??
                 Number(pt.buffer?.pk || 0) + Number(pt.buffer?.pb || 0),
         ) || 0;
-    const total =
-        Number(
-            pt.total ??
-                Number(pt.total_pk || 0) + Number(pt.total_pb || 0) ??
-                organoleptik + sampel + buffer,
-        ) || organoleptik + sampel + buffer;
+
+    if (selectedMenuFilter.value !== "all" && woMenusList.value.length > 1) {
+        const mv = woMenusList.value.find(
+            (m) => (m.menu_key || "menu_1") === selectedMenuFilter.value,
+        );
+        const totalWoPm = Number(wo.total_pm) || 0;
+        const mvPm = Number(mv?.total_pm) || 0;
+        const ratio = totalWoPm > 0 ? mvPm / totalWoPm : 0;
+        organoleptik = Math.round(organoleptik * ratio);
+        sampel = Math.round(sampel * ratio);
+        buffer = Math.round(buffer * ratio);
+    }
+
+    const total = organoleptik + sampel + buffer;
 
     return {
         organoleptik,
@@ -2506,15 +2612,11 @@ const previewScale = ref(1);
 const updatePreviewScale = () => {
     if (!previewContainerRef.value) return;
     const containerW = previewContainerRef.value.clientWidth;
-    const padding = containerW < 500 ? 24 : 40;
+    const padding = containerW < 500 ? 16 : 24;
     const availW = Math.max(100, containerW - padding);
     const nativeW = selectedTemplateId.value === "template-02" ? 440 : 555;
 
-    if (availW < nativeW) {
-        previewScale.value = Number((availW / nativeW).toFixed(4));
-    } else {
-        previewScale.value = 1;
-    }
+    previewScale.value = Number((availW / nativeW).toFixed(4));
 };
 
 const previewScalerStyle = computed(() => {
@@ -2523,16 +2625,10 @@ const previewScalerStyle = computed(() => {
     const nativeH = isTpl02 ? 305 : 370;
     const s = previewScale.value;
 
-    if (s >= 1) {
-        return {
-            width: `${nativeW}px`,
-            height: `${nativeH}px`,
-            flexShrink: 0,
-        };
-    }
-
     const scaledW = Math.round(nativeW * s);
     const scaledH = Math.round(nativeH * s);
+    const marginY = Math.round((scaledH - nativeH) / 2);
+    const marginX = Math.round((scaledW - nativeW) / 2);
 
     return {
         width: `${nativeW}px`,
@@ -2540,7 +2636,7 @@ const previewScalerStyle = computed(() => {
         transform: `scale(${s})`,
         transformOrigin: "center center",
         flexShrink: 0,
-        margin: `-${Math.round((nativeH - scaledH) / 2)}px -${Math.round((nativeW - scaledW) / 2)}px`,
+        margin: `${marginY}px ${marginX}px`,
     };
 });
 
@@ -2764,19 +2860,81 @@ const printableItems = computed(() => {
         const extraNormal = getExtraBufferForKelompok(k.id);
         const totalNormalCount = normalCount + extraNormal;
 
-        // 1. Simpan Label Porsi Normal kelompok ini
+        // 1. Simpan Label Porsi Normal kelompok ini (mendukung split & filter per menu)
+        const rincianArr = Array.isArray(k.rincian) ? k.rincian.filter((r) => r.is_menerima !== false) : [];
+        const menuBuckets = {};
+        rincianArr.forEach((r) => {
+            const mk = r.menu_key || k.menu_key || "menu_1";
+            const jml = (Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0) || Number(r.total) || 0;
+            if (jml > 0) {
+                menuBuckets[mk] = (menuBuckets[mk] || 0) + jml;
+            }
+        });
+        const allMenuEntries = Object.entries(menuBuckets);
+        const activeMenuFilter = selectedMenuFilter.value;
+        const hasAnyMenuMatch =
+            activeMenuFilter === "all" ||
+            (allMenuEntries.length > 0
+                ? allMenuEntries.some(([mk]) => mk === activeMenuFilter)
+                : (k.menu_key || "menu_1") === activeMenuFilter);
+
+        if (!hasAnyMenuMatch) {
+            continue;
+        }
+
+        const effectiveKelompokForSingleMenu =
+            activeMenuFilter !== "all"
+                ? { ...k, menu_key: activeMenuFilter }
+                : allMenuEntries.length === 1
+                  ? { ...k, menu_key: allMenuEntries[0][0] }
+                  : { ...k, menu_key: k.menu_key || "menu_1" };
+
         if (totalNormalCount > 0) {
-            if (tipeBatasKonsumsiAuto.value === "jam") {
+            const filteredEntries =
+                activeMenuFilter === "all"
+                    ? allMenuEntries
+                    : allMenuEntries.filter(([mk]) => mk === activeMenuFilter);
+            const totalBucketPm = allMenuEntries.reduce((s, [, c]) => s + c, 0);
+            const isFilteredOrSplit = allMenuEntries.length > 1 || (activeMenuFilter !== "all" && filteredEntries.length > 0);
+
+            if (isFilteredOrSplit && filteredEntries.length > 0) {
+                let allocatedMenu = 0;
+                filteredEntries.forEach(([mk, bucketPm], mIdx) => {
+                    const isLast = mIdx === filteredEntries.length - 1 && activeMenuFilter === "all";
+                    const countForMenu = isLast
+                        ? Math.max(0, totalNormalCount - allocatedMenu)
+                        : Math.round(totalNormalCount * (totalBucketPm > 0 ? bucketPm / totalBucketPm : 1 / allMenuEntries.length));
+                    allocatedMenu += countForMenu;
+                    if (countForMenu <= 0) return;
+                    const kForMenu = { ...k, menu_key: mk };
+                    const dist = getBatasMakanDistribution(k);
+                    const jam = dist[0]?.jam || getDefaultBatasMakan(k.nama_kelompok, "");
+                    normalList.push({
+                        kelompok: kForMenu,
+                        tipeLabel: "normal",
+                        jenisAlergi: "",
+                        tagAlergi: "",
+                        menuItems: getMenuItemsForKelompok(kForMenu),
+                        giziData: getGiziDataForKelompok(kForMenu),
+                        count: countForMenu,
+                        baseCount: countForMenu,
+                        extraCount: 0,
+                        jamExpired: tipeBatasKonsumsiAuto.value === "jam" ? jam : jamExpired.value,
+                        tampilkanJamExpired: tipeBatasKonsumsiAuto.value === "jam",
+                        waktuMaksimal: waktuMaksimal.value,
+                    });
+                });
+            } else if (tipeBatasKonsumsiAuto.value === "jam") {
                 const dist = getBatasMakanDistribution(k);
                 if (dist.length <= 1) {
                     const jam = dist[0]?.jam || getDefaultBatasMakan(k.nama_kelompok, "");
                     normalList.push({
-                        kelompok: k,
+                        kelompok: effectiveKelompokForSingleMenu,
                         tipeLabel: "normal",
                         jenisAlergi: "",
                         tagAlergi: "",
-                        menuItems: [...menuItems.value],
-                        giziData: { ...giziData.value },
+                        menuItems: getMenuItemsForKelompok(effectiveKelompokForSingleMenu),
+                        giziData: getGiziDataForKelompok(effectiveKelompokForSingleMenu),
                         count: totalNormalCount,
                         baseCount: normalCount,
                         extraCount: extraNormal,
@@ -2798,12 +2956,12 @@ const printableItems = computed(() => {
 
                         if (porsiThisJam > 0) {
                             normalList.push({
-                                kelompok: k,
+                                kelompok: effectiveKelompokForSingleMenu,
                                 tipeLabel: "normal",
                                 jenisAlergi: "",
                                 tagAlergi: "",
-                                menuItems: [...menuItems.value],
-                                giziData: { ...giziData.value },
+                                menuItems: getMenuItemsForKelompok(effectiveKelompokForSingleMenu),
+                                giziData: getGiziDataForKelompok(effectiveKelompokForSingleMenu),
                                 count: porsiThisJam,
                                 baseCount: porsiThisJam,
                                 extraCount: 0,
@@ -2816,12 +2974,12 @@ const printableItems = computed(() => {
                 }
             } else {
                 normalList.push({
-                    kelompok: k,
+                    kelompok: effectiveKelompokForSingleMenu,
                     tipeLabel: "normal",
                     jenisAlergi: "",
                     tagAlergi: "",
-                    menuItems: [...menuItems.value],
-                    giziData: { ...giziData.value },
+                    menuItems: getMenuItemsForKelompok(effectiveKelompokForSingleMenu),
+                    giziData: getGiziDataForKelompok(effectiveKelompokForSingleMenu),
                     count: totalNormalCount,
                     baseCount: normalCount,
                     extraCount: extraNormal,
@@ -2882,7 +3040,7 @@ const printableItems = computed(() => {
 
                     if (totalAlergiCount > 0) {
                         alergiList.push({
-                            kelompok: k,
+                            kelompok: effectiveKelompokForSingleMenu,
                             tipeLabel: "alergi",
                             jenisAlergi: ab.jenis,
                             tagAlergi: tagItem,
@@ -2908,6 +3066,10 @@ const printableItems = computed(() => {
         id: "unit-sppg-tambahan",
         nama_kelompok: namaSppg.value || "SPPG",
         kategori: "Internal SPPG",
+        menu_key:
+            selectedMenuFilter.value !== "all"
+                ? selectedMenuFilter.value
+                : woMenusList.value[0]?.menu_key || "menu_1",
     };
 
     const firstK = kelompokList[0];
@@ -3103,7 +3265,7 @@ const activeScopePorsiCount = computed(() => {
 // PDF Download State & Handlers
 const isDownloading = ref(false);
 const downloadType = ref("");
-const downloadFormatOption = ref("single");
+const downloadFormatOption = ref("a4");
 const customLabelCount = ref(activeScopePorsiCount.value || 9);
 
 // Auto-populate custom label count when active scope changes, but keep freely editable
@@ -3551,6 +3713,102 @@ const distinctWaktuList = computed(() => {
         .sort((a, b) => a.jam.localeCompare(b.jam));
 });
 
+const isMultiMenuMode = computed(
+    () => labelMode.value === "auto" && woMenusList.value.length > 1,
+);
+
+const isJamAutoMode = computed(
+    () => labelMode.value === "auto" && tipeBatasKonsumsiAuto.value === "jam",
+);
+
+function getMenuCodeFromKey(menuKey) {
+    if (!isMultiMenuMode.value || !menuKey || menuKey === "all") return "";
+    const idx = woMenusList.value.findIndex(
+        (m, i) => (m.menu_key || `menu_${i + 1}`) === menuKey,
+    );
+    if (idx >= 0) return `M${idx + 1}`;
+    const numMatch = String(menuKey).match(/(\d+)/);
+    return numMatch ? `M${numMatch[1]}` : "M1";
+}
+
+function getMenuDisplayNameFromKey(menuKey) {
+    if (!isMultiMenuMode.value || !menuKey || menuKey === "all") return "";
+    const idx = woMenusList.value.findIndex(
+        (m, i) => (m.menu_key || `menu_${i + 1}`) === menuKey,
+    );
+    const mv = idx >= 0 ? woMenusList.value[idx] : null;
+    const labelIdx = idx >= 0 ? idx + 1 : 1;
+    return mv?.nama_menu ? `Menu ${labelIdx}: ${mv.nama_menu}` : `Menu ${labelIdx}`;
+}
+
+// Daftar kategori download gabungan (Menu M1/M2/dst x Waktu Batas Makan)
+const downloadCategoriesList = computed(() => {
+    const map = new Map();
+    const multiMenu = isMultiMenuMode.value;
+    const jamMode = isJamAutoMode.value;
+
+    for (const item of printableItems.value) {
+        const mk = multiMenu ? (item.kelompok?.menu_key || "menu_1") : "all";
+        const jam = jamMode ? (item.jamExpired || "11:00") : "pesan";
+        const groupKey = `${mk}__${jam}`;
+
+        if (!map.has(groupKey)) {
+            map.set(groupKey, {
+                key: groupKey,
+                menuKey: mk,
+                menuCode: multiMenu ? getMenuCodeFromKey(mk) : "",
+                menuName: multiMenu ? getMenuDisplayNameFromKey(mk) : "",
+                jam: jamMode ? jam : null,
+                jamClean: jamMode ? jam.replace(":", "-") : "",
+                totalLabel: 0,
+                kelompokSet: new Set(),
+            });
+        }
+        const entry = map.get(groupKey);
+        const count = item.count && Number(item.count) > 0 ? Number(item.count) : 1;
+        entry.totalLabel += count;
+        if (item.kelompok?.nama_kelompok) {
+            entry.kelompokSet.add(item.kelompok.nama_kelompok);
+        }
+    }
+
+    return Array.from(map.values())
+        .map((e) => {
+            const itemsForGroup = expandedPrintableItemsA4.value.filter((it) => {
+                const matchMenu =
+                    !multiMenu || (it.kelompok?.menu_key || "menu_1") === e.menuKey;
+                const matchJam =
+                    !jamMode || (it.jamExpired || "11:00") === e.jam;
+                return matchMenu && matchJam;
+            });
+            const totalLembarA4 =
+                itemsForGroup.length > 0
+                    ? calculateA4TotalPages(itemsForGroup, itemsForGroup.length, 9)
+                    : 0;
+            return {
+                ...e,
+                totalLembarA4,
+                itemsForJam: itemsForGroup,
+                kelompokList: Array.from(e.kelompokSet),
+            };
+        })
+        .sort((a, b) => {
+            const menuCmp = (a.menuCode || "").localeCompare(b.menuCode || "", undefined, { numeric: true });
+            if (menuCmp !== 0) return menuCmp;
+            return (a.jam || "").localeCompare(b.jam || "");
+        });
+});
+
+const hasMultipleMenusInDownload = computed(() => {
+    const keys = new Set(downloadCategoriesList.value.map((c) => c.menuKey));
+    return isMultiMenuMode.value && keys.size > 1;
+});
+
+const hasMultipleWaktusInDownload = computed(() => {
+    const jams = new Set(downloadCategoriesList.value.map((c) => c.jam).filter(Boolean));
+    return isJamAutoMode.value && jams.size > 1;
+});
+
 const showWaktuDownloadModal = ref(false);
 const pendingDownloadFormat = ref("single");
 
@@ -3596,7 +3854,7 @@ function getModalSheetCountForWaktu(w) {
     return w.totalLembarA4;
 }
 
-function getPreviewFilenameForJam(jam) {
+function getPreviewFilenameForJam(jam, menuCode = "") {
     const selectedType = pendingDownloadFormat.value || downloadFormatOption.value || "single";
     const jenisCetak =
         selectedType === "single"
@@ -3621,46 +3879,65 @@ function getPreviewFilenameForJam(jam) {
         yyyyMmDd = `${y}${m}${day}`;
     }
     const idSppg = (props.unitSppg?.id_sppg || "IDSPPG").trim();
-    const jamClean = (jam || "11:00").replace(":", "-");
-    return `Label_${templateCode}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
+    const menuSegment = menuCode ? `_${menuCode}` : "";
+    if (isJamAutoMode.value && jam) {
+        const jamClean = jam.replace(":", "-");
+        return `Label_${templateCode}${menuSegment}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
+    }
+    return `Label_${templateCode}${menuSegment}_Pesan_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
 }
 
 const toast = useToast();
 
 function handleDownloadClick(format = null) {
     const selectedFormat = format || downloadFormatOption.value || "single";
-    // Jika mode Gunakan Waktu dan terdapat lebih dari 1 waktu pada daftar PM yang terpilih
-    if (
-        labelMode.value === "auto" &&
-        tipeBatasKonsumsiAuto.value === "jam" &&
-        distinctWaktuList.value.length > 1
-    ) {
+    // Buka modal pilihan jika terdapat lebih dari 1 kategori (multi-menu dan/atau multi-waktu)
+    if (downloadCategoriesList.value.length > 1) {
         pendingDownloadFormat.value = selectedFormat;
         showWaktuDownloadModal.value = true;
         return;
     }
 
-    // Jika hanya ada 1 waktu atau mode Gunakan Pesan, langsung unduh
-    const defaultJam = distinctWaktuList.value[0]?.jam || "11:00";
-    startDownload(selectedFormat, tipeBatasKonsumsiAuto.value === "jam" ? defaultJam : null);
+    const singleCat = downloadCategoriesList.value[0];
+    const defaultJam = singleCat?.jam || distinctWaktuList.value[0]?.jam || "11:00";
+    const defaultMenuKey =
+        singleCat?.menuKey && singleCat.menuKey !== "all"
+            ? singleCat.menuKey
+            : null;
+    startDownload(
+        selectedFormat,
+        isJamAutoMode.value ? defaultJam : null,
+        defaultMenuKey,
+    );
 }
 
-function downloadSpecificWaktu(jam) {
+function downloadSpecificCategory(cat) {
     showWaktuDownloadModal.value = false;
-    startDownload(pendingDownloadFormat.value, jam);
+    startDownload(
+        pendingDownloadFormat.value,
+        cat.jam || null,
+        cat.menuKey && cat.menuKey !== "all" ? cat.menuKey : null,
+    );
 }
 
 function downloadAllWaktuCombined() {
     showWaktuDownloadModal.value = false;
-    startDownload(pendingDownloadFormat.value, null);
+    startDownload(pendingDownloadFormat.value, null, null);
 }
 
-async function startDownload(type = null, targetJam = null) {
+async function startDownload(type = null, targetJam = null, targetMenuKey = null) {
     const selectedType = type || downloadFormatOption.value || "single";
     let baseItems =
         selectedType === "a4" || selectedType === "custom"
             ? expandedPrintableItemsA4.value
             : expandedPrintableItems.value;
+
+    // Filter berdasarkan target menu (M1/M2/M3) jika ditentukan
+    if (targetMenuKey && targetMenuKey !== "all" && isMultiMenuMode.value) {
+        baseItems = baseItems.filter(
+            (item) => (item.kelompok?.menu_key || "menu_1") === targetMenuKey,
+        );
+    }
 
     // Filter berdasarkan target jam jika ditentukan
     if (targetJam && tipeBatasKonsumsiAuto.value === "jam") {
@@ -3685,8 +3962,8 @@ async function startDownload(type = null, targetJam = null) {
 
     const logoSlotKey = selectedTemplateId.value === "template-02" ? "label_template_2" : "label_template_1";
     const logoDocTitle = selectedTemplateId.value === "template-02"
-        ? "Label Kemasan Makanan (Template 2)"
-        : "Label Kemasan Makanan (Template 1)";
+        ? "Label Kemasan Makanan (Template 1)"
+        : "Label Kemasan Makanan (Template 2)";
     const logoConfirmed = await confirmLogoWarningIfNeeded([logoSlotKey], logoDocTitle);
     if (!logoConfirmed) return;
 
@@ -3779,15 +4056,20 @@ async function startDownload(type = null, targetJam = null) {
         const templateCode = selectedTemplateId.value === "template-02" ? "T2" : "T1";
 
         // 5. Nama File PDF Standar Baru:
-        // Gunakan Waktu: Label_T1_Waktu_10-00_Tunggal_WO-YYYYMMDD_IDSPPG.pdf
-        // Gunakan Pesan: Label_T1_Pesan_Kustom_WO-YYYYMMDD_IDSPPG.pdf
+        // Gunakan Waktu: Label_T1_[M1_]Waktu_10-00_Tunggal_WO-YYYYMMDD_IDSPPG.pdf
+        // Gunakan Pesan: Label_T1_[M1_]Pesan_Kustom_WO-YYYYMMDD_IDSPPG.pdf
+        const menuCodeForFile =
+            targetMenuKey && isMultiMenuMode.value
+                ? getMenuCodeFromKey(targetMenuKey)
+                : "";
+        const menuSegment = menuCodeForFile ? `_${menuCodeForFile}` : "";
         let filename = "";
         if (tipeBatasKonsumsiAuto.value === "jam") {
             const jamVal = targetJam || itemsToPrint[0]?.jamExpired || "11:00";
             const jamClean = jamVal.replace(":", "-");
-            filename = `Label_${templateCode}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
+            filename = `Label_${templateCode}${menuSegment}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
         } else {
-            filename = `Label_${templateCode}_Pesan_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
+            filename = `Label_${templateCode}${menuSegment}_Pesan_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
         }
 
         const jamExpiredFinal =
@@ -3925,8 +4207,8 @@ async function startPrintDirect() {
     }
     const logoSlotKey = selectedTemplateId.value === "template-02" ? "label_template_2" : "label_template_1";
     const logoDocTitle = selectedTemplateId.value === "template-02"
-        ? "Cetak Label Kemasan (Template 2)"
-        : "Cetak Label Kemasan (Template 1)";
+        ? "Cetak Label Kemasan (Template 1)"
+        : "Cetak Label Kemasan (Template 2)";
     const logoConfirmed = await confirmLogoWarningIfNeeded([logoSlotKey], logoDocTitle);
     if (!logoConfirmed) return;
 
@@ -4106,11 +4388,11 @@ const showResetConfirmModal = ref(false);
                                 >
                                     <button
                                         type="button"
-                                        @click="selectedTemplateId = 'template-01'"
+                                        @click="selectedTemplateId = 'template-02'"
                                         :class="[
                                             'px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center',
-                                            selectedTemplateId === 'template-01'
-                                                ? 'bg-white text-blue-900 shadow-2xs font-extrabold ring-1 ring-blue-300'
+                                            selectedTemplateId === 'template-02'
+                                                ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
                                                 : 'text-slate-600 hover:text-slate-900',
                                         ]"
                                     >
@@ -4118,11 +4400,11 @@ const showResetConfirmModal = ref(false);
                                     </button>
                                     <button
                                         type="button"
-                                        @click="selectedTemplateId = 'template-02'"
+                                        @click="selectedTemplateId = 'template-01'"
                                         :class="[
                                             'px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center',
-                                            selectedTemplateId === 'template-02'
-                                                ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
+                                            selectedTemplateId === 'template-01'
+                                                ? 'bg-white text-blue-900 shadow-2xs font-extrabold ring-1 ring-blue-300'
                                                 : 'text-slate-600 hover:text-slate-900',
                                         ]"
                                     >
@@ -4134,6 +4416,25 @@ const showResetConfirmModal = ref(false);
 
                         <!-- Action Buttons -->
                         <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                            <!-- Filter Menu (jika WO memiliki > 1 menu) -->
+                            <select
+                                v-if="labelMode === 'auto' && woMenusList.length > 1"
+                                v-model="selectedMenuFilter"
+                                aria-label="Filter menu untuk label kemasan"
+                                class="w-full sm:w-auto max-w-full h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                            >
+                                <option value="all">
+                                    Semua Menu ({{ woMenusList.length }} Menu)
+                                </option>
+                                <option
+                                    v-for="(mv, mIdx) in woMenusList"
+                                    :key="mv.menu_key || mIdx"
+                                    :value="mv.menu_key || `menu_${mIdx + 1}`"
+                                >
+                                    {{ mv.label || `Menu ${mIdx + 1}` }}: {{ mv.nama_menu || '-' }}
+                                </option>
+                            </select>
+
                             <!-- Filter Cetak: Semua / PM / Normal / Alergi / Tambahan -->
 
                             <select
@@ -4223,14 +4524,14 @@ const showResetConfirmModal = ref(false);
                                     aria-label="Pilih format ukuran PDF label"
                                     class="w-full sm:w-auto max-w-full h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                                 >
-                                    <option value="single">
-                                        Label Tunggal
-                                    </option>
                                     <option value="a4">
-                                        Lembar A4 (9 Label)
+                                        Label Multi (Selembar 9 Label)
+                                    </option>
+                                    <option value="single">
+                                        Label Tunggal (Selembar 1 Label)
                                     </option>
                                     <option value="custom">
-                                        Kustom Jumlah (A4)
+                                        Kustom (Jumlah Label/Lembar)
                                     </option>
                                 </select>
 
@@ -4338,6 +4639,49 @@ const showResetConfirmModal = ref(false);
                                             }})
                                         </option>
                                     </select>
+                                </div>
+
+                                <!-- Pilihan Menu Spesifik (muncul otomatis jika WO > 1 menu) -->
+                                <div
+                                    v-if="labelMode === 'auto' && woMenusList.length > 1"
+                                    class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-bold text-slate-700">
+                                            Tampilkan &amp; Cetak Menu ({{ woMenusList.length }} Menu):
+                                        </span>
+                                        <span class="text-[10px] font-semibold text-slate-500">
+                                            Pilih untuk memisahkan label per menu
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                            type="button"
+                                            @click="selectedMenuFilter = 'all'"
+                                            :class="[
+                                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer',
+                                                selectedMenuFilter === 'all'
+                                                    ? 'bg-primary text-white border-primary shadow-2xs'
+                                                    : 'bg-white text-slate-700 border-slate-200 hover:border-primary/40',
+                                            ]"
+                                        >
+                                            Semua Menu
+                                        </button>
+                                        <button
+                                            v-for="(mv, mIdx) in woMenusList"
+                                            :key="mv.menu_key || mIdx"
+                                            type="button"
+                                            @click="selectedMenuFilter = mv.menu_key || `menu_${mIdx + 1}`"
+                                            :class="[
+                                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer',
+                                                selectedMenuFilter === (mv.menu_key || `menu_${mIdx + 1}`)
+                                                    ? 'bg-primary text-white border-primary shadow-2xs'
+                                                    : 'bg-white text-slate-700 border-slate-200 hover:border-primary/40',
+                                            ]"
+                                        >
+                                            {{ mv.label || `Menu ${mIdx + 1}` }}: {{ mv.nama_menu || '-' }}
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <!-- Pilihan Format Waktu Batas Makan (Gunakan Waktu dan Gunakan Pesan) -->
@@ -4648,7 +4992,7 @@ const showResetConfirmModal = ref(false);
                                     class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2"
                                 >
                                     <Palette class="h-4 w-4 text-blue-600 shrink-0" />
-                                    <span>Kustomisasi Warna Bagian (Template 01)</span>
+                                    <span>Kustomisasi Warna Bagian (Template 02)</span>
                                 </CardTitle>
                                 <p class="text-[11px] text-slate-500 mt-0.5">
                                     Secara bawaan tanpa warna (latar putih polos). Klik tombol <strong>Berikan Warna</strong> untuk menerapkan warna standar grafis BGN.
@@ -4780,7 +5124,7 @@ const showResetConfirmModal = ref(false);
                                     class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2"
                                 >
                                     <Palette class="h-4 w-4 text-indigo-600 shrink-0" />
-                                    <span>Kustomisasi Warna Bagian (Template 02)</span>
+                                    <span>Kustomisasi Warna Bagian (Template 01)</span>
                                 </CardTitle>
                                 <p class="text-[11px] text-slate-500 mt-0.5">
                                     Secara bawaan tanpa warna (latar putih polos). Klik tombol <strong>Berikan Warna</strong> untuk menerapkan warna standar BGN.
@@ -6275,12 +6619,6 @@ const showResetConfirmModal = ref(false);
                             </h3>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <template v-if="selectedTemplateId === 'template-02'">
-                                    <span
-                                        class="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md flex items-center gap-1"
-                                    >
-                                        <FileText class="h-3 w-3" />
-                                        <span>Template 02 (Excel)</span>
-                                    </span>
                                     <!-- Tombol Cepat Berikan / Hapus Warna di Header Preview -->
                                     <button
                                         type="button"
@@ -6298,13 +6636,7 @@ const showResetConfirmModal = ref(false);
                                     </button>
                                 </template>
                                 <template v-else>
-                                    <span
-                                        class="bg-blue-100 text-blue-800 border border-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md flex items-center gap-1"
-                                    >
-                                        <Layers class="h-3 w-3 text-blue-600" />
-                                        <span>Template 01 (Modern)</span>
-                                    </span>
-                                    <!-- Tombol Cepat Berikan / Hapus Warna di Header Preview (Template 01) -->
+                                    <!-- Tombol Cepat Berikan / Hapus Warna di Header Preview -->
                                     <button
                                         type="button"
                                         @click="isTemplate01Colored ? clearAllTemplate01Colors() : applyPresetWarnaTemplate01()"
@@ -6320,11 +6652,6 @@ const showResetConfirmModal = ref(false);
                                         <span>{{ isTemplate01Colored ? 'Warna Aktif (Klik utk Polos)' : 'Berikan Warna' }}</span>
                                     </button>
                                 </template>
-                                    <span
-                                        class="text-[11px] text-slate-600 font-medium whitespace-nowrap"
-                                    >
-                                        Stiker Kemasan
-                                    </span>
                             </div>
                         </div>
 
@@ -6589,7 +6916,7 @@ const showResetConfirmModal = ref(false);
                         <!-- Card Preview Container (Auto Responsive Scaler to maintain exact 1:1 layout on all devices) -->
                         <div
                             ref="previewContainerRef"
-                            class="p-3 sm:p-5 bg-slate-100/80 rounded-3xl border border-slate-200 flex items-center justify-center shadow-inner overflow-hidden min-h-[220px] sm:min-h-[350px]"
+                            class="p-2 sm:p-3 bg-slate-100/80 rounded-3xl border border-slate-200 flex items-center justify-center shadow-inner overflow-hidden"
                         >
                             <div
                                 :style="previewScalerStyle"
@@ -6683,10 +7010,24 @@ const showResetConfirmModal = ref(false);
                             </div>
                             <div>
                                 <h3 id="label-waktu-download-title" class="font-black text-sm text-slate-900 leading-tight">
-                                    Pilih Waktu Batas Makan
+                                    {{
+                                        hasMultipleMenusInDownload && hasMultipleWaktusInDownload
+                                            ? "Pilih Menu & Waktu Batas Makan"
+                                            : hasMultipleMenusInDownload
+                                              ? "Pilih Menu Label untuk Diunduh"
+                                              : "Pilih Waktu Batas Makan"
+                                    }}
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
-                                    Terdapat {{ distinctWaktuList.length }} waktu berbeda pada kelompok sasaran terpilih
+                                    <template v-if="hasMultipleMenusInDownload && hasMultipleWaktusInDownload">
+                                        Terdapat {{ downloadCategoriesList.length }} kategori ({{ woMenusList.length }} menu & beberapa waktu batas makan) pada kelompok terpilih
+                                    </template>
+                                    <template v-else-if="hasMultipleMenusInDownload">
+                                        Terdapat {{ woMenusList.length }} menu berbeda pada Work Order ini (file dipisah M1, M2, dst.)
+                                    </template>
+                                    <template v-else>
+                                        Terdapat {{ distinctWaktuList.length }} waktu berbeda pada kelompok sasaran terpilih
+                                    </template>
                                 </p>
                             </div>
                         </div>
@@ -6704,93 +7045,110 @@ const showResetConfirmModal = ref(false);
                     <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-950 space-y-1 shrink-0">
                         <p class="font-bold flex items-center gap-1.5">
                             <Layers class="h-3.5 w-3.5 text-amber-700" />
-                            <span>Silakan tentukan waktu yang ingin diunduh terlebih dahulu:</span>
+                            <span>
+                                {{
+                                    hasMultipleMenusInDownload
+                                        ? "Silakan pilih menu/kategori yang ingin diunduh terlebih dahulu:"
+                                        : "Silakan tentukan waktu yang ingin diunduh terlebih dahulu:"
+                                }}
+                            </span>
                         </p>
                         <p class="text-[11px] text-amber-800 leading-relaxed">
                             <template v-if="isPendingA4GridFormat">
                                 Format aktif: <strong>Lembar A4 (9 Label/Halaman)</strong>. Setiap 1 lembar A4 berisi maksimal 9 label, sehingga jumlah lembar PDF jauh lebih ringkas daripada total porsi.
                             </template>
                             <template v-else>
-                                File PDF akan otomatis dipisahkan dan diberi nama spesifik sesuai waktu batas makan yang Anda pilih.
+                                File PDF akan otomatis dipisahkan dan diberi nama spesifik sesuai kategori yang Anda pilih.
                             </template>
                         </p>
                     </div>
 
-                    <!-- List Pilihan Waktu -->
+                    <!-- List Pilihan Kategori (Menu x Waktu) -->
                     <div class="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
                         <div
-                            v-for="w in distinctWaktuList"
-                            :key="w.jam"
+                            v-for="cat in downloadCategoriesList"
+                            :key="cat.key"
                             class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-primary/50 transition-all space-y-2"
                         >
                             <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-700 text-white shadow-2xs flex items-center gap-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                        v-if="cat.menuCode"
+                                        class="px-2.5 py-1 rounded-xl text-xs font-black bg-blue-600 text-white shadow-2xs flex items-center gap-1"
+                                        :title="cat.menuName"
+                                    >
+                                        <span>{{ cat.menuCode }}</span>
+                                        <span class="font-semibold opacity-90 max-w-[160px] truncate">{{ cat.menuName.replace(/^Menu \d+:\s*/, '') }}</span>
+                                    </span>
+                                    <span
+                                        v-if="cat.jam"
+                                        class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-700 text-white shadow-2xs flex items-center gap-1"
+                                    >
                                         <Clock class="h-3.5 w-3.5" />
-                                        <span>Waktu {{ w.jam }} WITA</span>
+                                        <span>Waktu {{ cat.jam }} WITA</span>
                                     </span>
                                     <span v-if="isPendingA4GridFormat" class="text-xs font-extrabold text-slate-800">
-                                        {{ getModalSheetCountForWaktu(w) }} Lembar A4
+                                        {{ getModalSheetCountForWaktu(cat) }} Lembar A4
                                         <span class="text-[11px] font-semibold text-slate-600">
-                                            ({{ getModalLabelCountForWaktu(w) }} label &bull; 9/lembar)
+                                            ({{ getModalLabelCountForWaktu(cat) }} label &bull; 9/lembar)
                                         </span>
                                     </span>
                                     <span v-else class="text-xs font-extrabold text-slate-700">
-                                        {{ w.totalLabel }} Label
+                                        {{ cat.totalLabel }} Label
                                     </span>
                                 </div>
                                 <span class="text-[10.5px] font-bold text-slate-600">
-                                    {{ w.kelompokList.length }} Kelompok PM
+                                    {{ cat.kelompokList.length }} Kelompok PM
                                 </span>
                             </div>
 
-                            <!-- Daftar Kelompok PM untuk Waktu Ini -->
+                            <!-- Daftar Kelompok PM untuk Kategori Ini -->
                             <div class="text-[11px] text-slate-600 leading-snug">
                                 <span class="font-semibold text-slate-600">Kelompok:</span>
                                 <span class="ml-1 text-slate-700 font-medium">
-                                    {{ w.kelompokList.slice(0, 3).join(', ') }}{{ w.kelompokList.length > 3 ? ` +${w.kelompokList.length - 3} lainnya` : '' }}
+                                    {{ cat.kelompokList.slice(0, 3).join(', ') }}{{ cat.kelompokList.length > 3 ? ` +${cat.kelompokList.length - 3} lainnya` : '' }}
                                 </span>
                             </div>
 
                             <!-- Preview Nama File Sesuai Penamaan Baru -->
                             <div class="p-2 bg-slate-100/80 rounded-xl font-mono text-[10.5px] text-slate-700 flex items-center gap-1.5 truncate border border-slate-200/60">
                                 <FileText class="h-3 w-3 text-slate-600 shrink-0" />
-                                <span class="truncate" :title="getPreviewFilenameForJam(w.jam)">
-                                    {{ getPreviewFilenameForJam(w.jam) }}
+                                <span class="truncate" :title="getPreviewFilenameForJam(cat.jam, cat.menuCode)">
+                                    {{ getPreviewFilenameForJam(cat.jam, cat.menuCode) }}
                                 </span>
                             </div>
 
-                            <!-- Tombol Download Waktu Ini -->
+                            <!-- Tombol Download Kategori Ini -->
                             <Button
                                 type="button"
-                                @click="downloadSpecificWaktu(w.jam)"
+                                @click="downloadSpecificCategory(cat)"
                                 className="w-full min-h-9 h-auto py-2 px-3 bg-primary hover:bg-primary/90 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-normal text-center"
                             >
                                 <Download class="h-3.5 w-3.5" />
                                 <span v-if="isPendingA4GridFormat">
-                                    Download Waktu {{ w.jam }} ({{ getModalSheetCountForWaktu(w) }} Lembar A4)
+                                    Download {{ [cat.menuCode, cat.jam ? `Waktu ${cat.jam}` : ''].filter(Boolean).join(' • ') }} ({{ getModalSheetCountForWaktu(cat) }} Lembar A4)
                                 </span>
                                 <span v-else>
-                                    Download Waktu {{ w.jam }} ({{ w.totalLabel }} Label)
+                                    Download {{ [cat.menuCode, cat.jam ? `Waktu ${cat.jam}` : ''].filter(Boolean).join(' • ') }} ({{ cat.totalLabel }} Label)
                                 </span>
                             </Button>
                         </div>
                     </div>
 
-                    <!-- Pilihan Alternatif: Download Semua Waktu Sekaligus -->
+                    <!-- Pilihan Alternatif: Download Semua Sekaligus -->
                     <div class="pt-2.5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                         <Button
                             type="button"
                             variant="outline"
                             @click="downloadAllWaktuCombined()"
                             className="w-full sm:w-auto min-h-9 h-auto py-2 px-3 justify-center whitespace-normal text-center text-xs font-bold text-slate-700 border-slate-300 hover:bg-slate-100 rounded-xl cursor-pointer"
-                            title="Download seluruh label dari semua waktu batas makan sekaligus ke dalam satu file PDF"
+                            title="Download seluruh label dari semua kategori sekaligus ke dalam satu file PDF"
                         >
                             <span v-if="isPendingA4GridFormat">
-                                Download Semua Waktu ({{ totalCombinedLembarA4 }} Lembar A4)
+                                Download Semua ({{ totalCombinedLembarA4 }} Lembar A4)
                             </span>
                             <span v-else>
-                                Download Semua Waktu ({{ expandedPrintableItems.length }} Label)
+                                Download Semua ({{ expandedPrintableItems.length }} Label)
                             </span>
                         </Button>
                         <Button

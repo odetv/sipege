@@ -35,7 +35,7 @@ class SecurityHeadersMiddleware
         if (!$response->headers->has('Content-Security-Policy')) {
             $response->headers->set(
                 'Content-Security-Policy',
-                "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: blob: data:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
+                "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: blob: data:; frame-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"
             );
         }
 

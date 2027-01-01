@@ -2258,6 +2258,15 @@ class KeuanganController extends Controller
 
                             $subNama = $mWo->nama_sub_menu ?: ($po->workOrder ? ($po->workOrder->{$subKey} ?? null) : null);
                             $label = $keyMap[$subKey] ?? 'Sub Menu 1';
+                            if ($po->workOrder) {
+                                $woMenus = $po->workOrder->getNormalizedMenus();
+                                if (count($woMenus) > 1) {
+                                    $mKey = $mWo->menu_key ?? 'menu_1';
+                                    $matchedM = collect($woMenus)->firstWhere('menu_key', $mKey);
+                                    $menuBadge = $matchedM ? ($matchedM['label'] . ': ' . $matchedM['nama_menu']) : strtoupper($mKey);
+                                    $label = "{$menuBadge} • {$label}";
+                                }
+                            }
                             $isAlergiItem = $mWo->tipe_porsi === 'alergi';
 
                             $subMenusList[] = [

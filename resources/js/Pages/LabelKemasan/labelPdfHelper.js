@@ -1450,7 +1450,7 @@ export function drawTemplate02Card(doc, x, y, item = {}, globalConfig = {}) {
     doc.text("KONTAK PENGADUAN", x + 2, yR6 + 3.2);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(4.8);
+    doc.setFontSize(4.6);
     const sm = getSocialMediaTpl02(globalConfig.namaSppg);
     let contactLines = [
         globalConfig.kontakBaris1?.trim() || "Email: halo@bgn.go.id",
@@ -1458,10 +1458,17 @@ export function drawTemplate02Card(doc, x, y, item = {}, globalConfig = {}) {
         globalConfig.kontakBaris3?.trim() || sm.tiktok,
         globalConfig.kontakBaris4?.trim() || sm.fb,
     ];
-    let cY = yR6 + 6.4;
-    contactLines.forEach((cl) => {
-        doc.text(cl, x + 2, cY);
-        cY += 2.8;
+    const maxContactW = Math.max(10, wAB - 3.5);
+    const wrappedContactLines = contactLines.flatMap((cl) =>
+        doc.splitTextToSize(String(cl || ""), maxContactW),
+    );
+    const lineStep = wrappedContactLines.length > 4 ? 2.2 : 2.7;
+    let cY = yR6 + (wrappedContactLines.length > 4 ? 5.6 : 6.4);
+    wrappedContactLines.forEach((line) => {
+        if (cY <= yR6 + hR6_11 - 0.8) {
+            doc.text(line, x + 2, cY);
+        }
+        cY += lineStep;
     });
 
     // C6:E6: Header Tabel Gizi

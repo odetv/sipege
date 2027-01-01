@@ -145,17 +145,35 @@ export function buildWorkOrderFullExportData(wo) {
     const globalPemorsian  = parsedCatatan?.catatan_global?.pemorsian  || parsedCatatan?.global?.pemorsian || '';
     const catatanResep = parsedCatatan?.catatan_resep || (typeof rawCatatan === 'string' ? rawCatatan : '-');
 
-    // 1. Sub Menus & Rincian
+    // 1. Sub Menus & Rincian (termasuk multi-menu jika ada)
+    const rawMenus = (Array.isArray(wo.menus) && wo.menus.length > 0)
+        ? wo.menus
+        : (Array.isArray(raw.menus) && raw.menus.length > 0)
+            ? raw.menus
+            : (parsedCatatan && Array.isArray(parsedCatatan.menus) ? parsedCatatan.menus : []);
     const subMenuMap = {};
     const subMenusList = [];
-    const maxSub = Array.isArray(wo.sub_menus) ? Math.max(5, wo.sub_menus.length) : (Array.isArray(raw.sub_menus) ? Math.max(5, raw.sub_menus.length) : 5);
-    const sourceSubMenus = (Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0) ? wo.sub_menus : (Array.isArray(raw.sub_menus) ? raw.sub_menus : []);
-    for (let i = 1; i <= maxSub; i++) {
-        const key = `sub_menu_${i}`;
-        const val = sourceSubMenus[i - 1] || (wo.sub_menus && wo.sub_menus[i - 1]) || raw[key] || '';
-        if (val) {
-            subMenuMap[key] = val;
-            subMenusList.push({ key, label: `Sub Menu ${i}`, nama: val });
+    if (rawMenus.length > 1) {
+        rawMenus.forEach((mv, mIdx) => {
+            const labelPrefix = mv.label || `Menu ${mIdx + 1}`;
+            const smArr = Array.isArray(mv.sub_menus) ? mv.sub_menus : [];
+            smArr.forEach((val, sIdx) => {
+                if (!val) return;
+                const key = `${mv.menu_key || `menu_${mIdx + 1}`}__sub_menu_${sIdx + 1}`;
+                subMenuMap[key] = `[${labelPrefix}] ${val}`;
+                subMenusList.push({ key, label: `${labelPrefix} • Sub Menu ${sIdx + 1}`, nama: val });
+            });
+        });
+    } else {
+        const maxSub = Array.isArray(wo.sub_menus) ? Math.max(5, wo.sub_menus.length) : (Array.isArray(raw.sub_menus) ? Math.max(5, raw.sub_menus.length) : 5);
+        const sourceSubMenus = (Array.isArray(wo.sub_menus) && wo.sub_menus.length > 0) ? wo.sub_menus : (Array.isArray(raw.sub_menus) ? raw.sub_menus : []);
+        for (let i = 1; i <= maxSub; i++) {
+            const key = `sub_menu_${i}`;
+            const val = sourceSubMenus[i - 1] || (wo.sub_menus && wo.sub_menus[i - 1]) || raw[key] || '';
+            if (val) {
+                subMenuMap[key] = val;
+                subMenusList.push({ key, label: `Sub Menu ${i}`, nama: val });
+            }
         }
     }
     const items = wo.items || raw.items || [];
@@ -278,6 +296,8 @@ export function buildWorkOrderFullExportData(wo) {
         const detailAlergi = k.detail_alergi || k.keterangan_alergi || kelData.detail_alergi || kelData.keterangan_alergi || [];
         const item = {
             id: k.id,
+            menu_key: k.menu_key || 'menu_1',
+            menu_label: (rawMenus.find(m => (m.menu_key || 'menu_1') === (k.menu_key || 'menu_1'))?.label) || 'Menu 1',
             nama: k.nama_kelompok || kelData.nama_kelompok || kelData.nama || '-',
             kategori: k.kategori || kelData.kategori || '-',
             pk: Number(k.porsi_kecil !== undefined ? k.porsi_kecil : (kelData.total_porsi_kecil || 0)) || 0,
@@ -929,6 +949,159 @@ export function buildWorkOrderFullExportData(wo) {
 // -------------------------------------------------------------
 // 1. EXPORT WORK ORDER EXCEL (.XLSX) DENGAN EXCELJS
 // -------------------------------------------------------------
+export function expandWorkOrderPerMenu(wo) {
+    if (!wo) return [];
+    const raw = wo.raw || wo;
+    let parsedCatatan = wo.catatan || raw.catatan || null;
+    if (typeof parsedCatatan === "string") {
+        try {
+            parsedCatatan = JSON.parse(parsedCatatan);
+        } catch (e) {
+            parsedCatatan = null;
+        }
+    }
+    const menusArr =
+        Array.isArray(wo.menus) && wo.menus.length > 0
+            ? wo.menus
+            : Array.isArray(raw.menus) && raw.menus.length > 0
+              ? raw.menus
+              : parsedCatatan && Array.isArray(parsedCatatan.menus)
+                ? parsedCatatan.menus
+                : [];
+    if (menusArr.length <= 1) {
+        return [wo];
+    }
+
+    const allKelompoks = wo.kelompoks || raw.kelompoks || [];
+    const allItems = wo.items || raw.items || [];
+
+    return menusArr.map((mv, mIdx) => {
+        const mKey = mv.menu_key || `menu_${mIdx + 1}`;
+        const mLabel = mv.label || `Menu ${mIdx + 1}`;
+        const mName = mv.nama_menu || raw.nama_menu || wo.nama || "-";
+        const mSubs = Array.isArray(mv.sub_menus) ? mv.sub_menus : [];
+
+        const scopedKelompoks = [];
+        let calcPk = 0;
+        let calcPb = 0;
+        allKelompoks.forEach((k) => {
+            const isMenerima = k.is_menerima !== false && k.status_menerima !== false;
+            if (!isMenerima) return;
+            const rincian = Array.isArray(k.rincian) ? k.rincian : [];
+            if (rincian.length > 0) {
+                const activeRincian = rincian.filter((r) => r.is_menerima !== false);
+                const matchedRincian = activeRincian.filter(
+                    (r) => (r.menu_key || k.menu_key || "menu_1") === mKey,
+                );
+                if (matchedRincian.length === 0) return;
+                let kPk = 0;
+                let kPb = 0;
+                matchedRincian.forEach((r) => {
+                    const tot =
+                        Number(r.total ?? ((Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0))) || 0;
+                    if (r.jenis_porsi === "Porsi Kecil") kPk += tot;
+                    else kPb += tot;
+                });
+                calcPk += kPk;
+                calcPb += kPb;
+                const baseNama = k.nama_kelompok || k.kelompok?.nama_kelompok || k.nama || "Kelompok";
+                const isSplitAcrossMenus = matchedRincian.length < activeRincian.length;
+                const subSuffix = isSplitAcrossMenus
+                    ? matchedRincian.map((r) => r.sub_kategori).filter(Boolean).join(", ")
+                    : "";
+                const displayNama = subSuffix ? `${baseNama} (${subSuffix})` : baseNama;
+                scopedKelompoks.push({
+                    ...k,
+                    nama_kelompok: displayNama,
+                    ...(k.kelompok ? { kelompok: { ...k.kelompok, nama_kelompok: displayNama } } : {}),
+                    porsi_kecil: kPk,
+                    porsi_besar: kPb,
+                    total_porsi_kecil: kPk,
+                    total_porsi_besar: kPb,
+                    total_penerima: kPk + kPb,
+                    rincian: matchedRincian,
+                });
+            } else if ((k.menu_key || "menu_1") === mKey) {
+                const kPk = Number(k.porsi_kecil ?? k.total_porsi_kecil ?? 0) || 0;
+                const kPb = Number(k.porsi_besar ?? k.total_porsi_besar ?? 0) || 0;
+                calcPk += kPk;
+                calcPb += kPb;
+                scopedKelompoks.push(k);
+            }
+        });
+
+        const scopedItems = allItems.filter((it) => (it.menu_key || "menu_1") === mKey);
+        const finalPk = mv.total_pk !== undefined ? Number(mv.total_pk) : calcPk;
+        const finalPb = mv.total_pb !== undefined ? Number(mv.total_pb) : calcPb;
+        const finalPm = mv.total_pm !== undefined ? Number(mv.total_pm) : finalPk + finalPb;
+
+        const clonedRaw = {
+            ...raw,
+            nama_menu: `${mLabel}: ${mName}`,
+            menus: [mv],
+            sub_menus: mSubs,
+            sub_menu_1: mSubs[0] || null,
+            sub_menu_2: mSubs[1] || null,
+            sub_menu_3: mSubs[2] || null,
+            sub_menu_4: mSubs[3] || null,
+            sub_menu_5: mSubs[4] || null,
+            sub_menu_alergi: mv.sub_menu_alergi || raw.sub_menu_alergi || {},
+            akg_pk: mv.akg_pk || raw.akg_pk || {},
+            akg_pb: mv.akg_pb || raw.akg_pb || {},
+            akg_alergi: mv.akg_alergi || raw.akg_alergi || {},
+            total_pk: finalPk,
+            total_pb: finalPb,
+            total_pm: finalPm,
+            porsi_pk: finalPk,
+            porsi_pb: finalPb,
+            total_porsi: finalPm,
+            food_cost_pk: mv.food_cost_pk ?? raw.food_cost_pk ?? 0,
+            food_cost_pb: mv.food_cost_pb ?? raw.food_cost_pb ?? 0,
+            total_anggaran_master: mv.total_anggaran ?? raw.total_anggaran_master ?? 0,
+            porsi_tambahan: mv.porsi_tambahan || raw.porsi_tambahan || null,
+            items: scopedItems,
+            kelompoks: scopedKelompoks,
+            _menu_variant_label: mLabel,
+        };
+
+        return {
+            ...wo,
+            nama: `${mLabel}: ${mName}`,
+            nama_menu: `${mLabel}: ${mName}`,
+            menus: [mv],
+            sub_menus: mSubs,
+            sub_menu_alergi: mv.sub_menu_alergi || wo.sub_menu_alergi || {},
+            akg_pk: mv.akg_pk || wo.akg_pk || {},
+            akg_pb: mv.akg_pb || wo.akg_pb || {},
+            akg_alergi: mv.akg_alergi || wo.akg_alergi || {},
+            energi_pk: mv.akg_pk?.energi ?? wo.energi_pk ?? 0,
+            protein_pk: mv.akg_pk?.protein ?? wo.protein_pk ?? 0,
+            lemak_pk: mv.akg_pk?.lemak ?? wo.lemak_pk ?? 0,
+            karbo_pk: mv.akg_pk?.karbohidrat ?? wo.karbo_pk ?? 0,
+            serat_pk: mv.akg_pk?.serat ?? wo.serat_pk ?? 0,
+            energi_pb: mv.akg_pb?.energi ?? wo.energi_pb ?? 0,
+            protein_pb: mv.akg_pb?.protein ?? wo.protein_pb ?? 0,
+            lemak_pb: mv.akg_pb?.lemak ?? wo.lemak_pb ?? 0,
+            karbo_pb: mv.akg_pb?.karbohidrat ?? wo.karbo_pb ?? 0,
+            serat_pb: mv.akg_pb?.serat ?? wo.serat_pb ?? 0,
+            porsi_pk: finalPk,
+            porsi_pb: finalPb,
+            total_porsi: finalPm,
+            total_pk: finalPk,
+            total_pb: finalPb,
+            total_pm: finalPm,
+            total_kelompok: scopedKelompoks.length,
+            cost_pk: mv.food_cost_pk ?? wo.cost_pk ?? 0,
+            cost_pb: mv.food_cost_pb ?? wo.cost_pb ?? 0,
+            total_anggaran: mv.total_anggaran ?? wo.total_anggaran ?? 0,
+            items: scopedItems,
+            kelompoks: scopedKelompoks,
+            raw: clonedRaw,
+            _menu_variant_label: mLabel,
+        };
+    });
+}
+
 export async function exportWorkOrderExcel(wo, options = {}) {
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order Excel");
     if (!confirmed) return false;
@@ -963,10 +1136,17 @@ export async function exportWorkOrderExcel(wo, options = {}) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }
 
-    const sheet = workbook.addWorksheet('Work Order', {
-        views: [{ showGridLines: true }],
+    const expandedMenus = expandWorkOrderPerMenu(wo);
+    expandedMenus.forEach((menuWo, idx) => {
+        const sheetName =
+            expandedMenus.length > 1
+                ? menuWo._menu_variant_label || `Menu ${idx + 1}`
+                : "Work Order";
+        const sheet = workbook.addWorksheet(sheetName, {
+            views: [{ showGridLines: true }],
+        });
+        appendWorkOrderToExcelSheet(workbook, sheet, menuWo, logoBgnId, logoYayasanId, options);
     });
-    appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId, logoYayasanId, options);
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -4490,7 +4670,10 @@ export async function exportWorkOrderPdf(wo, options = {}) {
         compress: true,
     });
 
-    appendWorkOrderToPdfDoc(doc, wo, kopLogos, true, options);
+    const expandedMenus = expandWorkOrderPerMenu(wo);
+    expandedMenus.forEach((menuWo, idx) => {
+        appendWorkOrderToPdfDoc(doc, menuWo, kopLogos, idx === 0, options);
+    });
     doc.save(filename);
 }
 

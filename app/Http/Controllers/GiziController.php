@@ -453,6 +453,9 @@ class GiziController extends Controller
             'catatan' => ['nullable'],
             'jadwal_operasional' => ['nullable', 'array'],
             'porsi_tambahan' => ['nullable', 'array'],
+            'akg_alergi' => ['nullable', 'array'],
+            'metode_wo' => ['nullable', 'string'],
+            'menus' => ['nullable', 'array'],
         ]);
 
         $targetId = $validated['id'] ?? ($request->route('id') ?? $request->input('uuid'));
@@ -522,7 +525,14 @@ class GiziController extends Controller
                     ->first();
             }
 
-            $subMenus = $validated['sub_menus'] ?? [];
+            $menusPayload = !empty($validated['menus']) && is_array($validated['menus'])
+                ? array_values(array_filter($validated['menus'], 'is_array'))
+                : [];
+            $primaryMenu = $menusPayload[0] ?? null;
+
+            $subMenus = !empty($primaryMenu['sub_menus']) && is_array($primaryMenu['sub_menus'])
+                ? array_values(array_filter($primaryMenu['sub_menus']))
+                : ($validated['sub_menus'] ?? []);
             if (empty($subMenus)) {
                 $subMenus = array_values(array_filter([
                     $validated['sub_menu_1'] ?? $validated['komponen_energi'] ?? null,
@@ -542,13 +552,21 @@ class GiziController extends Controller
             }
 
             $inputNamaMenu = !empty($validated['nama_menu']) ? trim($validated['nama_menu']) : null;
-            if (($inputNamaMenu === null || $inputNamaMenu === '' || $inputNamaMenu === $validated['nomor_wo']) && $workOrder && !empty($workOrder->nama_menu) && $workOrder->nama_menu !== $workOrder->nomor_wo) {
+            if (!empty($menusPayload)) {
+                $namaMenu = WorkOrder::summarizeMenuNames($menusPayload, $inputNamaMenu ?: $validated['nomor_wo']);
+            } elseif (($inputNamaMenu === null || $inputNamaMenu === '' || $inputNamaMenu === $validated['nomor_wo']) && $workOrder && !empty($workOrder->nama_menu) && $workOrder->nama_menu !== $workOrder->nomor_wo) {
                 $namaMenu = $workOrder->nama_menu;
             } else {
                 $namaMenu = !empty($inputNamaMenu) ? $inputNamaMenu : $validated['nomor_wo'];
             }
 
             $catatan = $validated['catatan'] ?? ($workOrder ? $workOrder->catatan : null);
+            if (is_string($catatan)) {
+                $decodedCatatan = json_decode($catatan, true);
+                if (is_array($decodedCatatan)) {
+                    $catatan = $decodedCatatan;
+                }
+            }
             if ($jadwalOperasional) {
                 if (is_array($catatan)) {
                     $catatan['jadwal_operasional'] = $jadwalOperasional;
@@ -556,6 +574,16 @@ class GiziController extends Controller
                     $catatan = ['jadwal_operasional' => $jadwalOperasional];
                 }
             }
+            if (!empty($menusPayload)) {
+                if (!is_array($catatan)) {
+                    $catatan = ['catatan_teks' => (string) $catatan];
+                }
+                $catatan['menus'] = $menusPayload;
+            }
+
+            $resolvedPorsiTambahan = !empty($menusPayload)
+                ? (WorkOrder::sumPorsiTambahanFromMenus($menusPayload) ?? ($validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null)))
+                : ($validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null));
 
             $woData = [
                 'nomor_wo' => $validated['nomor_wo'],
@@ -571,21 +599,26 @@ class GiziController extends Controller
                 'sub_menu_3' => $subMenus[2] ?? ($workOrder ? $workOrder->sub_menu_3 : null),
                 'sub_menu_4' => $subMenus[3] ?? ($workOrder ? $workOrder->sub_menu_4 : null),
                 'sub_menu_5' => $subMenus[4] ?? ($workOrder ? $workOrder->sub_menu_5 : null),
-                'sub_menu_alergi' => $validated['sub_menu_alergi'] ?? ($workOrder ? $workOrder->sub_menu_alergi : null),
+                'sub_menu_alergi' => $primaryMenu['sub_menu_alergi'] ?? $validated['sub_menu_alergi'] ?? ($workOrder ? $workOrder->sub_menu_alergi : null),
                 'total_pm' => $validated['total_pm'],
                 'total_pk' => $validated['total_pk'],
                 'total_pb' => $validated['total_pb'],
                 'total_alergi' => $validated['total_alergi'] ?? 0,
                 'total_kelompok' => $validated['total_kelompok'] ?? 0,
-                'akg_pk' => $validated['akg_pk'] ?? ($workOrder ? $workOrder->akg_pk : null),
-                'akg_pb' => $validated['akg_pb'] ?? ($workOrder ? $workOrder->akg_pb : null),
-                'food_cost_pk' => $validated['food_cost_pk'] ?? ($workOrder ? $workOrder->food_cost_pk : 0),
-                'food_cost_pb' => $validated['food_cost_pb'] ?? ($workOrder ? $workOrder->food_cost_pb : 0),
+                'akg_pk' => $primaryMenu['akg_pk'] ?? $validated['akg_pk'] ?? ($workOrder ? $workOrder->akg_pk : null),
+                'akg_pb' => $primaryMenu['akg_pb'] ?? $validated['akg_pb'] ?? ($workOrder ? $workOrder->akg_pb : null),
+                'akg_alergi' => $primaryMenu['akg_alergi'] ?? $validated['akg_alergi'] ?? ($workOrder ? $workOrder->akg_alergi : null),
+                'food_cost_pk' => $primaryMenu['food_cost_pk'] ?? $validated['food_cost_pk'] ?? ($workOrder ? $workOrder->food_cost_pk : 0),
+                'food_cost_pb' => $primaryMenu['food_cost_pb'] ?? $validated['food_cost_pb'] ?? ($workOrder ? $workOrder->food_cost_pb : 0),
                 'total_anggaran_master' => $validated['total_anggaran_master'] ?? ($workOrder ? $workOrder->total_anggaran_master : 0),
                 'catatan' => $catatan,
                 'jadwal_operasional' => $jadwalOperasional,
-                'porsi_tambahan' => $validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null),
+                'porsi_tambahan' => $resolvedPorsiTambahan,
             ];
+
+            if (\App\Support\SchemaCache::hasColumn('work_orders', 'menus') && !empty($menusPayload)) {
+                $woData['menus'] = $menusPayload;
+            }
 
             if ($workOrder) {
                 $workOrder->update($woData);
@@ -597,9 +630,10 @@ class GiziController extends Controller
 
             // Sync Items jika disediakan di request
             if (isset($validated['items'])) {
+                $hasItemMenuKey = \App\Support\SchemaCache::hasColumn('work_order_items', 'menu_key');
                 $workOrder->items()->delete();
                 foreach ($validated['items'] as $item) {
-                    $workOrder->items()->create([
+                    $itemRow = [
                         'sub_menu_key' => $item['sub_menu_key'] ?? null,
                         'sub_menu_block_id' => $item['sub_menu_block_id'] ?? null,
                         'nama_sub_menu' => $item['nama_sub_menu'] ?? null,
@@ -624,26 +658,35 @@ class GiziController extends Controller
                         'nutrisi_pk' => $item['nutrisiPK'] ?? null,
                         'nutrisi_pb' => $item['nutrisiPB'] ?? null,
                         'keterangan' => $item['keterangan'] ?? null,
-                    ]);
+                    ];
+                    if ($hasItemMenuKey) {
+                        $itemRow['menu_key'] = !empty($item['menu_key']) ? (string) $item['menu_key'] : 'menu_1';
+                    }
+                    $workOrder->items()->create($itemRow);
                 }
             }
 
             // Sync Kelompoks snapshot
             if (!empty($validated['kelompoks'])) {
+                $hasKelMenuKey = \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key');
                 $workOrder->kelompoks()->delete();
                 foreach ($validated['kelompoks'] as $kel) {
-                    $workOrder->kelompoks()->create([
+                    $kelRow = [
                         'kelompok_id' => $kel['kelompok_id'] ?? $kel['id'] ?? null,
                         'nama_kelompok' => $kel['nama_kelompok'] ?? 'Kelompok',
                         'kategori' => $kel['kategori'] ?? 'Sekolah',
                         'is_menerima' => $kel['is_menerima'] ?? true,
-                        'porsi_kecil' => $kel['total_porsi_kecil'] ?? 0,
-                        'porsi_besar' => $kel['total_porsi_besar'] ?? 0,
+                        'porsi_kecil' => $kel['total_porsi_kecil'] ?? $kel['porsi_kecil'] ?? 0,
+                        'porsi_besar' => $kel['total_porsi_besar'] ?? $kel['porsi_besar'] ?? 0,
                         'total_penerima' => $kel['total_penerima'] ?? 0,
                         'status_alergi' => $kel['status_alergi'] ?? null,
                         'rincian' => $kel['rincian'] ?? null,
                         'detail_alergi' => $kel['detail_alergi'] ?? null,
-                    ]);
+                    ];
+                    if ($hasKelMenuKey) {
+                        $kelRow['menu_key'] = !empty($kel['menu_key']) ? (string) $kel['menu_key'] : 'menu_1';
+                    }
+                    $workOrder->kelompoks()->create($kelRow);
                 }
             }
 
@@ -969,7 +1012,9 @@ class GiziController extends Controller
                 }
 
                 if ($needsWorkOrders) {
-                    $wkCols = 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
+                    $wkCols = \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key')
+                        ? 'kelompoks:id,work_order_id,kelompok_id,menu_key,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi'
+                        : 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
                     $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
                         ->with(['items', $wkCols, 'purchaseOrder.items'])
                         ->orderBy('tanggal_distribusi', 'desc')

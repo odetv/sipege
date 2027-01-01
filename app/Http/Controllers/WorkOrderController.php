@@ -43,8 +43,12 @@ class WorkOrderController extends Controller
         if ($unitSppg) {
             $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
+            $wkCols = \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key')
+                ? 'kelompoks:id,work_order_id,kelompok_id,menu_key,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi'
+                : 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
+
             $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi', 'items'])
+                ->with([$wkCols, 'items'])
                 ->orderBy('tanggal_distribusi', 'desc')
                 ->get();
 
@@ -101,7 +105,12 @@ class WorkOrderController extends Controller
                 $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
                 $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                    ->with(['kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi', 'items'])
+                    ->with([
+                        \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key')
+                            ? 'kelompoks:id,work_order_id,kelompok_id,menu_key,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi'
+                            : 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi',
+                        'items',
+                    ])
                     ->orderBy('tanggal_distribusi', 'desc')
                     ->get();
 
@@ -182,6 +191,7 @@ class WorkOrderController extends Controller
             'porsi_tambahan' => ['nullable', 'array'],
             'catatan' => ['nullable'],
             'kelompoks' => ['nullable', 'array'],
+            'menus' => ['nullable', 'array'],
         ]);
 
         $targetId = $validated['id'] ?? ($request->route('id') ?? $request->input('uuid'));
@@ -251,7 +261,14 @@ class WorkOrderController extends Controller
                     ->first();
             }
 
-            $subMenus = $validated['sub_menus'] ?? [];
+            $menusPayload = !empty($validated['menus']) && is_array($validated['menus'])
+                ? array_values(array_filter($validated['menus'], 'is_array'))
+                : [];
+            $primaryMenu = $menusPayload[0] ?? null;
+
+            $subMenus = !empty($primaryMenu['sub_menus']) && is_array($primaryMenu['sub_menus'])
+                ? array_values(array_filter($primaryMenu['sub_menus']))
+                : ($validated['sub_menus'] ?? []);
             if (empty($subMenus)) {
                 $subMenus = array_values(array_filter([
                     $validated['sub_menu_1'] ?? null,
@@ -275,15 +292,23 @@ class WorkOrderController extends Controller
                 $jadwalOperasional = $workOrder->jadwal_operasional;
             }
 
-            // Nama Menu: jika kosong atau sama dengan nomor WO tapi WO sudah punya nama menu asli, pertahankan nama lama
+            // Nama Menu: jika multi-menu gabungkan ringkasannya; jika kosong pertahankan nama lama
             $inputNamaMenu = !empty($validated['nama_menu']) ? trim($validated['nama_menu']) : null;
-            if (($inputNamaMenu === null || $inputNamaMenu === '' || $inputNamaMenu === $validated['nomor_wo']) && $workOrder && !empty($workOrder->nama_menu) && $workOrder->nama_menu !== $workOrder->nomor_wo) {
+            if (!empty($menusPayload)) {
+                $namaMenu = WorkOrder::summarizeMenuNames($menusPayload, $inputNamaMenu ?: $validated['nomor_wo']);
+            } elseif (($inputNamaMenu === null || $inputNamaMenu === '' || $inputNamaMenu === $validated['nomor_wo']) && $workOrder && !empty($workOrder->nama_menu) && $workOrder->nama_menu !== $workOrder->nomor_wo) {
                 $namaMenu = $workOrder->nama_menu;
             } else {
                 $namaMenu = !empty($inputNamaMenu) ? $inputNamaMenu : $validated['nomor_wo'];
             }
 
             $catatan = $validated['catatan'] ?? ($workOrder ? $workOrder->catatan : null);
+            if (is_string($catatan)) {
+                $decodedCatatan = json_decode($catatan, true);
+                if (is_array($decodedCatatan)) {
+                    $catatan = $decodedCatatan;
+                }
+            }
             if ($jadwalOperasional) {
                 if (is_array($catatan)) {
                     $catatan['jadwal_operasional'] = $jadwalOperasional;
@@ -291,6 +316,16 @@ class WorkOrderController extends Controller
                     $catatan = ['jadwal_operasional' => $jadwalOperasional];
                 }
             }
+            if (!empty($menusPayload)) {
+                if (!is_array($catatan)) {
+                    $catatan = ['catatan_teks' => (string) $catatan];
+                }
+                $catatan['menus'] = $menusPayload;
+            }
+
+            $resolvedPorsiTambahan = !empty($menusPayload)
+                ? (WorkOrder::sumPorsiTambahanFromMenus($menusPayload) ?? ($validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null)))
+                : ($validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null));
 
             $woData = [
                 'nomor_wo' => $validated['nomor_wo'],
@@ -307,23 +342,27 @@ class WorkOrderController extends Controller
                 'sub_menu_3' => $subMenus[2] ?? ($workOrder ? $workOrder->sub_menu_3 : null),
                 'sub_menu_4' => $subMenus[3] ?? ($workOrder ? $workOrder->sub_menu_4 : null),
                 'sub_menu_5' => $subMenus[4] ?? ($workOrder ? $workOrder->sub_menu_5 : null),
-                'sub_menu_alergi' => $validated['sub_menu_alergi'] ?? ($workOrder ? $workOrder->sub_menu_alergi : null),
+                'sub_menu_alergi' => $primaryMenu['sub_menu_alergi'] ?? $validated['sub_menu_alergi'] ?? ($workOrder ? $workOrder->sub_menu_alergi : null),
                 'jadwal_operasional' => $jadwalOperasional,
                 'total_pm' => $validated['total_pm'],
                 'total_pk' => $validated['total_pk'],
                 'total_pb' => $validated['total_pb'],
                 'total_alergi' => $validated['total_alergi'] ?? 0,
                 'total_kelompok' => $validated['total_kelompok'] ?? 0,
-                'akg_pk' => $validated['akg_pk'] ?? ($workOrder ? $workOrder->akg_pk : null),
-                'akg_pb' => $validated['akg_pb'] ?? ($workOrder ? $workOrder->akg_pb : null),
-                'akg_alergi' => $validated['akg_alergi'] ?? ($workOrder ? $workOrder->akg_alergi : null),
-                'food_cost_pk' => $validated['food_cost_pk'] ?? ($workOrder ? $workOrder->food_cost_pk : 0),
-                'food_cost_pb' => $validated['food_cost_pb'] ?? ($workOrder ? $workOrder->food_cost_pb : 0),
+                'akg_pk' => $primaryMenu['akg_pk'] ?? $validated['akg_pk'] ?? ($workOrder ? $workOrder->akg_pk : null),
+                'akg_pb' => $primaryMenu['akg_pb'] ?? $validated['akg_pb'] ?? ($workOrder ? $workOrder->akg_pb : null),
+                'akg_alergi' => $primaryMenu['akg_alergi'] ?? $validated['akg_alergi'] ?? ($workOrder ? $workOrder->akg_alergi : null),
+                'food_cost_pk' => $primaryMenu['food_cost_pk'] ?? $validated['food_cost_pk'] ?? ($workOrder ? $workOrder->food_cost_pk : 0),
+                'food_cost_pb' => $primaryMenu['food_cost_pb'] ?? $validated['food_cost_pb'] ?? ($workOrder ? $workOrder->food_cost_pb : 0),
                 'total_anggaran_master' => $validated['total_anggaran_master'] ?? ($workOrder ? $workOrder->total_anggaran_master : 0),
-                'porsi_tambahan' => $validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null),
+                'porsi_tambahan' => $resolvedPorsiTambahan,
                 'snapshot_pejabat' => MasterHistoryService::pejabatAsOf($unitSppg->id, $validated['tanggal_distribusi']),
                 'catatan' => $catatan,
             ];
+
+            if (\App\Support\SchemaCache::hasColumn('work_orders', 'menus') && !empty($menusPayload)) {
+                $woData['menus'] = $menusPayload;
+            }
 
             if ($workOrder) {
                 $workOrder->update($woData);
@@ -379,11 +418,12 @@ class WorkOrderController extends Controller
             }
 
             if (!empty($kelompoksInput)) {
+                $hasKelMenuKey = \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key');
                 $workOrder->kelompoks()->delete();
                 foreach ($kelompoksInput as $kel) {
                     $kelId = $kel['kelompok_id'] ?? $kel['id'] ?? null;
                     $kpmSnap = $kelId ? MasterHistoryService::kpmSnapshotOnDate($unitSppg->id, (int) $kelId, $validated['tanggal_distribusi']) : null;
-                    $workOrder->kelompoks()->create([
+                    $kelRow = [
                         'kelompok_id' => $kelId,
                         'nama_kelompok' => $kel['nama_kelompok'] ?? ($kpmSnap['nama_kelompok'] ?? 'Kelompok'),
                         'kategori' => $kel['kategori'] ?? ($kpmSnap['kategori'] ?? 'SD'),
@@ -395,7 +435,11 @@ class WorkOrderController extends Controller
                         'rincian' => $kel['rincian'] ?? ($kpmSnap['rincian'] ?? null),
                         'detail_alergi' => $kel['detail_alergi'] ?? $kel['keterangan_alergi'] ?? [],
                         'snapshot_kelompok' => $kpmSnap,
-                    ]);
+                    ];
+                    if ($hasKelMenuKey) {
+                        $kelRow['menu_key'] = !empty($kel['menu_key']) ? (string) $kel['menu_key'] : 'menu_1';
+                    }
+                    $workOrder->kelompoks()->create($kelRow);
                 }
             }
         });
@@ -471,29 +515,74 @@ class WorkOrderController extends Controller
             'porsi_tambahan' => ['nullable', 'array'],
             'catatan' => ['nullable'],
             'status' => ['nullable', 'string'],
+            'menus' => ['nullable', 'array'],
+            'kelompok_menu_map' => ['nullable', 'array'],
         ]);
 
-        $subMenus = $validated['sub_menus'] ?? $workOrder->sub_menus ?? [];
+        $menusPayload = !empty($validated['menus']) && is_array($validated['menus'])
+            ? array_values(array_filter($validated['menus'], 'is_array'))
+            : [];
+        $primaryMenu = $menusPayload[0] ?? null;
 
-        $workOrder->update([
-            'nama_menu' => $validated['nama_menu'],
+        $subMenus = !empty($primaryMenu['sub_menus']) && is_array($primaryMenu['sub_menus'])
+            ? array_values(array_filter($primaryMenu['sub_menus']))
+            : ($validated['sub_menus'] ?? $workOrder->sub_menus ?? []);
+
+        $resolvedNamaMenu = !empty($menusPayload)
+            ? WorkOrder::summarizeMenuNames($menusPayload, $validated['nama_menu'])
+            : $validated['nama_menu'];
+
+        $catatan = $validated['catatan'] ?? $workOrder->catatan;
+        if (is_string($catatan)) {
+            $decodedCatatan = json_decode($catatan, true);
+            if (is_array($decodedCatatan)) {
+                $catatan = $decodedCatatan;
+            }
+        }
+        if (!empty($menusPayload)) {
+            if (!is_array($catatan)) {
+                $catatan = ['catatan_teks' => (string) $catatan];
+            }
+            $catatan['menus'] = $menusPayload;
+        }
+
+        $resolvedPorsiTambahan = !empty($menusPayload)
+            ? (WorkOrder::sumPorsiTambahanFromMenus($menusPayload) ?? ($validated['porsi_tambahan'] ?? $workOrder->porsi_tambahan))
+            : ($validated['porsi_tambahan'] ?? $workOrder->porsi_tambahan);
+
+        $updatePayload = [
+            'nama_menu' => $resolvedNamaMenu,
             'sub_menus' => $subMenus,
             'sub_menu_1' => $subMenus[0] ?? $workOrder->sub_menu_1,
             'sub_menu_2' => $subMenus[1] ?? $workOrder->sub_menu_2,
             'sub_menu_3' => $subMenus[2] ?? $workOrder->sub_menu_3,
             'sub_menu_4' => $subMenus[3] ?? $workOrder->sub_menu_4,
             'sub_menu_5' => $subMenus[4] ?? $workOrder->sub_menu_5,
-            'sub_menu_alergi' => $validated['sub_menu_alergi'] ?? $workOrder->sub_menu_alergi,
+            'sub_menu_alergi' => $primaryMenu['sub_menu_alergi'] ?? $validated['sub_menu_alergi'] ?? $workOrder->sub_menu_alergi,
             'jadwal_operasional' => $validated['jadwal_operasional'] ?? $workOrder->jadwal_operasional,
-            'akg_pk' => $validated['akg_pk'] ?? $workOrder->akg_pk,
-            'akg_pb' => $validated['akg_pb'] ?? $workOrder->akg_pb,
-            'akg_alergi' => $validated['akg_alergi'] ?? $workOrder->akg_alergi,
-            'porsi_tambahan' => $validated['porsi_tambahan'] ?? $workOrder->porsi_tambahan,
-            'catatan' => $validated['catatan'] ?? $workOrder->catatan,
-            'status' => ($validated['status'] && $validated['status'] !== 'Draft') 
-                ? $validated['status'] 
+            'akg_pk' => $primaryMenu['akg_pk'] ?? $validated['akg_pk'] ?? $workOrder->akg_pk,
+            'akg_pb' => $primaryMenu['akg_pb'] ?? $validated['akg_pb'] ?? $workOrder->akg_pb,
+            'akg_alergi' => $primaryMenu['akg_alergi'] ?? $validated['akg_alergi'] ?? $workOrder->akg_alergi,
+            'porsi_tambahan' => $resolvedPorsiTambahan,
+            'catatan' => $catatan,
+            'status' => ($validated['status'] && $validated['status'] !== 'Draft')
+                ? $validated['status']
                 : ($workOrder->metode_wo === 'manual' ? 'Siap Produksi' : ($validated['status'] ?? $workOrder->status)),
-        ]);
+        ];
+
+        if (\App\Support\SchemaCache::hasColumn('work_orders', 'menus') && !empty($menusPayload)) {
+            $updatePayload['menus'] = $menusPayload;
+        }
+
+        $workOrder->update($updatePayload);
+
+        if (!empty($validated['kelompok_menu_map']) && is_array($validated['kelompok_menu_map']) && \App\Support\SchemaCache::hasColumn('work_order_kelompoks', 'menu_key')) {
+            foreach ($validated['kelompok_menu_map'] as $woKelId => $mKey) {
+                if (is_numeric($woKelId) && is_string($mKey) && trim($mKey) !== '') {
+                    $workOrder->kelompoks()->where('id', (int) $woKelId)->update(['menu_key' => trim($mKey)]);
+                }
+            }
+        }
 
         return back()->with('success', 'Data Manual Work Order berhasil diperbarui.');
     }

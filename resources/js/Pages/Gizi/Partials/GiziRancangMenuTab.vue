@@ -1064,6 +1064,252 @@ const woNo = computed({
     },
 });
 const namaMenuAktif = ref("");
+const activeMenuKey = ref("menu_1");
+const menuVariants = ref([
+    {
+        menu_key: "menu_1",
+        label: "Menu 1",
+        nama_menu: "",
+        sub_menu_keys: ["sub_menu_1", "sub_menu_2", "sub_menu_3", "sub_menu_4", "sub_menu_5"],
+        sub_menu_kategori: {
+            sub_menu_1: "Karbohidrat",
+            sub_menu_2: "Protein Hewani",
+            sub_menu_3: "Protein Nabati",
+            sub_menu_4: "Serat",
+            sub_menu_5: "Buah",
+        },
+        sub_menus: {
+            sub_menu_1: "",
+            sub_menu_2: "",
+            sub_menu_3: "",
+            sub_menu_4: "",
+            sub_menu_5: "",
+        },
+        sub_menu_alergi: {
+            sub_menu_1: [],
+            sub_menu_2: [],
+            sub_menu_3: [],
+            sub_menu_4: [],
+            sub_menu_5: [],
+        },
+    },
+]);
+
+function syncActiveMenuToVariant() {
+    const idx = menuVariants.value.findIndex((m) => m.menu_key === activeMenuKey.value);
+    if (idx === -1) return;
+    menuVariants.value[idx] = {
+        ...menuVariants.value[idx],
+        nama_menu: namaMenuAktif.value || "",
+        sub_menu_keys: [...subMenuKeys.value],
+        sub_menu_kategori: { ...subMenuKategori.value },
+        sub_menus: { ...subMenuKomponen.value },
+        sub_menu_alergi: JSON.parse(JSON.stringify(subMenuAlergi.value || {})),
+    };
+}
+
+function loadVariantIntoActiveState(variant) {
+    if (!variant) return;
+    activeMenuKey.value = variant.menu_key || "menu_1";
+    namaMenuAktif.value = variant.nama_menu || "";
+    const keys =
+        Array.isArray(variant.sub_menu_keys) && variant.sub_menu_keys.length > 0
+            ? [...variant.sub_menu_keys]
+            : ["sub_menu_1", "sub_menu_2", "sub_menu_3", "sub_menu_4", "sub_menu_5"];
+    subMenuKeys.value = keys;
+    subMenuKategori.value = { ...(variant.sub_menu_kategori || {}) };
+    subMenuKomponen.value = { ...(variant.sub_menus || {}) };
+    const sa = JSON.parse(JSON.stringify(variant.sub_menu_alergi || {}));
+    keys.forEach((k) => {
+        if (!Array.isArray(sa[k])) sa[k] = [];
+    });
+    subMenuAlergi.value = sa;
+}
+
+function switchActiveMenu(targetKey) {
+    if (!targetKey || targetKey === activeMenuKey.value) return;
+    syncActiveMenuToVariant();
+    const target = menuVariants.value.find((m) => m.menu_key === targetKey);
+    if (target) loadVariantIntoActiveState(target);
+}
+
+function addMenuVariant() {
+    syncActiveMenuToVariant();
+    const nextNum = menuVariants.value.length + 1;
+    let candidateKey = `menu_${nextNum}`;
+    let counter = nextNum;
+    while (menuVariants.value.some((m) => m.menu_key === candidateKey)) {
+        counter++;
+        candidateKey = `menu_${counter}`;
+    }
+    const newVariant = {
+        menu_key: candidateKey,
+        label: `Menu ${menuVariants.value.length + 1}`,
+        nama_menu: "",
+        sub_menu_keys: ["sub_menu_1", "sub_menu_2", "sub_menu_3", "sub_menu_4", "sub_menu_5"],
+        sub_menu_kategori: {
+            sub_menu_1: "Karbohidrat",
+            sub_menu_2: "Protein Hewani",
+            sub_menu_3: "Protein Nabati",
+            sub_menu_4: "Serat",
+            sub_menu_5: "Buah",
+        },
+        sub_menus: {
+            sub_menu_1: "",
+            sub_menu_2: "",
+            sub_menu_3: "",
+            sub_menu_4: "",
+            sub_menu_5: "",
+        },
+        sub_menu_alergi: {
+            sub_menu_1: [],
+            sub_menu_2: [],
+            sub_menu_3: [],
+            sub_menu_4: [],
+            sub_menu_5: [],
+        },
+    };
+    menuVariants.value.push(newVariant);
+    loadVariantIntoActiveState(newVariant);
+}
+
+function removeMenuVariant(targetKey) {
+    if (menuVariants.value.length <= 1 || targetKey === "menu_1") return;
+    syncActiveMenuToVariant();
+    const idx = menuVariants.value.findIndex((m) => m.menu_key === targetKey);
+    if (idx === -1) return;
+    menuVariants.value.splice(idx, 1);
+    menuVariants.value.forEach((m, i) => {
+        m.label = `Menu ${i + 1}`;
+    });
+    woKelompokList.value.forEach((k) => {
+        if ((k.menu_key || "menu_1") === targetKey) k.menu_key = "menu_1";
+        if (Array.isArray(k.rincian)) {
+            k.rincian.forEach((r) => {
+                if ((r.menu_key || "menu_1") === targetKey) r.menu_key = "menu_1";
+            });
+        }
+    });
+    selectedBahanList.value = selectedBahanList.value.filter(
+        (b) => (b.menu_key || "menu_1") !== targetKey,
+    );
+    if (activeMenuKey.value === targetKey) {
+        loadVariantIntoActiveState(menuVariants.value[0]);
+    }
+}
+
+function getMenuLabel(menuKey) {
+    const found = menuVariants.value.find((m) => m.menu_key === (menuKey || "menu_1"));
+    return found ? found.label : "Menu 1";
+}
+
+function getKelompokByMenu(menuKey) {
+    const key = menuKey || "menu_1";
+    return kelompokMenerimaAktif.value.filter((k) => {
+        if (Array.isArray(k.rincian) && k.rincian.length > 0) {
+            return k.rincian.some(
+                (r) => r.is_menerima !== false && (r.menu_key || k.menu_key || "menu_1") === key,
+            );
+        }
+        return (k.menu_key || "menu_1") === key;
+    });
+}
+
+function getMenuPortionSummary(menuKey) {
+    const key = menuKey || "menu_1";
+    let pk = 0;
+    let pb = 0;
+    const matchedKelompoks = [];
+
+    kelompokMenerimaAktif.value.forEach((k) => {
+        if (Array.isArray(k.rincian) && k.rincian.length > 0) {
+            let kMatched = false;
+            k.rincian.forEach((r) => {
+                if (r.is_menerima === false) return;
+                if ((r.menu_key || k.menu_key || "menu_1") !== key) return;
+                kMatched = true;
+                const jml =
+                    (Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0) ||
+                    Number(r.total) ||
+                    0;
+                if (r.jenis_porsi === "Porsi Kecil") pk += jml;
+                else pb += jml;
+            });
+            if (kMatched) matchedKelompoks.push(k);
+        } else if ((k.menu_key || "menu_1") === key) {
+            pk += Number(k.total_porsi_kecil) || 0;
+            pb += Number(k.total_porsi_besar) || 0;
+            matchedKelompoks.push(k);
+        }
+    });
+
+    const totalAllPm = totalPM.value || 0;
+    const ratio = totalAllPm > 0 ? (pk + pb) / totalAllPm : 1;
+    const ptPkRaw =
+        Number(porsiTambahanPayload.value?.total_pk) ||
+        Number(props.activeWorkOrder?.porsi_tambahan?.total_pk) ||
+        0;
+    const ptPbRaw =
+        Number(porsiTambahanPayload.value?.total_pb) ||
+        Number(props.activeWorkOrder?.porsi_tambahan?.total_pb) ||
+        0;
+    const ptPk = menuVariants.value.length <= 1 ? ptPkRaw : Math.round(ptPkRaw * ratio);
+    const ptPb = menuVariants.value.length <= 1 ? ptPbRaw : Math.round(ptPbRaw * ratio);
+
+    const alergiMap = {};
+    matchedKelompoks.forEach((k) => {
+        if (Array.isArray(k.keterangan_alergi)) {
+            k.keterangan_alergi.forEach((al) => {
+                const j = (al.jenis_alergi || "").trim();
+                if (!j) return;
+                if (!alergiMap[j]) {
+                    alergiMap[j] = { jenis_alergi: j, porsi_kecil: 0, porsi_besar: 0, total: 0 };
+                }
+                const aPk = Number(al.porsi_kecil) || 0;
+                const aPb = Number(al.porsi_besar) || 0;
+                alergiMap[j].porsi_kecil += aPk;
+                alergiMap[j].porsi_besar += aPb;
+                alergiMap[j].total += aPk + aPb;
+            });
+        }
+    });
+
+    return {
+        menu_key: key,
+        kelompok_count: matchedKelompoks.length,
+        total_pk: pk,
+        total_pb: pb,
+        total_pm: pk + pb,
+        porsi_tambahan_pk: ptPk,
+        porsi_tambahan_pb: ptPb,
+        alergi_list: Object.values(alergiMap),
+    };
+}
+
+function syncKelompokMenuKeyFromRincian(k) {
+    if (!k || !Array.isArray(k.rincian) || k.rincian.length === 0) return;
+    const active = k.rincian.find((r) => r.is_menerima !== false) || k.rincian[0];
+    if (active && active.menu_key) k.menu_key = active.menu_key;
+}
+
+function assignKelompokByFilterToMenu(filterType, targetMenuKey) {
+    const key = targetMenuKey || "menu_1";
+    (woKelompokList.value || []).forEach((k) => {
+        const kat = (k.kategori || "").toLowerCase();
+        const shouldAssign =
+            filterType === "all" ||
+            (filterType === "sekolah" && kat !== "posyandu") ||
+            (filterType === "posyandu" && kat === "posyandu");
+        if (shouldAssign) {
+            k.menu_key = key;
+            if (Array.isArray(k.rincian)) {
+                k.rincian.forEach((r) => {
+                    r.menu_key = key;
+                });
+            }
+        }
+    });
+}
 const subMenuKeys = ref([
     "sub_menu_1",
     "sub_menu_2",
@@ -1533,6 +1779,7 @@ function normalizeKelompokForWo(k) {
                     ? 0
                     : (Number(r.jumlah_laki_laki) || 0) +
                       (Number(r.jumlah_perempuan) || 0),
+            menu_key: r.menu_key || k.menu_key || "menu_1",
         }));
     } else {
         rincianArr = subCats.map((sub) => {
@@ -1615,7 +1862,10 @@ function normalizeKelompokForWo(k) {
         kecamatan: k.kecamatan,
         status_menerima:
             k.status_menerima !== undefined ? k.status_menerima : true,
-        rincian: sortRincianByKategori(rincianArr, k.kategori),
+        rincian: sortRincianByKategori(rincianArr, k.kategori).map((r) => ({
+            ...r,
+            menu_key: r.menu_key || k.menu_key || "menu_1",
+        })),
         total_porsi_kecil: pk,
         total_porsi_besar: pb,
         total_penerima: pk + pb,
@@ -1624,6 +1874,7 @@ function normalizeKelompokForWo(k) {
         alergi_porsi_besar:
             sumAlergiPb > 0 ? sumAlergiPb : Number(k.alergi_porsi_besar) || 0,
         keterangan_alergi: normAlergi,
+        menu_key: k.menu_key || "menu_1",
     };
 }
 
@@ -2685,6 +2936,11 @@ const step2SubMenuBlocks = computed(() => {
         };
     });
 
+    const menuPrefix =
+        activeMenuKey.value && activeMenuKey.value !== "menu_1"
+            ? `${activeMenuKey.value}__`
+            : "";
+
     keys.forEach((sm, idx) => {
         const kat =
             subMenuKategori.value[sm.key] ||
@@ -2694,7 +2950,8 @@ const step2SubMenuBlocks = computed(() => {
             (subMenuKomponen.value[sm.key] || "").trim() || kat;
         // 1. Blok Utama (Normal)
         blocks.push({
-            id: `${sm.key}_normal`,
+            id: `${menuPrefix}${sm.key}_normal`,
+            menu_key: activeMenuKey.value || "menu_1",
             subKey: sm.key,
             subIndex: idx + 1,
             subLabel: sm.label,
@@ -2717,7 +2974,8 @@ const step2SubMenuBlocks = computed(() => {
                     (al.menu_pengganti || "").trim() ||
                     `Pengganti ${al.jenis_alergi || "Alergi"}`;
                 blocks.push({
-                    id: `${sm.key}_alergi_${alIdx}`,
+                    id: `${menuPrefix}${sm.key}_alergi_${alIdx}`,
+                    menu_key: activeMenuKey.value || "menu_1",
                     subKey: sm.key,
                     subIndex: idx + 1,
                     subLabel: `${sm.label} • Pengganti Alergi`,
@@ -2861,6 +3119,7 @@ function selectTkpiItemForBlock(master, block) {
         id: master.id || master.code,
         code: master.code,
         tkpi_id: master.id || master.code,
+        menu_key: block.menu_key || activeMenuKey.value || "menu_1",
         sub_menu_block_id: block.id,
         sub_menu_key: block.subKey,
         nama_sub_menu: block.namaMenu,
@@ -3022,6 +3281,7 @@ function saveManualBahan() {
         id: customId,
         code: customId,
         tkpi_id: customId,
+        menu_key: block.menu_key || activeMenuKey.value || "menu_1",
         sub_menu_block_id: block.id,
         sub_menu_key: block.subKey,
         nama_sub_menu: block.namaMenu,
@@ -6725,27 +6985,33 @@ const bahanCalculations = computed(() => {
             const bdd = b.bdd || 100;
             const buffer = b.buffer || 0;
             const isAlergi = b.tipe_porsi === "alergi";
+            const itemMenuKey = b.menu_key || "menu_1";
 
-            // Kuota sasaran porsi (Normal vs Alergi Spesifik Jenis)
             let targetPKCount = 0;
             let targetPBCount = 0;
             let alergiDampakList = [];
 
-            if (!isAlergi) {
-                // Bahan Porsi Normal: Sasaran PM normal + Porsi Tambahan Produksi (Organoleptik, Sampel, Buffer)
-                const ptPK =
-                    Number(porsiTambahanPayload.value?.total_pk) ||
-                    Number(props.activeWorkOrder?.porsi_tambahan?.total_pk) ||
-                    0;
-                const ptPB =
-                    Number(porsiTambahanPayload.value?.total_pb) ||
-                    Number(props.activeWorkOrder?.porsi_tambahan?.total_pb) ||
-                    0;
-                targetPKCount = (totalPK.value || 0) + ptPK;
-                targetPBCount = (totalPB.value || 0) + ptPB;
+            const isMultiMenu = menuVariants.value.length > 1;
+            const menuSummary = isMultiMenu ? getMenuPortionSummary(itemMenuKey) : null;
 
-                // Jika bahan normal ini mengandung alergen yang tercatat di PM, porsinya OTOMATIS DIKURANGI
-                rekapAlergiDetailPm.value.forEach((al) => {
+            if (!isAlergi) {
+                const ptPK = isMultiMenu
+                    ? menuSummary.porsi_tambahan_pk
+                    : Number(porsiTambahanPayload.value?.total_pk) ||
+                      Number(props.activeWorkOrder?.porsi_tambahan?.total_pk) ||
+                      0;
+                const ptPB = isMultiMenu
+                    ? menuSummary.porsi_tambahan_pb
+                    : Number(porsiTambahanPayload.value?.total_pb) ||
+                      Number(props.activeWorkOrder?.porsi_tambahan?.total_pb) ||
+                      0;
+                targetPKCount = (isMultiMenu ? menuSummary.total_pk : totalPK.value || 0) + ptPK;
+                targetPBCount = (isMultiMenu ? menuSummary.total_pb : totalPB.value || 0) + ptPB;
+
+                const alergiSource = isMultiMenu
+                    ? menuSummary.alergi_list
+                    : rekapAlergiDetailPm.value;
+                alergiSource.forEach((al) => {
                     if (
                         isBahanContainsAlergen(b, al.jenis_alergi) &&
                         al.total > 0
@@ -6763,13 +7029,13 @@ const bahanCalculations = computed(() => {
                     }
                 });
             } else {
-                // Bahan Porsi Alergi: Diberikan HANYA untuk PM dengan alergi spesifik b.jenis_alergi
-                const detailPm = findAlergiDetail(b.jenis_alergi);
+                const detailPm = isMultiMenu
+                    ? menuSummary.alergi_list.find((a) => a.jenis_alergi === b.jenis_alergi)
+                    : findAlergiDetail(b.jenis_alergi);
                 if (detailPm) {
                     targetPKCount = Number(detailPm.porsi_kecil) || 0;
                     targetPBCount = Number(detailPm.porsi_besar) || 0;
                 } else {
-                    // Jika di master PM TIDAK ADA PM dengan alergi ini
                     targetPKCount = 0;
                     targetPBCount = 0;
                 }
@@ -7204,6 +7470,7 @@ const giziCalculations = computed(() => {
 
         return {
             ...b,
+            menu_key: itemMenuKey,
             tkpi,
             isOperasional,
             isAlergi,
@@ -7221,7 +7488,80 @@ const giziCalculations = computed(() => {
 
 // Active Bahan List for Nutrition (Supports Step 2 raw materials calculation and Step 3 cooked formula calculation)
 const activeBahanListForNutrisi = computed(() => {
-    return bahanCalculations.value;
+    if (menuVariants.value.length <= 1) {
+        return bahanCalculations.value;
+    }
+    const activeKey = activeMenuKey.value || "menu_1";
+    return bahanCalculations.value.filter(
+        (b) => (b.menu_key || "menu_1") === activeKey,
+    );
+});
+
+const perMenuSummaries = computed(() => {
+    return menuVariants.value.map((m, idx) => {
+        const key = m.menu_key || `menu_${idx + 1}`;
+        const isCurrent = key === activeMenuKey.value;
+        const namaMenu = isCurrent
+            ? namaMenuAktif.value || `Menu ${idx + 1}`
+            : m.nama_menu || `Menu ${idx + 1}`;
+        const smKeys = isCurrent ? subMenuKeys.value : m.sub_menu_keys || [];
+        const smKomp = isCurrent ? subMenuKomponen.value : m.sub_menus || {};
+        const smKat = isCurrent ? subMenuKategori.value : m.sub_menu_kategori || {};
+        const smAlergi = isCurrent ? subMenuAlergi.value : m.sub_menu_alergi || {};
+
+        const summary = getMenuPortionSummary(key);
+        const itemsForMenu = bahanCalculations.value.filter(
+            (b) => (b.menu_key || "menu_1") === key,
+        );
+        const normalItems = itemsForMenu.filter((b) => b.tipe_porsi !== "alergi");
+
+        const calcAkg = (field) => {
+            const res = { energi: 0, protein: 0, lemak: 0, karbohidrat: 0, serat: 0 };
+            normalItems.forEach((b) => {
+                if (b[field]) {
+                    res.energi += b[field].energi || 0;
+                    res.protein += b[field].protein || 0;
+                    res.lemak += b[field].lemak || 0;
+                    res.karbohidrat += b[field].karbohidrat || 0;
+                    res.serat += b[field].serat || 0;
+                }
+            });
+            return {
+                energi: Number(res.energi.toFixed(1)),
+                protein: Number(res.protein.toFixed(1)),
+                lemak: Number(res.lemak.toFixed(1)),
+                karbohidrat: Number(res.karbohidrat.toFixed(1)),
+                serat: Number(res.serat.toFixed(1)),
+            };
+        };
+
+        const foodCostPk = normalItems.reduce((acc, it) => acc + (Number(it.costPK) || 0), 0);
+        const foodCostPb = normalItems.reduce((acc, it) => acc + (Number(it.costPB) || 0), 0);
+        const totalAnggaran = itemsForMenu.reduce((acc, it) => acc + (Number(it.subtotalMaster) || 0), 0);
+
+        return {
+            menu_key: key,
+            label: m.label || `Menu ${idx + 1}`,
+            nama_menu: namaMenu,
+            sub_menus: smKeys.map((k) => (smKomp[k] || "").trim()),
+            sub_menu_kategori: smKat,
+            sub_menu_alergi: smAlergi,
+            total_pk: summary.total_pk,
+            total_pb: summary.total_pb,
+            total_pm: summary.total_pm,
+            kelompok_count: summary.kelompok_count,
+            porsi_tambahan: {
+                total_pk: summary.porsi_tambahan_pk,
+                total_pb: summary.porsi_tambahan_pb,
+            },
+            akg_pk: calcAkg("nutrisiPK"),
+            akg_pb: calcAkg("nutrisiPB"),
+            food_cost_pk: foodCostPk,
+            food_cost_pb: foodCostPb,
+            total_anggaran: totalAnggaran,
+            item_count: itemsForMenu.length,
+        };
+    });
 });
 
 // Modal & Filter Rujukan AKG MBG Permenkes 28/2019
@@ -7850,37 +8190,52 @@ function handlePrintPo() {
 }
 
 function getPayload(statusStr, stepNumber = 3) {
+    syncActiveMenuToVariant();
+    const menusPayload = perMenuSummaries.value;
+    const isMultiMenu = menusPayload.length > 1;
+    const combinedNamaMenu = isMultiMenu
+        ? menusPayload
+              .map((m, idx) => `${m.label || `Menu ${idx + 1}`}: ${m.nama_menu || "Menu MBG"}`)
+              .join(" | ")
+        : namaMenuAktif.value || "Menu MBG";
+    const firstMenu = menusPayload[0] || {};
+    const firstSubMenus = Array.isArray(firstMenu.sub_menus)
+        ? firstMenu.sub_menus
+        : subMenuKeys.value.map((k) => (subMenuKomponen.value[k] || "").trim());
+
     return {
         id: props.activeWorkOrder?.id || null,
         uuid: props.activeWorkOrder?.uuid || null,
         nomor_wo: woNo.value,
         tanggal_distribusi: tanggalRencana.value,
-        nama_menu: namaMenuAktif.value || "Menu MBG",
+        nama_menu: combinedNamaMenu,
         siklus_ke: 1,
         status: statusStr,
         database_pangan: props.selectedSource || "tkpi2020",
         current_step: stepNumber,
-        sub_menus: subMenuKeys.value.map((k) => (subMenuKomponen.value[k] || "").trim()),
-        sub_menu_1: subMenuKomponen.value.sub_menu_1 || null,
-        sub_menu_2: subMenuKomponen.value.sub_menu_2 || null,
-        sub_menu_3: subMenuKomponen.value.sub_menu_3 || null,
-        sub_menu_4: subMenuKomponen.value.sub_menu_4 || null,
-        sub_menu_5: subMenuKomponen.value.sub_menu_5 || null,
-        sub_menu_alergi: subMenuAlergi.value,
+        menus: menusPayload,
+        sub_menus: firstSubMenus,
+        sub_menu_1: firstSubMenus[0] || null,
+        sub_menu_2: firstSubMenus[1] || null,
+        sub_menu_3: firstSubMenus[2] || null,
+        sub_menu_4: firstSubMenus[3] || null,
+        sub_menu_5: firstSubMenus[4] || null,
+        sub_menu_alergi: firstMenu.sub_menu_alergi || subMenuAlergi.value,
         total_pm: totalPM.value,
         total_pk: totalPK.value,
         total_pb: totalPB.value,
         total_alergi: totalPKAlergi.value + totalPBAlergi.value,
         total_kelompok: woKelompokList.value.length,
-        akg_pk: akgResultPKNormal.value,
-        akg_pb: akgResultPBNormal.value,
-        food_cost_pk: totalFoodCostPKNormal.value,
-        food_cost_pb: totalFoodCostPBNormal.value,
+        akg_pk: firstMenu.akg_pk || akgResultPKNormal.value,
+        akg_pb: firstMenu.akg_pb || akgResultPBNormal.value,
+        food_cost_pk: firstMenu.food_cost_pk ?? totalFoodCostPKNormal.value,
+        food_cost_pb: firstMenu.food_cost_pb ?? totalFoodCostPBNormal.value,
         total_anggaran_master: grandTotalDraftMaster.value,
         catatan: catatanTim.value,
         jadwal_operasional: payloadJadwalOperasional.value,
         porsi_tambahan: porsiTambahanPayload.value,
         items: (bahanCalculations.value || []).map((b) => ({
+            menu_key: b.menu_key || "menu_1",
             sub_menu_key: b.sub_menu_key || null,
             sub_menu_block_id: b.sub_menu_block_id || null,
             nama_sub_menu: b.nama_sub_menu || null,
@@ -7912,6 +8267,7 @@ function getPayload(statusStr, stepNumber = 3) {
                 (props.kelompokList || []).find((x) => x.id === k.id) || {};
             return {
                 id: k.id,
+                menu_key: k.menu_key || "menu_1",
                 nama_kelompok: k.nama_kelompok,
                 kategori: k.kategori,
                 is_menerima: k.status_menerima !== false,
@@ -8169,6 +8525,67 @@ watch(
                 subMenuAlergi.value = saObj;
             }
 
+            const rawMenus =
+                Array.isArray(wo.menus) && wo.menus.length > 0
+                    ? wo.menus
+                    : wo.catatan && typeof wo.catatan === "object" && Array.isArray(wo.catatan.menus)
+                      ? wo.catatan.menus
+                      : null;
+            if (rawMenus && rawMenus.length > 0) {
+                menuVariants.value = rawMenus.map((m, idx) => {
+                    const mKey = m.menu_key || `menu_${idx + 1}`;
+                    const smArr = Array.isArray(m.sub_menus) ? m.sub_menus : [];
+                    const maxSm = Math.max(5, smArr.length);
+                    const smKeys = [];
+                    const smObj = {};
+                    for (let i = 0; i < maxSm; i++) {
+                        const sk = `sub_menu_${i + 1}`;
+                        smKeys.push(sk);
+                        smObj[sk] = smArr[i] || "";
+                    }
+                    const smKat =
+                        m.sub_menu_kategori && typeof m.sub_menu_kategori === "object"
+                            ? { ...m.sub_menu_kategori }
+                            : {
+                                  sub_menu_1: "Karbohidrat",
+                                  sub_menu_2: "Protein Hewani",
+                                  sub_menu_3: "Protein Nabati",
+                                  sub_menu_4: "Serat",
+                                  sub_menu_5: "Buah",
+                              };
+                    const smAlergi =
+                        m.sub_menu_alergi && typeof m.sub_menu_alergi === "object"
+                            ? JSON.parse(JSON.stringify(m.sub_menu_alergi))
+                            : {};
+                    smKeys.forEach((sk) => {
+                        if (!Array.isArray(smAlergi[sk])) smAlergi[sk] = [];
+                    });
+                    return {
+                        menu_key: mKey,
+                        label: m.label || `Menu ${idx + 1}`,
+                        nama_menu: m.nama_menu || "",
+                        sub_menu_keys: smKeys,
+                        sub_menu_kategori: smKat,
+                        sub_menus: smObj,
+                        sub_menu_alergi: smAlergi,
+                    };
+                });
+                loadVariantIntoActiveState(menuVariants.value[0]);
+            } else {
+                menuVariants.value = [
+                    {
+                        menu_key: "menu_1",
+                        label: "Menu 1",
+                        nama_menu: namaMenuAktif.value || "",
+                        sub_menu_keys: [...subMenuKeys.value],
+                        sub_menu_kategori: { ...subMenuKategori.value },
+                        sub_menus: { ...subMenuKomponen.value },
+                        sub_menu_alergi: JSON.parse(JSON.stringify(subMenuAlergi.value || {})),
+                    },
+                ];
+                activeMenuKey.value = "menu_1";
+            }
+
             // 0. Populate jadwal_operasional
             const sourceJadwal =
                 wo.jadwal_operasional && typeof wo.jadwal_operasional === "object"
@@ -8224,6 +8641,7 @@ watch(
                         id: matchedTkpi.id || it.tkpi_id || it.id,
                         code: matchedTkpi.code || it.tkpi_id || it.id,
                         tkpi_id: matchedTkpi.id || it.tkpi_id || it.id,
+                        menu_key: it.menu_key || "menu_1",
                         sub_menu_key: it.sub_menu_key || null,
                         sub_menu_block_id: it.sub_menu_block_id || null,
                         nama_sub_menu: it.nama_sub_menu || null,
@@ -8313,6 +8731,7 @@ watch(
                             savedK.total_penerima !== undefined
                                 ? Number(savedK.total_penerima)
                                 : masterK.total_penerima,
+                        menu_key: savedK.menu_key || "menu_1",
                         status_menerima: savedK.is_menerima !== false,
                         is_menerima: savedK.is_menerima !== false,
                     };
@@ -9050,19 +9469,45 @@ watch(
                                 dan menentukan Penerima Manfaat (PM).
                             </CardDescription>
                         </div>
-                        <!-- <div class="flex items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        @click="handleMulaiFormulasiWo"
-                                        className="bg-primary hover:bg-primary/90 text-white text-xs font-bold px-4 h-9 flex items-center gap-1.5 shadow-xs cursor-pointer"
-                                    >
-                                        <span
-                                            >Mulai Formulasi Gizi (Langkah
-                                            2)</span
-                                        >
-                                        <ArrowRight class="h-3.5 w-3.5" />
-                                    </Button>
-                                </div> -->
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button
+                                v-for="(mv, mIdx) in menuVariants"
+                                :key="mv.menu_key"
+                                type="button"
+                                @click="switchActiveMenu(mv.menu_key)"
+                                :class="[
+                                    'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-all cursor-pointer',
+                                    activeMenuKey === mv.menu_key
+                                        ? 'bg-primary text-white border-primary shadow-2xs'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:border-primary/40 hover:text-primary',
+                                ]"
+                            >
+                                <span>{{ mv.label || `Menu ${mIdx + 1}` }}</span>
+                                <span
+                                    v-if="menuVariants.length > 1"
+                                    class="text-[9.5px] opacity-80 font-bold"
+                                >
+                                    ({{ getMenuPortionSummary(mv.menu_key).kelompok_count }} KPM)
+                                </span>
+                                <span
+                                    v-if="menuVariants.length > 1 && mv.menu_key !== 'menu_1'"
+                                    @click.stop="removeMenuVariant(mv.menu_key)"
+                                    class="ml-0.5 hover:text-rose-200 font-bold"
+                                    title="Hapus varian menu ini"
+                                >
+                                    ×
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="addMenuVariant"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-black transition-all cursor-pointer"
+                                title="Tambah menu berbeda di tanggal WO yang sama"
+                            >
+                                <Plus class="h-3.5 w-3.5" />
+                                <span>Tambah Menu</span>
+                            </button>
+                        </div>
                     </div>
                 </CardHeader>
                 <CardContent className="p-5 sm:p-6 space-y-6">
@@ -9442,6 +9887,7 @@ watch(
                                     class="text-xs font-bold text-slate-700 truncate"
                                 >
                                     Nama Menu Produksi
+                                    <span v-if="menuVariants.length > 1" class="text-primary">({{ getMenuLabel(activeMenuKey) }})</span>
                                     <span class="text-rose-500">*</span>
                                 </label>
                                 <button
@@ -10527,6 +10973,37 @@ watch(
                             </div>
                         </div>
                         <div
+                            v-if="menuVariants.length > 1"
+                            class="mb-3 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between flex-wrap gap-2"
+                        >
+                            <div class="text-[11px] font-bold text-slate-700">
+                                Pembagian Menu per Sub Kategori ({{ menuVariants.length }} Menu):
+                                <span
+                                    v-for="mv in menuVariants"
+                                    :key="mv.menu_key"
+                                    class="inline-flex items-center gap-1 ml-2 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10.5px] font-extrabold text-slate-700"
+                                >
+                                    {{ mv.label }}: {{ getMenuPortionSummary(mv.menu_key).total_pm }} PM ({{ getMenuPortionSummary(mv.menu_key).kelompok_count }} KPM)
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                    type="button"
+                                    @click="assignKelompokByFilterToMenu('sekolah', 'menu_1')"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10.5px] font-bold text-slate-700 cursor-pointer"
+                                >
+                                    Sekolah → Menu 1
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="assignKelompokByFilterToMenu('posyandu', menuVariants[1]?.menu_key || 'menu_1')"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10.5px] font-bold text-slate-700 cursor-pointer"
+                                >
+                                    Posyandu → {{ menuVariants[1]?.label || 'Menu 2' }}
+                                </button>
+                            </div>
+                        </div>
+                        <div
                             class="border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs bg-white"
                         >
                             <div class="overflow-x-auto">
@@ -10560,8 +11037,8 @@ watch(
                                             <th class="py-3.5 px-3 text-center">
                                                 Total PM
                                             </th>
-                                            <th class="py-3.5 px-3 min-w-[200px]">
-                                                Waktu Batas Makan
+                                            <th class="py-3.5 px-3" :class="menuVariants.length > 1 ? 'min-w-[300px]' : 'min-w-[200px]'">
+                                                {{ menuVariants.length > 1 ? 'Waktu Batas Makan & Menu' : 'Waktu Batas Makan' }}
                                             </th>
                                             <th class="py-3.5 px-3">
                                                 Status Alergi
@@ -10695,41 +11172,79 @@ watch(
                                                 {{ k.total_penerima }}
                                             </td>
 
-                                            <!-- Waktu Batas Makan (Rincian per Kategori) -->
+                                            <!-- Waktu Batas Makan & Menu (Rincian per Sub Kategori) -->
                                             <td class="p-3 align-middle">
                                                 <div
-                                                    v-if="getRincianBatasMakanList(k).length > 0"
-                                                    class="space-y-1 py-0.5"
+                                                    v-if="(Array.isArray(k.rincian) && k.rincian.length > 0 ? k.rincian : getRincianBatasMakanList(k)).length > 0"
+                                                    class="space-y-1.5 py-0.5"
                                                 >
                                                     <div
-                                                        v-for="(r, rIdx) in getRincianBatasMakanList(k)"
+                                                        v-for="(r, rIdx) in (Array.isArray(k.rincian) && k.rincian.length > 0 ? k.rincian : getRincianBatasMakanList(k))"
                                                         :key="rIdx"
                                                         class="flex items-center justify-between gap-2 text-[11px]"
                                                         :class="
                                                             k.status_menerima === false || r.is_menerima === false
-                                                                ? 'text-slate-400 line-through opacity-70'
+                                                                ? 'text-slate-400 opacity-60'
                                                                 : 'text-slate-700'
                                                         "
                                                     >
-                                                        <span class="font-medium truncate max-w-[140px]">
+                                                        <span
+                                                            class="font-medium"
+                                                            :class="[
+                                                                menuVariants.length > 1 ? 'whitespace-nowrap' : 'truncate max-w-[140px]',
+                                                                k.status_menerima === false || r.is_menerima === false ? 'line-through' : ''
+                                                            ]"
+                                                        >
                                                             {{ r.sub_kategori }}:
                                                         </span>
-                                                        <span
-                                                            class="inline-flex items-center px-1.5 py-0.5 rounded font-mono font-black text-[10px] border shadow-2xs shrink-0"
-                                                            :class="
-                                                                k.status_menerima === false || r.is_menerima === false
-                                                                    ? 'bg-slate-100 text-slate-400 border-slate-200'
-                                                                    : r.waktu_batas_makan === '14:00'
-                                                                      ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                                                      : 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                                            "
-                                                        >
-                                                            <Clock class="h-2.5 w-2.5 mr-1 inline shrink-0" />
-                                                            {{ r.waktu_batas_makan || '11:00' }}
-                                                        </span>
+                                                        <div class="flex items-center gap-1.5 shrink-0">
+                                                            <span
+                                                                class="inline-flex items-center px-1.5 py-0.5 rounded font-mono font-black text-[10px] border shadow-2xs shrink-0"
+                                                                :class="
+                                                                    k.status_menerima === false || r.is_menerima === false
+                                                                        ? 'bg-slate-100 text-slate-400 border-slate-200'
+                                                                        : r.waktu_batas_makan === '14:00'
+                                                                          ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                                                          : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                                                "
+                                                            >
+                                                                <Clock class="h-2.5 w-2.5 mr-1 inline shrink-0" />
+                                                                {{ r.waktu_batas_makan || '11:00' }}
+                                                            </span>
+                                                            <select
+                                                                v-if="menuVariants.length > 1"
+                                                                v-model="r.menu_key"
+                                                                @change="syncKelompokMenuKeyFromRincian(k)"
+                                                                :disabled="k.status_menerima === false || r.is_menerima === false"
+                                                                class="h-8 py-0 min-w-[100px] rounded-lg border border-slate-300 bg-white pl-2.5 pr-8 text-[11px] font-bold text-slate-800 whitespace-nowrap focus:ring-primary focus:border-primary cursor-pointer"
+                                                            >
+                                                                <option
+                                                                    v-for="mv in menuVariants"
+                                                                    :key="mv.menu_key"
+                                                                    :value="mv.menu_key"
+                                                                >
+                                                                    {{ mv.label }}
+                                                                </option>
+                                                            </select>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                                <span v-else class="text-[11px] text-slate-400 italic">-</span>
+                                                <div v-else class="flex items-center justify-between gap-2">
+                                                    <span class="text-[11px] text-slate-400 italic">-</span>
+                                                    <select
+                                                        v-if="menuVariants.length > 1"
+                                                        v-model="k.menu_key"
+                                                        class="h-8 py-0 min-w-[100px] rounded-lg border border-slate-300 bg-white pl-2.5 pr-8 text-[11px] font-bold text-slate-800 whitespace-nowrap focus:ring-primary focus:border-primary cursor-pointer"
+                                                    >
+                                                        <option
+                                                            v-for="mv in menuVariants"
+                                                            :key="mv.menu_key"
+                                                            :value="mv.menu_key"
+                                                        >
+                                                            {{ mv.label }}
+                                                        </option>
+                                                    </select>
+                                                </div>
                                             </td>
 
                                             <!-- Alergi (Detail Breakdown per Jenis) -->
@@ -12169,6 +12684,36 @@ watch(
                     <!-- ========================================================================= -->
                     <!-- BLOK-BLOK SUB MENU & VARIAN PENGGANTI ALERGI (LANGKAH 2) -->
                     <!-- ========================================================================= -->
+                    <div
+                        v-if="menuVariants.length > 1"
+                        class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between flex-wrap gap-2"
+                    >
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button
+                                v-for="(mv, mIdx) in menuVariants"
+                                :key="mv.menu_key"
+                                type="button"
+                                @click="switchActiveMenu(mv.menu_key)"
+                                :class="[
+                                    'px-3 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer flex items-center gap-2',
+                                    activeMenuKey === mv.menu_key
+                                        ? 'bg-primary text-white border-primary shadow-xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-primary/40',
+                                ]"
+                            >
+                                <span>{{ mv.label || `Menu ${mIdx + 1}` }}: {{ (activeMenuKey === mv.menu_key ? namaMenuAktif : mv.nama_menu) || 'Belum dinamai' }}</span>
+                                <span
+                                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold"
+                                    :class="activeMenuKey === mv.menu_key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+                                >
+                                    {{ getMenuPortionSummary(mv.menu_key).total_pm }} PM (PK {{ getMenuPortionSummary(mv.menu_key).total_pk }} • PB {{ getMenuPortionSummary(mv.menu_key).total_pb }})
+                                </span>
+                            </button>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500">
+                            PO tetap digabung otomatis dalam 1 Work Order.
+                        </span>
+                    </div>
                     <div class="space-y-6">
                         <div
                             v-for="(block, bIdx) in step2SubMenuBlocks"
@@ -19798,6 +20343,12 @@ watch(
                                         <th class="p-3">
                                             Kelompok Penerima Manfaat
                                         </th>
+                                        <th
+                                            v-if="menuVariants.length > 1"
+                                            class="p-3"
+                                        >
+                                            Menu
+                                        </th>
                                         <th class="p-3">Kategori</th>
                                         <th class="p-3 text-center">Status</th>
                                         <th class="p-3 text-center">
@@ -19831,6 +20382,14 @@ watch(
                                             class="p-3 font-black text-slate-800"
                                         >
                                             {{ kel.nama_kelompok }}
+                                        </td>
+                                        <td
+                                            v-if="menuVariants.length > 1"
+                                            class="p-3"
+                                        >
+                                            <span class="px-2 py-0.5 rounded-md bg-primary/10 text-primary font-black text-[10.5px]">
+                                                {{ getMenuLabel(kel.menu_key) }}
+                                            </span>
                                         </td>
                                         <td class="p-3 text-slate-600">
                                             <span

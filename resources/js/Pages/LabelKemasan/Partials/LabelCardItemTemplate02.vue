@@ -480,17 +480,17 @@ const menuTypeFontSizeClass = computed(() => {
         >
             <!-- Col A-B: KONTAK PENGADUAN (Width ~40%) -->
             <div
-                class="w-[40%] border-r border-slate-900 p-1.5 flex flex-col justify-between leading-tight shrink-0 transition-colors"
+                class="w-[40%] border-r border-slate-900 p-1.5 flex flex-col justify-between leading-tight shrink-0 overflow-hidden transition-colors"
                 :style="{ backgroundColor: getBgColor('kontak') }"
             >
-                <div class="text-[8.5px] font-black text-slate-900">
+                <div class="text-[8.5px] font-black text-slate-900 shrink-0">
                     KONTAK PENGADUAN
                 </div>
-                <div class="text-[7.5px] font-medium text-slate-800 space-y-0.5 leading-tight">
-                    <div class="truncate">{{ contactDisplayLines[0] }}</div>
-                    <div class="truncate">{{ contactDisplayLines[1] }}</div>
-                    <div class="truncate">{{ contactDisplayLines[2] }}</div>
-                    <div class="truncate">{{ contactDisplayLines[3] }}</div>
+                <div class="text-[7.2px] font-medium text-slate-800 space-y-0.5 leading-[1.15]">
+                    <div class="break-words">{{ contactDisplayLines[0] }}</div>
+                    <div class="break-words">{{ contactDisplayLines[1] }}</div>
+                    <div class="break-words">{{ contactDisplayLines[2] }}</div>
+                    <div class="break-words">{{ contactDisplayLines[3] }}</div>
                 </div>
             </div>
 

@@ -347,12 +347,36 @@ const subMenuAlergi = computed(() => {
     return res;
 });
 
+// Multi-Menu Variants
+const woMenusList = computed(() => {
+    const raw = props.workOrder?.raw || props.workOrder || {};
+    const list =
+        Array.isArray(props.workOrder?.menus) && props.workOrder.menus.length > 0
+            ? props.workOrder.menus
+            : Array.isArray(raw.menus) && raw.menus.length > 0
+              ? raw.menus
+              : raw.catatan && typeof raw.catatan === "object" && Array.isArray(raw.catatan.menus)
+                ? raw.catatan.menus
+                : [];
+    return list;
+});
+
+function getMenuLabelForKey(menuKey) {
+    const key = menuKey || "menu_1";
+    const found = woMenusList.value.find((m) => (m.menu_key || "menu_1") === key);
+    if (found) return found.label || "Menu 1";
+    const idx = parseInt(String(key).replace("menu_", ""), 10);
+    return !isNaN(idx) ? `Menu ${idx}` : "Menu 1";
+}
+
 // Kelompok List
 const woKelompokList = computed(() => {
     const rawList =
         props.workOrder?.kelompoks || props.workOrder?.raw?.kelompoks || [];
     return rawList.map((k) => ({
         id: k.id || k.kelompok_id,
+        menu_key: k.menu_key || "menu_1",
+        rincian: Array.isArray(k.rincian) ? k.rincian : [],
         nama_kelompok:
             k.nama_kelompok || k.kelompok?.nama_kelompok || "Kelompok",
         kategori: k.kategori || k.kelompok?.kategori || "Sekolah",
@@ -2296,6 +2320,57 @@ function getSubMenuLabelForBahan(it) {
                             </div>
                         </div>
 
+                        <!-- Ringkasan Multi-Menu (jika > 1 menu) -->
+                        <div
+                            v-if="woMenusList.length > 1"
+                            class="mb-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                        >
+                            <div class="text-xs font-black text-slate-800 uppercase tracking-wider">
+                                Rincian Varian Menu ({{ woMenusList.length }} Menu dalam 1 Work Order)
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div
+                                    v-for="(mv, mIdx) in woMenusList"
+                                    :key="mv.menu_key || mIdx"
+                                    class="p-3 rounded-xl bg-white border border-slate-200 space-y-1.5"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-black text-primary">
+                                            {{ mv.label || `Menu ${mIdx + 1}` }}: {{ mv.nama_menu }}
+                                        </span>
+                                        <span class="text-[10.5px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                                            {{ mv.total_pm || ((mv.total_pk || 0) + (mv.total_pb || 0)) }} PM (PK {{ mv.total_pk || 0 }} • PB {{ mv.total_pb || 0 }})
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-if="Array.isArray(mv.sub_menus) && mv.sub_menus.filter(Boolean).length > 0"
+                                        class="flex flex-wrap gap-1"
+                                    >
+                                        <span
+                                            v-for="(sm, smIdx) in mv.sub_menus.filter(Boolean)"
+                                            :key="smIdx"
+                                            class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold"
+                                        >
+                                            {{ sm }}
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-if="mv.akg_pk || mv.akg_pb"
+                                        class="pt-1.5 mt-1.5 border-t border-slate-100 grid grid-cols-2 gap-2 text-[10px]"
+                                    >
+                                        <div v-if="mv.akg_pk" class="text-slate-600">
+                                            <span class="font-bold text-slate-700">PK:</span>
+                                            E {{ mv.akg_pk.energi || 0 }} kkal • P {{ mv.akg_pk.protein || 0 }}g • L {{ mv.akg_pk.lemak || 0 }}g • K {{ mv.akg_pk.karbohidrat || 0 }}g
+                                        </div>
+                                        <div v-if="mv.akg_pb" class="text-slate-600">
+                                            <span class="font-bold text-slate-700">PB:</span>
+                                            E {{ mv.akg_pb.energi || 0 }} kkal • P {{ mv.akg_pb.protein || 0 }}g • L {{ mv.akg_pb.lemak || 0 }}g • K {{ mv.akg_pb.karbohidrat || 0 }}g
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Tabel Kelompok Penerima Manfaat -->
                         <div
                             class="overflow-x-auto rounded-xl border border-slate-200 bg-white"
@@ -2308,6 +2383,12 @@ function getSubMenuLabelForBahan(it) {
                                         <th class="p-3 w-10 text-center">No</th>
                                         <th class="p-3">
                                             Kelompok Penerima Manfaat
+                                        </th>
+                                        <th
+                                            v-if="woMenusList.length > 1"
+                                            class="p-3"
+                                        >
+                                            Menu
                                         </th>
                                         <th class="p-3">Kategori</th>
                                         <th class="p-3 text-center">Status</th>
@@ -2343,6 +2424,29 @@ function getSubMenuLabelForBahan(it) {
                                             class="p-3 font-black text-slate-800"
                                         >
                                             {{ kel.nama_kelompok }}
+                                        </td>
+                                        <td
+                                            v-if="woMenusList.length > 1"
+                                            class="p-3"
+                                        >
+                                            <div
+                                                v-if="Array.isArray(kel.rincian) && kel.rincian.length > 0 && new Set(kel.rincian.map(r => r.menu_key || kel.menu_key || 'menu_1')).size > 1"
+                                                class="space-y-1"
+                                            >
+                                                <div
+                                                    v-for="(r, rIdx) in kel.rincian"
+                                                    :key="rIdx"
+                                                    class="flex items-center gap-1.5 text-[10px]"
+                                                >
+                                                    <span class="text-slate-600 font-semibold">{{ r.sub_kategori }}:</span>
+                                                    <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-black">
+                                                        {{ getMenuLabelForKey(r.menu_key || kel.menu_key) }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <span v-else class="px-2 py-0.5 rounded bg-primary/10 text-primary font-black text-[10px]">
+                                                {{ getMenuLabelForKey(kel.menu_key) }}
+                                            </span>
                                         </td>
                                         <td class="p-3 text-slate-600">
                                             <span

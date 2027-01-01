@@ -1347,6 +1347,7 @@ class KelompokPenerimaManfaatController extends Controller
                 return [
                     'id' => $wk->id,
                     'kelompok_id' => $wk->kelompok_id,
+                    'menu_key' => $wk->menu_key ?: 'menu_1',
                     'nama_kelompok' => $wk->nama_kelompok,
                     'kategori' => $wk->kategori,
                     'is_menerima' => (bool) $wk->is_menerima,
@@ -1364,6 +1365,7 @@ class KelompokPenerimaManfaatController extends Controller
                 'uuid' => $wo->uuid,
                 'nomor_wo' => $wo->nomor_wo,
                 'nama_menu' => $wo->nama_menu,
+                'menus' => $wo->getNormalizedMenus(),
                 'status' => $wo->status,
                 'siklus_ke' => (int) $wo->siklus_ke,
                 'total_pm' => (int) $wo->total_pm,
@@ -1462,6 +1464,17 @@ class KelompokPenerimaManfaatController extends Controller
 
                 $matrixDistribusiMap[$kId][$dateStr] = $finalStatus;
 
+                $cellNamaMenu = $woInfo ? $woInfo['nama_menu'] : null;
+                $cellSubMenus = $woInfo ? $woInfo['sub_menus'] : [];
+                $cellMenuKey = $wok ? ($wok['menu_key'] ?? 'menu_1') : 'menu_1';
+                if ($woInfo && !empty($woInfo['menus']) && count($woInfo['menus']) > 1) {
+                    $matchedMenu = collect($woInfo['menus'])->firstWhere('menu_key', $cellMenuKey) ?: $woInfo['menus'][0];
+                    if ($matchedMenu) {
+                        $cellNamaMenu = $matchedMenu['nama_menu'] ?: $cellNamaMenu;
+                        $cellSubMenus = !empty($matchedMenu['sub_menus']) ? $matchedMenu['sub_menus'] : $cellSubMenus;
+                    }
+                }
+
                 $matrixDetailMap[$kId][$dateStr] = [
                     'dateStr' => $dateStr,
                     'status' => $finalStatus,
@@ -1469,9 +1482,11 @@ class KelompokPenerimaManfaatController extends Controller
                     'wo_id' => $woInfo ? $woInfo['id'] : null,
                     'wo_uuid' => $woInfo ? $woInfo['uuid'] : null,
                     'nomor_wo' => $woInfo ? $woInfo['nomor_wo'] : null,
-                    'nama_menu' => $woInfo ? $woInfo['nama_menu'] : null,
+                    'menu_key' => $cellMenuKey,
+                    'nama_menu' => $cellNamaMenu,
+                    'menus' => $woInfo ? ($woInfo['menus'] ?? []) : [],
                     'wo_status' => $woInfo ? $woInfo['status'] : null,
-                    'sub_menus' => $woInfo ? $woInfo['sub_menus'] : [],
+                    'sub_menus' => $cellSubMenus,
                     'is_menerima' => $wok ? $wok['is_menerima'] : ($woInfo ? false : null),
                     'porsi_kecil' => $curPk,
                     'porsi_besar' => $curPb,
