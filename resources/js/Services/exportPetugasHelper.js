@@ -116,23 +116,23 @@ export function applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
     sheet.getCell('A1').value = (kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
-    sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
+    sheet.getCell('A1').font = { name: 'Times New Roman', size: 13, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
     sheet.getCell('A2').value = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
-    sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
+    sheet.getCell('A2').font = { name: 'Times New Roman', size: 12, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
     sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
-    sheet.getCell('A3').font = { name: 'Arial', size: 9 };
+    sheet.getCell('A3').font = { name: 'Times New Roman', size: 9 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
     const resolvedEmail = kopConfig?.email || unitSppg?.email || '';
     sheet.getCell('A4').value = resolvedEmail ? `E-mail: ${resolvedEmail}` : '';
-    sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
+    sheet.getCell('A4').font = { name: 'Times New Roman', size: 9, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
     // Garis pemisah bawah kop (hitam medium)
@@ -302,7 +302,7 @@ export function applyLembarPengesahan(sheet, {
     ttdDateRowVals[rightStartCol - 1] = `${kota}, ${tglCetak}`;
     const rTtdTgl = sheet.addRow(ttdDateRowVals);
     sheet.mergeCells(`${letterRightStart}${rTtdTgl.number}:${letterRightEnd}${rTtdTgl.number}`);
-    rTtdTgl.getCell(rightStartCol).font = { name: 'Arial', size: 9.5 };
+    rTtdTgl.getCell(rightStartCol).font = { name: 'Times New Roman', size: 9.5 };
     rTtdTgl.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 
     // Baris 2: Header Frasa Pengesahan (Kiri & Kanan)
@@ -310,7 +310,7 @@ export function applyLembarPengesahan(sheet, {
     ttdHeadRowVals[leftStartCol - 1] = 'Mengetahui,';
     const rTtdHead = sheet.addRow(ttdHeadRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdHead.number}:${letterLeftEnd}${rTtdHead.number}`);
-    rTtdHead.getCell(leftStartCol).font = { name: 'Arial', size: 9.5 };
+    rTtdHead.getCell(leftStartCol).font = { name: 'Times New Roman', size: 9.5 };
     rTtdHead.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 
     // Baris 3: Jabatan Resmi (Kiri: Kepala SPPG, Kanan: Pengawas Keuangan / Gizi)
@@ -320,8 +320,8 @@ export function applyLembarPengesahan(sheet, {
     const rTtdJab = sheet.addRow(ttdJabRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdJab.number}:${letterLeftEnd}${rTtdJab.number}`);
     sheet.mergeCells(`${letterRightStart}${rTtdJab.number}:${letterRightEnd}${rTtdJab.number}`);
-    rTtdJab.getCell(leftStartCol).font = { name: 'Arial', size: 9.5 };
-    rTtdJab.getCell(rightStartCol).font = { name: 'Arial', size: 9.5 };
+    rTtdJab.getCell(leftStartCol).font = { name: 'Times New Roman', size: 9.5 };
+    rTtdJab.getCell(rightStartCol).font = { name: 'Times New Roman', size: 9.5 };
     rTtdJab.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
     rTtdJab.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -338,8 +338,8 @@ export function applyLembarPengesahan(sheet, {
     const rTtdNama = sheet.addRow(ttdNamaRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdNama.number}:${letterLeftEnd}${rTtdNama.number}`);
     sheet.mergeCells(`${letterRightStart}${rTtdNama.number}:${letterRightEnd}${rTtdNama.number}`);
-    rTtdNama.getCell(leftStartCol).font = { name: 'Arial', size: 9.5, bold: true };
-    rTtdNama.getCell(rightStartCol).font = { name: 'Arial', size: 9.5, bold: true };
+    rTtdNama.getCell(leftStartCol).font = { name: 'Times New Roman', size: 9.5, bold: true };
+    rTtdNama.getCell(rightStartCol).font = { name: 'Times New Roman', size: 9.5, bold: true };
     rTtdNama.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
     rTtdNama.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 }
@@ -431,13 +431,13 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
 
     const rJudul = sheet.addRow(['REKAP KEHADIRAN & GAJI PETUGAS HARIAN']);
     sheet.mergeCells(`A${rJudul.number}:I${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
+    rJudul.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudul.height = 20;
 
     const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
     sheet.mergeCells(`A${rSppg.number}:I${rSppg.number}`);
-    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
     rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSppg.height = 17;
 
@@ -456,7 +456,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
         `Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
+    rSub.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSub.height = 17;
 
@@ -477,7 +477,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     const rHead = sheet.addRow(headValues);
     rHead.height = 26;
     rHead.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = borderThin;
@@ -579,7 +579,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
         row.height = 28;
 
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -588,7 +588,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 3) {
-                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
             if (colNumber === 5) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
@@ -597,11 +597,11 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === 8) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                    cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
             if (colNumber === 9) {
-                cell.font = { name: 'Arial', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
                 if (mandays > 0) {
                     cell.alignment = {
                         horizontal: isOdd ? 'left' : 'center',
@@ -610,7 +610,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
                     };
                 } else {
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                    cell.font = { name: 'Arial', size: 8.5, color: { argb: 'FF94A3B8' }, italic: true };
+                    cell.font = { name: 'Times New Roman', size: 8.5, color: { argb: 'FF94A3B8' }, italic: true };
                 }
             }
         });
@@ -631,7 +631,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     sheet.mergeCells(`A${rTot.number}:E${rTot.number}`);
     rTot.height = 24;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
@@ -643,7 +643,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
             if (colNumber === 8) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
@@ -655,7 +655,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
         `Ringkasan: Hadir Penuh (${countHadirPenuh}) | Hadir 1/2 Hari (${countHadirSetengah}) | Izin (${countIzin}) | Sakit (${countSakit}) | TK (${countAlpa}) | Libur (${countLibur}) | Total Mandays: ${totalMandays}`,
     ]);
     sheet.mergeCells(`A${rRingkasan.number}:I${rRingkasan.number}`);
-    rRingkasan.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+    rRingkasan.getCell(1).font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
     rRingkasan.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
     rRingkasan.height = 18;
 
@@ -851,13 +851,13 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
 
     const rJudul = sheet.addRow(['REKAP KEHADIRAN & BONUS PETUGAS HARIAN']);
     sheet.mergeCells(`A${rJudul.number}:I${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
+    rJudul.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudul.height = 20;
 
     const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
     sheet.mergeCells(`A${rSppg.number}:I${rSppg.number}`);
-    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
     rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSppg.height = 17;
 
@@ -876,7 +876,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
         `Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
+    rSub.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSub.height = 17;
 
@@ -897,7 +897,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     const rHead = sheet.addRow(headValues);
     rHead.height = 26;
     rHead.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = borderThin;
@@ -996,7 +996,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
         row.height = 28;
 
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -1005,17 +1005,17 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 3) {
-                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
             if (colNumber === 6 || colNumber === 8) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === 8) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                    cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
             if (colNumber === 9) {
-                cell.font = { name: 'Arial', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
                 if (mandays > 0) {
                     cell.alignment = {
                         horizontal: isOdd ? 'left' : 'center',
@@ -1024,7 +1024,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
                     };
                 } else {
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                    cell.font = { name: 'Arial', size: 8.5, color: { argb: 'FF94A3B8' }, italic: true };
+                    cell.font = { name: 'Times New Roman', size: 8.5, color: { argb: 'FF94A3B8' }, italic: true };
                 }
             }
         });
@@ -1045,7 +1045,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     sheet.mergeCells(`A${rTot.number}:E${rTot.number}`);
     rTot.height = 24;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
@@ -1057,7 +1057,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
             if (colNumber === 8) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
@@ -1069,7 +1069,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
         `Ringkasan: Hadir Penuh (${countHadirPenuh}) | Hadir 1/2 Hari (${countHadirSetengah}) | Izin (${countIzin}) | Sakit (${countSakit}) | TK (${countAlpa}) | Libur (${countLibur}) | Total Mandays: ${totalMandays}`,
     ]);
     sheet.mergeCells(`A${rRingkasan.number}:I${rRingkasan.number}`);
-    rRingkasan.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+    rRingkasan.getCell(1).font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
     rRingkasan.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
     rRingkasan.height = 18;
 
@@ -1305,13 +1305,13 @@ function buildRekapSheet(workbook, {
 
     const rJudul = sheet.addRow(['REKAP KEHADIRAN & GAJI PETUGAS PER PERIODE']);
     sheet.mergeCells(`A${rJudul.number}:${letterTotBGN}${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
+    rJudul.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudul.height = 20;
 
     const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
     sheet.mergeCells(`A${rSppg.number}:${letterTotBGN}${rSppg.number}`);
-    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
     rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSppg.height = 17;
 
@@ -1326,7 +1326,7 @@ function buildRekapSheet(workbook, {
         `${periodeNama} | ${rangeText}`
     ]);
     sheet.mergeCells(`A${rSubJudul.number}:${letterTotBGN}${rSubJudul.number}`);
-    rSubJudul.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
+    rSubJudul.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSubJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSubJudul.height = 17;
 
@@ -1389,7 +1389,7 @@ function buildRekapSheet(workbook, {
 
     [rHead1, rHead2].forEach(r => {
         r.eachCell({ includeEmpty: true }, cell => {
-            cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.border = borderThin;
@@ -1470,7 +1470,7 @@ function buildRekapSheet(workbook, {
         const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
 
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -1478,21 +1478,21 @@ function buildRekapSheet(workbook, {
             if (colNumber === 1) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             } else if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
             } else if (colNumber >= colDayStart && colNumber <= colDayEnd) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 const val = cell.value;
-                cell.font = { name: 'Arial', size: 9, bold: val === 'H' || val === '½' || val === 'H2', color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9, bold: val === 'H' || val === '½' || val === 'H2', color: { argb: 'FF0F172A' } };
             } else if (colNumber >= colSIdx && colNumber <= colHadirIdx) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 if (colNumber === colHadirIdx) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                    cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             } else if (colNumber >= colBPJSIdx && colNumber <= colTotBGNIdx) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === colTotBGNIdx) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                    cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
         });
@@ -1531,12 +1531,12 @@ function buildRekapSheet(workbook, {
     const totalBorder = {
         top: { style: 'thin', color: { argb: 'FF065F46' } },
         bottom: { style: 'double', color: { argb: 'FF065F46' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
@@ -1553,7 +1553,7 @@ function buildRekapSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === colTotBGNIdx) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
@@ -1624,7 +1624,7 @@ function buildRingkasanDivisiSheet(workbook, {
 
     const rJ2 = sheet2.addRow(['RINGKASAN REKAPITULASI PRESENSI & KOMPENSASI PER DIVISI']);
     sheet2.mergeCells(`A${rJ2.number}:I${rJ2.number}`);
-    rJ2.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJ2.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     rJ2.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJ2.height = 22;
 
@@ -1640,7 +1640,7 @@ function buildRingkasanDivisiSheet(workbook, {
         `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet2.mergeCells(`A${rSub2.number}:I${rSub2.number}`);
-    rSub2.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSub2.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF475569' } };
     rSub2.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSub2.height = 18;
 
@@ -1660,7 +1660,7 @@ function buildRingkasanDivisiSheet(workbook, {
     ]);
     rHeadS2.height = 24;
     rHeadS2.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = headerBorder;
@@ -1734,7 +1734,7 @@ function buildRingkasanDivisiSheet(workbook, {
         const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
 
         r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
+            cell.font = { name: 'Times New Roman', size: 9 };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -1743,13 +1743,13 @@ function buildRingkasanDivisiSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true };
+                cell.font = { name: 'Times New Roman', size: 9, bold: true };
             }
             if (colNumber >= 8 && colNumber <= 9) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === 9) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
+                    cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDF4' } };
                 }
             }
@@ -1771,7 +1771,7 @@ function buildRingkasanDivisiSheet(workbook, {
     ]);
     rTotS2.height = 24;
     rTotS2.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
         cell.border = totalBorder;
         cell.alignment = { vertical: 'middle' };
@@ -1783,7 +1783,7 @@ function buildRingkasanDivisiSheet(workbook, {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
             if (colNumber === 9) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF065F46' } };
+                cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF065F46' } };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
             }
         }
@@ -1865,7 +1865,7 @@ function buildDetailHarianSheet(workbook, {
 
     const rJ3 = sheet3.addRow(['RINCIAN DETAIL LOG PRESENSI & HAK HONORARIUM PETUGAS SPPG']);
     sheet3.mergeCells(`A${rJ3.number}:L${rJ3.number}`);
-    rJ3.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJ3.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     rJ3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJ3.height = 22;
 
@@ -1886,7 +1886,7 @@ function buildDetailHarianSheet(workbook, {
         `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet3.mergeCells(`A${rSub3.number}:L${rSub3.number}`);
-    rSub3.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSub3.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF475569' } };
     rSub3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSub3.height = 18;
 
@@ -1911,7 +1911,7 @@ function buildDetailHarianSheet(workbook, {
     const rHeadS3 = sheet3.addRow(headValuesS3);
     rHeadS3.height = 25;
     rHeadS3.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = headerBorder;
@@ -2000,7 +2000,7 @@ function buildDetailHarianSheet(workbook, {
             const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
 
             rData.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-                cell.font = { name: 'Arial', size: 9 };
+                cell.font = { name: 'Times New Roman', size: 9 };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
                 cell.border = borderThin;
                 cell.alignment = { vertical: 'middle' };
@@ -2009,23 +2009,23 @@ function buildDetailHarianSheet(workbook, {
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 }
                 if (colNumber === 5) {
-                    cell.font = { name: 'Arial', size: 9, bold: true };
+                    cell.font = { name: 'Times New Roman', size: 9, bold: true };
                 }
                 if (colNumber >= 9 && colNumber <= 11) {
                     cell.alignment = { horizontal: 'right', vertical: 'middle' };
                     cell.numFmt = '"Rp "#,##0';
                     if (colNumber === 11) {
-                        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
+                        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
                         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDF4' } };
                     }
                 }
                 if (colNumber === 7) {
-                    if (st === 'H') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF065F46' } };
-                    else if (st === 'H2' || st === '½') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0D9488' } };
-                    else if (st === 'L') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF64748B' } };
-                    else if (st === 'I') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFB45309' } };
-                    else if (st === 'S') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
-                    else if (st === 'TK') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFE11D48' } };
+                    if (st === 'H') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF065F46' } };
+                    else if (st === 'H2' || st === '½') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0D9488' } };
+                    else if (st === 'L') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF64748B' } };
+                    else if (st === 'I') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FFB45309' } };
+                    else if (st === 'S') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
+                    else if (st === 'TK') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FFE11D48' } };
                 }
             });
 
@@ -2055,7 +2055,7 @@ function buildDetailHarianSheet(workbook, {
         rTotS3.height = 24;
 
         rTotS3.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9.5, bold: true };
+            cell.font = { name: 'Times New Roman', size: 9.5, bold: true };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
             cell.border = totalBorder;
             cell.alignment = { vertical: 'middle' };
@@ -2072,7 +2072,7 @@ function buildDetailHarianSheet(workbook, {
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 }
                 if (colNumber === 11) {
-                    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF065F46' } };
+                    cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF065F46' } };
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
                 }
             }
@@ -2211,10 +2211,10 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     const headerBorder = {
@@ -2227,8 +2227,8 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
     const totalBorder = {
         top: { style: 'thin', color: { argb: 'FFB45309' } },
         bottom: { style: 'double', color: { argb: 'FFB45309' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     const maxColsS2 = 8;
@@ -2250,7 +2250,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
 
     const rJudulS2 = sheet2.addRow(['RINGKASAN REKAPITULASI BONUS PER DIVISI / JABATAN']);
     sheet2.mergeCells(`A${rJudulS2.number}:H${rJudulS2.number}`);
-    rJudulS2.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJudulS2.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     rJudulS2.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudulS2.height = 22;
 
@@ -2259,7 +2259,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
         `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | Standar: ${modeLabel}`
     ]);
     sheet2.mergeCells(`A${rSubS2.number}:H${rSubS2.number}`);
-    rSubS2.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSubS2.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF475569' } };
     rSubS2.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSubS2.height = 18;
 
@@ -2278,7 +2278,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
     ]);
     rHeadS2.height = 24;
     rHeadS2.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF92400E' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = headerBorder;
@@ -2347,7 +2347,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
         const rowBg = isEven ? 'FFFDFBF7' : 'FFFFFFFF';
 
         r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
+            cell.font = { name: 'Times New Roman', size: 9 };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -2356,12 +2356,12 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true };
+                cell.font = { name: 'Times New Roman', size: 9, bold: true };
             }
             if (colNumber === 8) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
-                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+                cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
             }
         });
@@ -2380,7 +2380,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
     ]);
     rTotS2.height = 24;
     rTotS2.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
         cell.border = totalBorder;
         cell.alignment = { vertical: 'middle' };
@@ -2391,7 +2391,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
         if (colNumber === 8) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
-            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF92400E' } };
+            cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF92400E' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE68A' } };
         }
     });
@@ -2436,10 +2436,10 @@ export function buildDetailHarianBonusSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     const headerBorder = {
@@ -2452,8 +2452,8 @@ export function buildDetailHarianBonusSheet(workbook, {
     const totalBorder = {
         top: { style: 'thin', color: { argb: 'FFB45309' } },
         bottom: { style: 'double', color: { argb: 'FFB45309' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     const maxColsS3 = 12;
@@ -2479,7 +2479,7 @@ export function buildDetailHarianBonusSheet(workbook, {
 
     const rJudulS3 = sheet3.addRow(['LOG RINCIAN DETAIL HARIAN BONUS PETUGAS SPPG']);
     sheet3.mergeCells(`A${rJudulS3.number}:L${rJudulS3.number}`);
-    rJudulS3.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJudulS3.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     rJudulS3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudulS3.height = 22;
 
@@ -2492,7 +2492,7 @@ export function buildDetailHarianBonusSheet(workbook, {
         `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet3.mergeCells(`A${rSubS3.number}:L${rSubS3.number}`);
-    rSubS3.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSubS3.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF475569' } };
     rSubS3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSubS3.height = 18;
 
@@ -2515,7 +2515,7 @@ export function buildDetailHarianBonusSheet(workbook, {
     ]);
     rHeadS3.height = 24;
     rHeadS3.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF92400E' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle' };
         cell.border = headerBorder;
@@ -2595,7 +2595,7 @@ export function buildDetailHarianBonusSheet(workbook, {
             const rowBg = isEven ? 'FFFDFBF7' : 'FFFFFFFF';
 
             rData.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-                cell.font = { name: 'Arial', size: 9 };
+                cell.font = { name: 'Times New Roman', size: 9 };
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
                 cell.border = borderThin;
                 cell.alignment = { vertical: 'middle' };
@@ -2604,23 +2604,23 @@ export function buildDetailHarianBonusSheet(workbook, {
                     cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 }
                 if (colNumber === 5) {
-                    cell.font = { name: 'Arial', size: 9, bold: true };
+                    cell.font = { name: 'Times New Roman', size: 9, bold: true };
                 }
                 if (colNumber === 9 || colNumber === 10) {
                     cell.alignment = { horizontal: 'right', vertical: 'middle' };
                     cell.numFmt = '"Rp "#,##0';
                     if (colNumber === 10) {
-                        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+                        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
                         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
                     }
                 }
                 if (colNumber === 7) {
-                    if (st === 'H') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF065F46' } };
-                    else if (st === 'H2' || st === '½') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0D9488' } };
-                    else if (st === 'L') cell.font = { name: 'Arial', size: 9, color: { argb: 'FF64748B' } };
-                    else if (st === 'I') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFB45309' } };
-                    else if (st === 'S') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
-                    else if (st === 'TK') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFE11D48' } };
+                    if (st === 'H') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF065F46' } };
+                    else if (st === 'H2' || st === '½') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0D9488' } };
+                    else if (st === 'L') cell.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF64748B' } };
+                    else if (st === 'I') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FFB45309' } };
+                    else if (st === 'S') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
+                    else if (st === 'TK') cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FFE11D48' } };
                 }
             });
 
@@ -2649,7 +2649,7 @@ export function buildDetailHarianBonusSheet(workbook, {
         rTotS3.height = 24;
 
         rTotS3.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9.5, bold: true };
+            cell.font = { name: 'Times New Roman', size: 9.5, bold: true };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
             cell.border = totalBorder;
             cell.alignment = { vertical: 'middle' };
@@ -2660,7 +2660,7 @@ export function buildDetailHarianBonusSheet(workbook, {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 if (colNumber === 10) {
                     cell.numFmt = '"Rp "#,##0';
-                    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF92400E' } };
+                    cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF92400E' } };
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE68A' } };
                 }
             }
@@ -2771,13 +2771,13 @@ export async function downloadRekapBonusExcel({
 
     const rJudul = sheet.addRow(['REKAP KEHADIRAN & BONUS PETUGAS PER PERIODE']);
     sheet.mergeCells(`A${rJudul.number}:${letterTotBonus}${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
+    rJudul.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rJudul.height = 20;
 
     const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
     sheet.mergeCells(`A${rSppg.number}:${letterTotBonus}${rSppg.number}`);
-    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
     rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSppg.height = 17;
 
@@ -2788,7 +2788,7 @@ export async function downloadRekapBonusExcel({
 
     const rSub = sheet.addRow([`${periodeNama} | ${rangeText}`]);
     sheet.mergeCells(`A${rSub.number}:${letterTotBonus}${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
+    rSub.getCell(1).font = { name: 'Times New Roman', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rSub.height = 17;
 
@@ -2824,7 +2824,7 @@ export async function downloadRekapBonusExcel({
 
     [rHead1, rHead2].forEach(r => {
         r.eachCell({ includeEmpty: true }, cell => {
-            cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             cell.border = borderThin;
@@ -2876,7 +2876,7 @@ export async function downloadRekapBonusExcel({
         row.height = 20;
 
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.font = { name: 'Times New Roman', size: 9, color: { argb: 'FF0F172A' } };
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
@@ -2885,12 +2885,12 @@ export async function downloadRekapBonusExcel({
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 2 || colNumber === colTotalIdx) {
-                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9, bold: true, color: { argb: 'FF0F172A' } };
             }
             if (colNumber === colTotBonusIdx) {
                 cell.numFmt = '"Rp "#,##0';
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
-                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+                cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
         });
     });
@@ -2903,7 +2903,7 @@ export async function downloadRekapBonusExcel({
     sheet.mergeCells(`A${rTot.number}:${colToLetter(colTotalIdx - 1)}${rTot.number}`);
     rTot.height = 22;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
@@ -3123,42 +3123,42 @@ export async function downloadSlipGajiPdf({
             }
         } catch (e) {}
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(10.5);
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(0, 0, 0);
         doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 15, { align: 'center' });
 
         const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
         if (instansi2) {
             doc.setFontSize(9);
-            doc.setTextColor(30, 41, 59);
+            doc.setTextColor(0, 0, 0);
             doc.text(instansi2, 105, 19.5, { align: 'center' });
         }
 
         const alamatKop = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
         if (alamatKop) {
-            doc.setFont('helvetica', 'normal');
+            doc.setFont('times', 'normal');
             doc.setFontSize(7);
-            doc.setTextColor(71, 85, 105);
+            doc.setTextColor(0, 0, 0);
             doc.text(alamatKop, 105, 23.5, { align: 'center' });
         }
 
         const emailKop = kopConfig?.email || unitSppg?.email || '';
         if (emailKop) {
-            doc.setFont('helvetica', 'italic');
+            doc.setFont('times', 'italic');
             doc.setFontSize(7);
-            doc.setTextColor(100, 116, 139);
+            doc.setTextColor(0, 0, 0);
             doc.text(`E-mail: ${emailKop}`, 105, 27, { align: 'center' });
         }
 
-        doc.setDrawColor(15, 23, 42);
+        doc.setDrawColor(0, 0, 0);
         doc.setLineWidth(0.5);
         doc.line(16, 30, 194, 30);
         doc.setLineWidth(0.2);
         doc.line(16, 30.7, 194, 30.7);
 
         // 1. Judul Minimalis (Sesuai Referensi)
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(12.5);
         doc.setTextColor(0, 0, 0);
         doc.text('SLIP GAJI PETUGAS', 105, 39, { align: 'center' });
@@ -3180,15 +3180,15 @@ export async function downloadSlipGajiPdf({
 
         doc.setFontSize(8.5);
         // Kolom Kiri
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setTextColor(71, 85, 105);
         doc.text('Nama', 20, metaTop + 6);
         doc.text(':', 44, metaTop + 6);
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setTextColor(15, 23, 42);
         doc.text(p.nama || '-', 47, metaTop + 6);
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setTextColor(71, 85, 105);
         doc.text('NIK', 20, metaTop + 12);
         doc.text(':', 44, metaTop + 12);
@@ -3226,7 +3226,7 @@ export async function downloadSlipGajiPdf({
         const drawSectionHeader = (title) => {
             doc.setFillColor(226, 232, 240);
             doc.rect(16, curY, 178, 7, 'F');
-            doc.setFont('helvetica', 'bold');
+            doc.setFont('times', 'bold');
             doc.setFontSize(8.5);
             doc.setTextColor(15, 23, 42);
             doc.text(title, 19, curY + 4.8);
@@ -3237,7 +3237,7 @@ export async function downloadSlipGajiPdf({
             doc.setDrawColor(226, 232, 240);
             doc.setLineWidth(0.2);
             doc.line(16, curY + 7, 194, curY + 7);
-            doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+            doc.setFont('times', isBold ? 'bold' : 'normal');
             doc.setFontSize(8.5);
             doc.setTextColor(15, 23, 42);
             doc.text(label, 19, curY + 4.8);
@@ -3276,7 +3276,7 @@ export async function downloadSlipGajiPdf({
         // 5. C. PENGHASILAN BERSIH (Dark Slate Bar)
         doc.setFillColor(30, 41, 59);
         doc.rect(16, curY, 178, 8, 'F');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(255, 255, 255);
         doc.text('C. PENGHASILAN BERSIH', 19, curY + 5.4);
@@ -3285,14 +3285,14 @@ export async function downloadSlipGajiPdf({
         curY += hasMixedRates ? 12 : 15;
 
         if (hasMixedRates) {
-            doc.setFont('helvetica', 'italic');
+            doc.setFont('times', 'italic');
             doc.setFontSize(7.5);
             doc.setTextColor(100, 116, 139);
             doc.text('* Tarif harian bervariasi sesuai riwayat penyesuaian tarif per tanggal kehadiran.', 16, curY - 4);
         }
 
         // 6. Kalimat Penutup
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
         doc.text('Demikian keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.', 16, curY);
@@ -3301,20 +3301,20 @@ export async function downloadSlipGajiPdf({
 
         // 7. Tanda Tangan Tunggal (Hanya Pengawas Keuangan di Kanan Bawah)
         const sigX = 162;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
         doc.text(`${kotaStr}, ${tglCetak}`, sigX, curY, { align: 'center' });
         doc.text('Pengawas Keuangan,', sigX, curY + 5, { align: 'center' });
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(8.5);
         doc.setTextColor(15, 23, 42);
         doc.text(namaPengawas || '( .................................... )', sigX, curY + 26, { align: 'center' });
 
         // Footer dengan timestamp cetak
         const tglWaktuCetak = formatTanggalWaktuIndo(new Date());
-        doc.setFont('helvetica', 'italic');
+        doc.setFont('times', 'italic');
         doc.setFontSize(6.5);
         doc.setTextColor(148, 163, 184);
         doc.text(`Sistem Informasi SPPG (SIPEGE) • Dicetak pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 284, { align: 'center' });
@@ -3343,35 +3343,35 @@ function applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg) {
         }
     } catch (e) {}
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(11);
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(0, 0, 0);
     doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 148.5, 14, { align: 'center' });
 
     const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
     if (instansi2) {
         doc.setFontSize(9.5);
-        doc.setTextColor(30, 41, 59);
+        doc.setTextColor(0, 0, 0);
         doc.text(instansi2, 148.5, 18.5, { align: 'center' });
     }
 
     const alamat = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     if (alamat) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setFontSize(7.5);
-        doc.setTextColor(71, 85, 105);
+        doc.setTextColor(0, 0, 0);
         doc.text(alamat, 148.5, 22.5, { align: 'center' });
     }
 
     const email = kopConfig?.email || unitSppg?.email || '';
     if (email) {
-        doc.setFont('helvetica', 'italic');
+        doc.setFont('times', 'italic');
         doc.setFontSize(7.5);
-        doc.setTextColor(100, 116, 139);
+        doc.setTextColor(0, 0, 0);
         doc.text(`E-mail: ${email}`, 148.5, 26, { align: 'center' });
     }
 
-    doc.setDrawColor(15, 23, 42);
+    doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.5);
     doc.line(14, 28.5, 283, 28.5);
     doc.setLineWidth(0.2);
@@ -3391,7 +3391,7 @@ function applyPdfSignatureLandscape(doc, startY, penandatangan, kopConfig, unitS
     const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || 'SPPG';
     const tglCetak = formatTanggalIndo(new Date());
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
 
@@ -3401,7 +3401,7 @@ function applyPdfSignatureLandscape(doc, startY, penandatangan, kopConfig, unitS
     doc.text(`${kotaStr}, ${tglCetak}`, 235, y, { align: 'center' });
     doc.text(penandatangan?.pengawas?.jabatan || 'Pengawas Keuangan', 235, y + 8.5, { align: 'center' });
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setTextColor(15, 23, 42);
     doc.text(penandatangan?.kepala?.ttdText || '( .................................... )', 58, y + 32, { align: 'center' });
     doc.text(penandatangan?.pengawas?.ttdText || '( .................................... )', 235, y + 32, { align: 'center' });
@@ -3459,7 +3459,7 @@ export async function downloadRekapHarianPdf({
             } catch {}
         }
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(0, 0, 0);
         doc.text('REKAP KEHADIRAN & GAJI PETUGAS HARIAN', 148.5, 36, { align: 'center' });
@@ -3468,7 +3468,7 @@ export async function downloadRekapHarianPdf({
         doc.setTextColor(0, 0, 0);
         doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
 
-        doc.setFont('helvetica', 'italic');
+        doc.setFont('times', 'italic');
         doc.setFontSize(8.5);
         doc.setTextColor(0, 0, 0);
         doc.text(
@@ -3545,9 +3545,9 @@ export async function downloadRekapHarianPdf({
                 { content: formatRupiah(sumTotal), styles: { halign: 'right', fontStyle: 'bold' } },
                 { content: '', styles: { halign: 'center' } },
             ]],
-            styles: { fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.2, valign: 'middle' },
-            headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
-            footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            styles: { font: 'times', fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, valign: 'middle' },
+            headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.2 },
+            footStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0, 0, 0], lineWidth: 0.2 },
             columnStyles: {
                 0: { halign: 'center', cellWidth: 9 },
                 1: { halign: 'center', cellWidth: 30 },
@@ -3563,7 +3563,7 @@ export async function downloadRekapHarianPdf({
 
         const afterY = (doc.lastAutoTable?.finalY || 120) + 6;
         const totalMd = countH + (countH2 * 0.5);
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(8);
         doc.setTextColor(15, 23, 42);
         doc.text(
@@ -3626,7 +3626,7 @@ export async function downloadRekapPeriodePdf({
     const actualEndStr = endDate || finalDateList[finalDateList.length - 1]?.dateStr || actualStartStr;
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : `${finalDateList.length} Hari`);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     doc.text('REKAP KEHADIRAN & GAJI PETUGAS PER PERIODE', 148.5, 36, { align: 'center' });
@@ -3635,7 +3635,7 @@ export async function downloadRekapPeriodePdf({
     doc.setTextColor(0, 0, 0);
     doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
 
-    doc.setFont('helvetica', 'italic');
+    doc.setFont('times', 'italic');
     doc.setFontSize(8.5);
     doc.setTextColor(0, 0, 0);
     doc.text(
@@ -3748,16 +3748,17 @@ export async function downloadRekapPeriodePdf({
             { content: formatRupiah(grandGaji), styles: { halign: 'right', fontStyle: 'bold' } },
         ]],
         styles: {
+            font: 'times',
             fontSize: finalDateList.length > 20 ? 5.8 : 6.8,
             cellPadding: 1.2,
             fillColor: [255, 255, 255],
-            textColor: [15, 23, 42],
-            lineColor: [203, 213, 225],
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
             lineWidth: 0.2,
             valign: 'middle',
         },
-        headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
-        footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.2 },
+        footStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0, 0, 0], lineWidth: 0.2 },
         columnStyles,
     });
 
@@ -3889,42 +3890,42 @@ export async function downloadSlipBonusPdf({
             }
         } catch (e) {}
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(10.5);
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(0, 0, 0);
         doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 15, { align: 'center' });
 
         const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
         if (instansi2) {
             doc.setFontSize(9);
-            doc.setTextColor(30, 41, 59);
+            doc.setTextColor(0, 0, 0);
             doc.text(instansi2, 105, 19.5, { align: 'center' });
         }
 
         const alamatKop = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
         if (alamatKop) {
-            doc.setFont('helvetica', 'normal');
+            doc.setFont('times', 'normal');
             doc.setFontSize(7);
-            doc.setTextColor(71, 85, 105);
+            doc.setTextColor(0, 0, 0);
             doc.text(alamatKop, 105, 23.5, { align: 'center' });
         }
 
         const emailKop = kopConfig?.email || unitSppg?.email || '';
         if (emailKop) {
-            doc.setFont('helvetica', 'italic');
+            doc.setFont('times', 'italic');
             doc.setFontSize(7);
-            doc.setTextColor(100, 116, 139);
+            doc.setTextColor(0, 0, 0);
             doc.text(`E-mail: ${emailKop}`, 105, 27, { align: 'center' });
         }
 
-        doc.setDrawColor(15, 23, 42);
+        doc.setDrawColor(0, 0, 0);
         doc.setLineWidth(0.5);
         doc.line(16, 30, 194, 30);
         doc.setLineWidth(0.2);
         doc.line(16, 30.7, 194, 30.7);
 
         // 1. Judul
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(12.5);
         doc.setTextColor(0, 0, 0);
         doc.text('SLIP BONUS PETUGAS', 105, 39, { align: 'center' });
@@ -3945,15 +3946,15 @@ export async function downloadSlipBonusPdf({
         doc.rect(16, metaTop, 178, metaHeight);
 
         doc.setFontSize(8.5);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setTextColor(71, 85, 105);
         doc.text('Nama', 20, metaTop + 6);
         doc.text(':', 44, metaTop + 6);
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setTextColor(15, 23, 42);
         doc.text(p.nama || '-', 47, metaTop + 6);
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setTextColor(71, 85, 105);
         doc.text('NIK', 20, metaTop + 12);
         doc.text(':', 44, metaTop + 12);
@@ -3989,7 +3990,7 @@ export async function downloadSlipBonusPdf({
         const drawSectionHeader = (title) => {
             doc.setFillColor(226, 232, 240);
             doc.rect(16, curY, 178, 7, 'F');
-            doc.setFont('helvetica', 'bold');
+            doc.setFont('times', 'bold');
             doc.setFontSize(8.5);
             doc.setTextColor(15, 23, 42);
             doc.text(title, 19, curY + 4.8);
@@ -4000,7 +4001,7 @@ export async function downloadSlipBonusPdf({
             doc.setDrawColor(226, 232, 240);
             doc.setLineWidth(0.2);
             doc.line(16, curY + 7, 194, curY + 7);
-            doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+            doc.setFont('times', isBold ? 'bold' : 'normal');
             doc.setFontSize(8.5);
             doc.setTextColor(15, 23, 42);
             doc.text(label, 19, curY + 4.8);
@@ -4035,7 +4036,7 @@ export async function downloadSlipBonusPdf({
         // 5. C. BONUS BERSIH
         doc.setFillColor(30, 41, 59);
         doc.rect(16, curY, 178, 8, 'F');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(255, 255, 255);
         doc.text('C. BONUS BERSIH', 19, curY + 5.4);
@@ -4044,14 +4045,14 @@ export async function downloadSlipBonusPdf({
         curY += hasMixedRates ? 12 : 15;
 
         if (hasMixedRates) {
-            doc.setFont('helvetica', 'italic');
+            doc.setFont('times', 'italic');
             doc.setFontSize(7.5);
             doc.setTextColor(100, 116, 139);
             doc.text('* Tarif harian bervariasi sesuai riwayat penyesuaian tarif per tanggal kehadiran.', 16, curY - 4);
         }
 
         // 6. Kalimat Penutup
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
         doc.text('Demikian keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.', 16, curY);
@@ -4060,20 +4061,20 @@ export async function downloadSlipBonusPdf({
 
         // 7. Tanda Tangan Tunggal (Hanya Pengawas Keuangan)
         const sigX = 162;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('times', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
         doc.text(`${kotaStr}, ${tglCetak}`, sigX, curY, { align: 'center' });
         doc.text('Pengawas Keuangan,', sigX, curY + 5, { align: 'center' });
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(8.5);
         doc.setTextColor(15, 23, 42);
         doc.text(namaPengawas || '( .................................... )', sigX, curY + 26, { align: 'center' });
 
         // Footer dengan timestamp cetak
         const tglWaktuCetak = formatTanggalWaktuIndo(new Date());
-        doc.setFont('helvetica', 'italic');
+        doc.setFont('times', 'italic');
         doc.setFontSize(6.5);
         doc.setTextColor(148, 163, 184);
         doc.text(`Sistem Informasi SPPG (SIPEGE) • Dicetak pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 284, { align: 'center' });
@@ -4139,7 +4140,7 @@ export async function downloadRekapBonusHarianPdf({
             } catch {}
         }
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(0, 0, 0);
         doc.text('REKAP KEHADIRAN & BONUS PETUGAS HARIAN', 148.5, 36, { align: 'center' });
@@ -4148,7 +4149,7 @@ export async function downloadRekapBonusHarianPdf({
         doc.setTextColor(0, 0, 0);
         doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
 
-        doc.setFont('helvetica', 'italic');
+        doc.setFont('times', 'italic');
         doc.setFontSize(8.5);
         doc.setTextColor(0, 0, 0);
         doc.text(
@@ -4221,9 +4222,9 @@ export async function downloadRekapBonusHarianPdf({
                 { content: formatRupiah(sumBonus), styles: { halign: 'right', fontStyle: 'bold' } },
                 { content: '', styles: { halign: 'center' } },
             ]],
-            styles: { fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.2, valign: 'middle' },
-            headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
-            footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            styles: { font: 'times', fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2, valign: 'middle' },
+            headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.2 },
+            footStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0, 0, 0], lineWidth: 0.2 },
             columnStyles: {
                 0: { halign: 'center', cellWidth: 9 },
                 1: { halign: 'center', cellWidth: 30 },
@@ -4239,7 +4240,7 @@ export async function downloadRekapBonusHarianPdf({
 
         const afterY = (doc.lastAutoTable?.finalY || 120) + 6;
         const totalMd = countH + (countH2 * 0.5);
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setFontSize(8);
         doc.setTextColor(15, 23, 42);
         doc.text(
@@ -4302,7 +4303,7 @@ export async function downloadRekapBonusPeriodePdf({
     const actualEndStr = endDate || finalDateList[finalDateList.length - 1]?.dateStr || actualStartStr;
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : `${finalDateList.length} Hari`);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     doc.text('REKAP KEHADIRAN & BONUS PETUGAS PER PERIODE', 148.5, 36, { align: 'center' });
@@ -4311,7 +4312,7 @@ export async function downloadRekapBonusPeriodePdf({
     doc.setTextColor(0, 0, 0);
     doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
 
-    doc.setFont('helvetica', 'italic');
+    doc.setFont('times', 'italic');
     doc.setFontSize(8.5);
     doc.setTextColor(0, 0, 0);
     doc.text(
@@ -4424,16 +4425,17 @@ export async function downloadRekapBonusPeriodePdf({
             { content: formatRupiah(grandBonus), styles: { halign: 'right', fontStyle: 'bold' } },
         ]],
         styles: {
+            font: 'times',
             fontSize: finalDateList.length > 20 ? 5.8 : 6.8,
             cellPadding: 1.2,
             fillColor: [255, 255, 255],
-            textColor: [15, 23, 42],
-            lineColor: [203, 213, 225],
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
             lineWidth: 0.2,
             valign: 'middle',
         },
-        headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
-        footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        headStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.2 },
+        footStyles: { fillColor: [241, 245, 249], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0, 0, 0], lineWidth: 0.2 },
         columnStyles,
     });
 
