@@ -1554,7 +1554,7 @@ async function handleDownloadKuitansiSingleDirect(trx) {
 
         kuitansiRows.forEach((row, idx) => {
             if (idx > 0) doc.addPage();
-            const noKwt = formatNomorDokumenKeuangan(row, "KUI", idx);
+            const noKwt = formatNomorDokumenKeuangan(row, "KUI", idx, props.unitSppg);
 
             // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
             try {
@@ -1835,7 +1835,7 @@ function buildSingleNotaPoPayload(trx) {
 
     const supObj = resolveSupplierForTrx(headTrx);
     const basePesananDate = headTrx.tanggal_pesanan || headTrx.tanggal || getTodayStr();
-    const poNumberFormatted = formatNomorDokumenKeuangan(headTrx, "PO", 0);
+    const poNumberFormatted = formatNomorDokumenKeuangan(headTrx, "PO", 0, props.unitSppg);
 
     const supplierInfo = {
         id: headTrx.supplier_id || supObj.id || null,
@@ -2036,13 +2036,13 @@ async function handleDownloadNotaPoPdfAll() {
         const filename = formatKeuanganExportFilename("Rekap Nota PO", props.unitSppg, filterStartDate.value || getTodayStr(), filterEndDate.value || filterStartDate.value || getTodayStr(), "pdf");
         await exportPoPdfDirect(
             {
-                nomor_transaksi: formatNomorDokumenKeuangan(list[0], "PO", 0),
+                nomor_transaksi: formatNomorDokumenKeuangan(list[0], "PO", 0, props.unitSppg),
                 tanggal: filterEndDate.value || basePesananDate,
                 items,
             },
             {
                 filename,
-                poNumber: formatNomorDokumenKeuangan(list[0], "PO", 0),
+                poNumber: formatNomorDokumenKeuangan(list[0], "PO", 0, props.unitSppg),
                 tanggalLabel: formatTanggalIndo(basePesananDate),
                 unitSppg: props.unitSppg,
                 pejabatSppg: props.pejabatSppg,

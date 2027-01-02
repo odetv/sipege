@@ -1,3 +1,8 @@
+import jsPDF from "jspdf";
+import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
+
 export const KEUANGAN_KATEGORI_LIST = [
     "Bahan Baku",
     "Operasional",
@@ -138,12 +143,28 @@ const KATEGORI_SINGKATAN_MAP = {
     "Gaji Pengawas Gizi": "GPG",
     "Gaji Pengawas Keuangan": "GPK",
     "Gaji Relawan": "GR",
+    "Gaji Petugas": "GP",
     "Insentif PIC PM": "IPM",
     "Dana Bantuan Pemerintah": "DBP",
     "Petty Cash": "PC",
 };
 
 const ROMAN_MONTHS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+export function generateSppgAbbreviation(unitSppgOrName) {
+    const rawName =
+        typeof unitSppgOrName === "string"
+            ? unitSppgOrName
+            : unitSppgOrName?.nama_sppg || unitSppgOrName?.nama || "";
+    const cleaned = String(rawName).replace(/^SPPG\s+/i, "").trim();
+    if (!cleaned) return "SPPG";
+    const initials = cleaned
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0].toUpperCase())
+        .join("");
+    return initials ? `SPPG.${initials}` : "SPPG";
+}
 
 export function getKategoriSingkatan(kategori) {
     if (KATEGORI_SINGKATAN_MAP[kategori]) {
@@ -157,7 +178,7 @@ export function getKategoriSingkatan(kategori) {
     return words.map((w) => w[0].toUpperCase()).join("").slice(0, 4);
 }
 
-export function formatNomorDokumenKeuangan(row, prefix = "KUI", fallbackIdx = 0) {
+export function formatNomorDokumenKeuangan(row, prefix = "KUI", fallbackIdx = 0, unitSppg = null) {
     let seq = String(fallbackIdx + 1).padStart(3, "0");
     const rawNo = String(row?.nomor_transaksi || "");
     const matchSeq = rawNo.match(/(\d{1,4})$/);
@@ -179,8 +200,9 @@ export function formatNomorDokumenKeuangan(row, prefix = "KUI", fallbackIdx = 0)
     }
 
     const singkatan = getKategoriSingkatan(row?.kategori);
+    const sppgAbbr = generateSppgAbbreviation(unitSppg || row?.unit_sppg);
     const roman = ROMAN_MONTHS[monthIdx] || "I";
-    return `${seq}/${prefix}-${singkatan}/${roman}/${year}`;
+    return `${seq}/${prefix}-${singkatan}/${sppgAbbr}/${roman}/${year}`;
 }
 
 export function formatSppgTitleCase(name) {
@@ -269,4 +291,306 @@ export function downscaleLogoForPdf(dataUrl, maxPx = 120) {
         img.onerror = () => resolve(dataUrl);
         img.src = dataUrl;
     });
+}
+
+export function angkaKeTerbilang(n) {
+    const angka = Math.floor(Math.abs(Number(n) || 0));
+    if (angka === 0) return "Nol";
+    const satuan = [
+        "",
+        "Satu",
+        "Dua",
+        "Tiga",
+        "Empat",
+        "Lima",
+        "Enam",
+        "Tujuh",
+        "Delapan",
+        "Sembilan",
+        "Sepuluh",
+        "Sebelas",
+    ];
+    if (angka < 12) return satuan[angka];
+    if (angka < 20) return angkaKeTerbilang(angka - 10) + " Belas";
+    if (angka < 100) {
+        const sisa = angka % 10;
+        return angkaKeTerbilang(Math.floor(angka / 10)) + " Puluh" + (sisa !== 0 ? " " + satuan[sisa] : "");
+    }
+    if (angka < 200) {
+        const sisa = angka - 100;
+        return "Seratus" + (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "");
+    }
+    if (angka < 1000) {
+        const sisa = angka % 100;
+        return angkaKeTerbilang(Math.floor(angka / 100)) + " Ratus" + (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "");
+    }
+    if (angka < 2000) {
+        const sisa = angka - 1000;
+        return "Seribu" + (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "");
+    }
+    if (angka < 1000000) {
+        const sisa = angka % 1000;
+        return angkaKeTerbilang(Math.floor(angka / 1000)) + " Ribu" + (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "");
+    }
+    if (angka < 1000000000) {
+        const sisa = angka % 1000000;
+        return angkaKeTerbilang(Math.floor(angka / 1000000)) + " Juta" + (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "");
+    }
+    if (angka < 1000000000000) {
+        const sisa = angka % 1000000000;
+        return (
+            angkaKeTerbilang(Math.floor(angka / 1000000000)) +
+            " Miliar" +
+            (sisa !== 0 ? " " + angkaKeTerbilang(sisa) : "")
+        );
+    }
+    return (
+        angkaKeTerbilang(Math.floor(angka / 1000000000000)) +
+        " Triliun" +
+        (angka % 1000000000000 !== 0 ? " " + angkaKeTerbilang(angka % 1000000000000) : "")
+    );
+}
+
+/**
+ * Mengunduh langsung PDF Kuitansi resmi (sama persis dengan Kuitansi Pencatatan Transaksi)
+ * tanpa menampilkan modal terlebih dahulu.
+ */
+export async function downloadKuitansiPdfDirect(trx, options = {}) {
+    if (!trx) return false;
+    const { unitSppg = null, pejabatSppg = null, defaultPengawasKeuangan = "" } = options;
+
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Kuitansi Pembayaran PDF");
+    if (!confirmed) return false;
+
+    const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+    });
+
+    const kuitansiRows = expandKuitansiRows([trx]);
+    const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await resolveKopLogosForExport(kopConfig);
+    const logoKiriSmall = kopLogos.kiri?.dataUrl ? await downscaleLogoForPdf(kopLogos.kiri.dataUrl, 120) : null;
+    const logoKananSmall = kopLogos.kanan?.dataUrl ? await downscaleLogoForPdf(kopLogos.kanan.dataUrl, 120) : null;
+    const rawSppgName =
+        kopConfig?.nama_instansi_1 ||
+        unitSppg?.nama_sppg ||
+        unitSppg?.nama ||
+        "Satuan Pelayanan Pemenuhan Gizi (SPPG)";
+    const titleSppgName = formatSppgTitleCase(rawSppgName);
+
+    const pengawasNama =
+        pejabatSppg?.pengawas_keuangan ||
+        unitSppg?.nama_pengawas_keuangan ||
+        defaultPengawasKeuangan ||
+        "Pengawas Keuangan";
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    kuitansiRows.forEach((row, idx) => {
+        if (idx > 0) doc.addPage();
+        const noKwt = formatNomorDokumenKeuangan(row, "KUI", idx, unitSppg);
+
+        // 1. Kop Dokumen Resmi
+        try {
+            if (logoKiriSmall) {
+                doc.addImage(logoKiriSmall, "JPEG", 18, 14, 18, 18, "kop_kiri", "FAST");
+            }
+        } catch (e) {}
+
+        try {
+            if (logoKananSmall) {
+                doc.addImage(logoKananSmall, "JPEG", 174, 14, 18, 18, "kop_kanan", "FAST");
+            }
+        } catch (e) {}
+
+        doc.setFont("times", "bold");
+        doc.setFontSize(11.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(
+            (kopConfig?.nama_instansi_1 || unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
+            105,
+            18.5,
+            { align: "center" }
+        );
+
+        const instansi2Pdf = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || "").toUpperCase();
+        if (instansi2Pdf) {
+            doc.setFontSize(10.5);
+            doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
+        }
+
+        doc.setFont("times", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 41, 59);
+        const alamatPdf = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || "";
+        if (alamatPdf) {
+            doc.text(alamatPdf, 105, 28, { align: "center" });
+        }
+
+        const emailStr =
+            kopConfig?.email || unitSppg?.email ? `E-mail: ${kopConfig?.email || unitSppg?.email}` : "";
+        if (emailStr) {
+            doc.text(emailStr, 105, 32, { align: "center" });
+        }
+
+        // Garis Ganda Pembatas Kop
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.6);
+        doc.line(18, 36, 192, 36);
+        doc.setLineWidth(0.2);
+        doc.line(18, 37, 192, 37);
+
+        // 2. Judul K U I T A N S I & Nomor
+        doc.setFont("times", "bold");
+        doc.setFontSize(15);
+        doc.setTextColor(0, 0, 0);
+        doc.text("K U I T A N S I", 105, 47, { align: "center" });
+
+        doc.setLineWidth(0.4);
+        doc.line(82, 48.5, 128, 48.5);
+
+        doc.setFont("times", "normal");
+        doc.setFontSize(10.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(noKwt, 105, 54, { align: "center" });
+
+        // 3. Rincian Badan Kuitansi
+        let curY = 66;
+        doc.setFont("times", "normal");
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+
+        doc.text("Sudah Terima dari", 20, curY);
+        doc.text(":", 58, curY);
+        doc.text(`Pengawas Keuangan ${titleSppgName}`, 62, curY);
+
+        curY += 5.5;
+        doc.setFont("times", "normal");
+        doc.text("ID SPPG : ", 62, curY);
+        const idW = doc.getTextWidth("ID SPPG : ");
+        doc.setFont("times", "bold");
+        doc.text(unitSppg?.id_sppg || "-", 62 + idW, curY);
+
+        curY += 10.5;
+        doc.setFont("times", "normal");
+        doc.text("Uang Sejumlah", 20, curY);
+        doc.text(":", 58, curY);
+
+        doc.setFont("times", "italic");
+        doc.setFontSize(10.5);
+        const terbilangText = `${angkaKeTerbilang(row.nominal || 0)} Rupiah`;
+        const terbilangLines = doc.splitTextToSize(terbilangText, 122);
+        const boxH = Math.max(9, terbilangLines.length * 4.8 + 4.5);
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(62, curY - 5, 128, boxH, 1.5, 1.5, "FD");
+
+        doc.setTextColor(15, 23, 42);
+        doc.text(terbilangLines, 65, curY);
+
+        curY += boxH + 4.5;
+        doc.setFont("times", "bold");
+        doc.setFontSize(13);
+        doc.setTextColor(0, 0, 0);
+        const fmtNom = new Intl.NumberFormat("id-ID").format(row.nominal || 0);
+        doc.text(`Rp. ${fmtNom},-`, 62, curY);
+
+        curY += 10.5;
+        doc.setFont("times", "normal");
+        doc.setFontSize(11);
+        doc.text("Untuk Pembayaran", 20, curY);
+        doc.text(":", 58, curY);
+
+        const uraianParts = [];
+        if (row.nama_transaksi) {
+            const nm = String(row.nama_transaksi).trim();
+            const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
+            uraianParts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
+        }
+        if (row.kategori) uraianParts.push(`- Kategori ${row.kategori}`);
+        const rec =
+            row._recipient_item ||
+            (Array.isArray(row.snapshot_supplier?.penerima_list) &&
+            row.snapshot_supplier.penerima_list.length === 1
+                ? row.snapshot_supplier.penerima_list[0]
+                : null);
+        if (rec && rec.nama) {
+            const hariKerja = Number(rec.hari_kerja) || 0;
+            const detailParts = [
+                rec.jabatan && rec.jabatan !== "-" ? rec.jabatan : null,
+                hariKerja > 0 ? `${hariKerja} hari kerja` : null,
+            ].filter(Boolean);
+            uraianParts.push(`Penerima: ${rec.nama}${detailParts.length ? ` (${detailParts.join(", ")})` : ""}`);
+        } else if (row.vendor && row.vendor !== "-") {
+            uraianParts.push(`Penerima: ${row.vendor}`);
+        }
+        const ketText = uraianParts.join(" ");
+        const ketLines = doc.splitTextToSize(ketText, 128);
+        doc.text(ketLines, 62, curY);
+
+        // 4. Tanda Tangan 2 Kolom
+        const sigY = curY + ketLines.length * 5.2 + 16;
+        const tglBayar = row.tanggal ? formatTanggalIndo(row.tanggal) : formatTanggalIndo(new Date());
+
+        doc.setFont("times", "normal");
+        doc.setFontSize(11);
+        const lokasiUnit = unitSppg?.kabupaten || unitSppg?.desa || "Lokasi Unit SPPG";
+        doc.text(`${lokasiUnit}, ${tglBayar}`, 152, sigY, { align: "center" });
+
+        doc.text("Pengawas Keuangan", 58, sigY + 6, { align: "center" });
+        doc.text(titleSppgName, 58, sigY + 11.5, { align: "center" });
+
+        doc.setFont("times", "bold");
+        const namaKiri = `( ${pengawasNama} )`;
+        doc.text(namaKiri, 58, sigY + 42, { align: "center" });
+        const namaKiriW = doc.getTextWidth(namaKiri);
+        doc.setLineWidth(0.3);
+        doc.line(58 - namaKiriW / 2, sigY + 43, 58 + namaKiriW / 2, sigY + 43);
+
+        const namaDagang = row._recipient_item
+            ? row._recipient_item.jabatan && row._recipient_item.jabatan !== "-"
+                ? row._recipient_item.jabatan
+                : ""
+            : "";
+        const penerimaNama = row._recipient_item
+            ? row._recipient_item.nama && row._recipient_item.nama !== "-"
+                ? row._recipient_item.nama
+                : "Penerima"
+            : row.vendor && row.vendor !== "-"
+              ? row.vendor
+              : "Penerima";
+
+        doc.setFont("times", "normal");
+        doc.text("Yang Menerima,", 152, sigY + 6, { align: "center" });
+        if (namaDagang) {
+            doc.text(namaDagang, 152, sigY + 11.5, { align: "center" });
+        }
+
+        doc.setFont("times", "bold");
+        const namaKanan = `( ${penerimaNama} )`;
+        doc.text(namaKanan, 152, sigY + 42, { align: "center" });
+        const namaKananW = doc.getTextWidth(namaKanan);
+        doc.setLineWidth(0.3);
+        doc.line(152 - namaKananW / 2, sigY + 43, 152 + namaKananW / 2, sigY + 43);
+    });
+
+    const kuitansiLabel =
+        kuitansiRows.length > 1
+            ? trx.kategori || "Gaji Petugas"
+            : kuitansiRows[0]?._recipient_item?.nama || trx.kategori || "Gaji Petugas";
+    const filename = formatKeuanganExportFilename(
+        "Kuitansi",
+        unitSppg,
+        trx.tanggal || todayIso,
+        trx.tanggal || todayIso,
+        "pdf",
+        kuitansiLabel
+    );
+    doc.save(filename);
+    return true;
 }

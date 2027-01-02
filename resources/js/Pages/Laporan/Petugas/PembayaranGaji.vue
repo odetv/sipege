@@ -1,11 +1,11 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head, router, Link } from "@inertiajs/vue3";
+import { Head, router, Link, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import { useToast } from "@/Services/toast";
 import DateRangePicker from "@/Components/DateRangePicker.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
-import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
+import { formatTanggalIndo, downloadSlipGajiPdf } from "@/Services/exportPetugasHelper";
 import axios from "axios";
 import {
     CreditCard,
@@ -39,8 +39,9 @@ import {
     ArrowRight,
     Receipt,
     Send,
+    FileText,
 } from "lucide-vue-next";
-import KwitansiGajiModal from "./Partials/KwitansiGajiModal.vue";
+import { downloadKuitansiPdfDirect } from "@/Services/keuanganBuktiConfig";
 import Modal from "@/Components/Modal.vue";
 
 const props = defineProps({
@@ -62,6 +63,7 @@ const props = defineProps({
     gajiScope: { type: String, default: "all" },
 });
 
+const page = usePage();
 const gajiScopeTitle = computed(() => "Pembayaran Gaji");
 
 function getCurrentGajiRouteName() {
@@ -125,90 +127,22 @@ function normalizeModeGaji(m) {
     return "";
 }
 
-// ─── Pilihan Tab Bank Payroll ─────────────────────────────────────────────────
+// ─── Portal Bank Payroll Aktif (BNI Direct) ───────────────────────────────────
 const activeBankTab = ref("BNI");
 
 const bankTabs = [
     {
         id: "BNI",
         code: "BNI",
-        name: "BNI",
+        name: "BNI Direct",
         fullName: "Bank Negara Indonesia (Persero) Tbk",
         serviceName: "BNI Direct (Inhouse)",
         status: "active",
         statusLabel: "Aktif",
-        activeClass:
-            "bg-emerald-50 border-emerald-500 text-emerald-950 shadow-xs ring-1 ring-emerald-500/20",
-        logoBg: "bg-gradient-to-br from-teal-600 to-emerald-700 text-white",
-        themeColor: "emerald",
-        description:
-            "Generator batch transfer resmi BNI Direct CSV (Sheet Inhouse) & template Excel .XLS 3 kolom.",
-    },
-    {
-        id: "BRI",
-        code: "BRI",
-        name: "BRI",
-        fullName: "Bank Rakyat Indonesia (Persero) Tbk",
-        serviceName: "CMS BRI (Mass Transfer)",
-        status: "soon",
-        statusLabel: "Segera Hadir",
-        activeClass:
-            "bg-blue-50 border-blue-500 text-blue-950 shadow-xs ring-1 ring-blue-500/20",
-        logoBg: "bg-gradient-to-br from-blue-700 to-blue-900 text-white",
-        themeColor: "blue",
-        description:
-            "Format ekspor Cash Management System (CMS) BRI untuk payroll massal BritAma & Simpedes.",
-    },
-    {
-        id: "Mandiri",
-        code: "MDR",
-        name: "Mandiri",
-        fullName: "Bank Mandiri (Persero) Tbk",
-        serviceName: "MCM 2.0 (Payroll)",
-        status: "soon",
-        statusLabel: "Segera Hadir",
-        activeClass:
-            "bg-amber-50 border-amber-500 text-amber-950 shadow-xs ring-1 ring-amber-500/20",
-        logoBg: "bg-gradient-to-br from-slate-900 to-blue-950 text-amber-400 border border-amber-400/30",
-        themeColor: "amber",
-        description:
-            "Template file upload payroll Mandiri Cash Management (MCM 2.0) batch payroll transfer.",
-    },
-    {
-        id: "BCA",
-        code: "BCA",
-        name: "BCA",
-        fullName: "Bank Central Asia Tbk",
-        serviceName: "KlikBCA Bisnis (Payroll)",
-        status: "soon",
-        statusLabel: "Segera Hadir",
-        activeClass:
-            "bg-sky-50 border-sky-500 text-sky-950 shadow-xs ring-1 ring-sky-500/20",
-        logoBg: "bg-gradient-to-br from-sky-700 to-blue-800 text-white",
-        themeColor: "sky",
-        description:
-            "Format file payroll batch text/CSV untuk nasabah korporasi KlikBCA Bisnis.",
-    },
-    {
-        id: "Lainnya",
-        code: "ALL",
-        name: "Bank Lainnya",
-        fullName: "Multi-Bank & Transfer Antar Bank",
-        serviceName: "BI-FAST / SKN / Online",
-        status: "soon",
-        statusLabel: "Segera Hadir",
-        activeClass:
-            "bg-purple-50 border-purple-500 text-purple-950 shadow-xs ring-1 ring-purple-500/20",
-        logoBg: "bg-gradient-to-br from-purple-700 to-indigo-800 text-white",
-        themeColor: "purple",
-        description:
-            "Format standar transfer antar bank (BI-FAST / SKN / RTGS) ke berbagai bank daerah & swasta.",
     },
 ];
 
-const currentBankInfo = computed(() => {
-    return bankTabs.find((b) => b.id === activeBankTab.value) || bankTabs[0];
-});
+const currentBankInfo = computed(() => bankTabs[0]);
 
 // ─── State Filter & Mode Perhitungan ──────────────────────────────────────────
 const modeSkala = ref(normalizeModeGaji(props.initialMode) || "hari_ini");
@@ -1207,14 +1141,8 @@ const missingRekeningCount = computed(() => {
     }).length;
 });
 
-// ─── Modal Kuitansi Pembayaran Gaji ──────────────────────────────────────────
-const isKwitansiModalOpen = ref(false);
-const kwitansiInitialPetugasId = ref(null);
-
-function openKwitansiModal(petugasId = null) {
-    kwitansiInitialPetugasId.value = petugasId;
-    isKwitansiModalOpen.value = true;
-}
+// ─── Download Langsung Kuitansi Pembayaran Gaji (PDF) ─────────────────────────
+const isExportingKuitansi = ref(false);
 
 const defaultPengawasKeuangan = computed(() => {
     const pengawas = props.petugas?.find((p) =>
@@ -1226,6 +1154,84 @@ const defaultPengawasKeuangan = computed(() => {
         ""
     );
 });
+
+function buildKwitansiPayrollItem(petugasId = null) {
+    const targetRows = petugasId
+        ? rows.value.filter((r) => r.petugas?.id === petugasId)
+        : selectedRows.value;
+    if (!targetRows || targetRows.length === 0) return null;
+
+    const penerimaList = targetRows.map((r) => {
+        const hari = Number(r.mandaysInfo?.mandays) || 0;
+        const nom = Number(r.amount) || 0;
+        const harian = Number(r.rateHarianBgn) || (hari > 0 ? Math.round(nom / hari) : 0);
+        return {
+            petugas_id: r.petugas?.id || null,
+            nama: r.petugas?.nama || "-",
+            jabatan: r.petugas?.jabatan || "-",
+            tarif_harian: harian,
+            hari_kerja: hari,
+            nominal: nom,
+            rekening: r.petugas?.nomor_rekening || "",
+        };
+    });
+
+    const firstNama =
+        penerimaList[0]?.nama && penerimaList[0].nama !== "-" ? penerimaList[0].nama : "";
+    const penerimaNama =
+        penerimaList.length === 1 && firstNama
+            ? firstNama
+            : firstNama
+              ? `${firstNama} dkk. (${penerimaList.length} Personil)`
+              : `${penerimaList.length} Personil Relawan SPPG`;
+
+    const label =
+        labelSiklus.value ||
+        `${formatTanggalIndo(tanggalMulai.value)} s/d ${formatTanggalIndo(tanggalSelesai.value)}`;
+
+    return {
+        id: props.transaksiPengajuan?.id || "gaji-preview",
+        nomor_transaksi: props.transaksiPengajuan?.nomor_transaksi || "001",
+        tanggal:
+            props.transaksiPengajuan?.tanggal ||
+            tanggalSelesai.value ||
+            tanggalMulai.value ||
+            todayStr.value,
+        kategori: props.transaksiPengajuan?.kategori || "Gaji Petugas",
+        nama_transaksi:
+            props.transaksiPengajuan?.nama_transaksi ||
+            `Pembayaran Gaji Petugas (${label})`,
+        nominal: penerimaList.reduce((s, p) => s + (Number(p.nominal) || 0), 0),
+        metode_bayar: props.transaksiPengajuan?.metode_bayar || "Transfer",
+        vendor: penerimaNama,
+        snapshot_supplier: {
+            penerima_list: penerimaList,
+        },
+    };
+}
+
+async function handleDownloadKuitansiDirect(petugasId = null) {
+    if (isExportingKuitansi.value) return;
+    const item = buildKwitansiPayrollItem(petugasId);
+    if (!item) {
+        toast.error("Tidak ada personil terpilih untuk dicetak kuitansinya.");
+        return;
+    }
+    isExportingKuitansi.value = true;
+    try {
+        const ok = await downloadKuitansiPdfDirect(item, {
+            unitSppg: props.unitSppg,
+            defaultPengawasKeuangan: defaultPengawasKeuangan.value,
+        });
+        if (ok !== false) {
+            toast.success("Kuitansi PDF berhasil diunduh!");
+        }
+    } catch (e) {
+        toast.error("Gagal mengunduh Kuitansi PDF: " + (e?.message || e));
+    } finally {
+        isExportingKuitansi.value = false;
+    }
+}
 
 // ─── BNI Direct CSV Generator (Clean & Compliant) ─────────────────────────────
 function sanitizeBniText(text, maxLen = 40) {
@@ -1755,6 +1761,54 @@ async function triggerDownloadRelawanExcel() {
     }
 }
 
+const isExportingSlip = ref(false);
+async function exportSlipGajiFromPayroll() {
+    if (totalSelectedCount.value === 0) {
+        toast.warning("Pilih minimal 1 petugas untuk export Slip Gaji.");
+        return;
+    }
+    isExportingSlip.value = true;
+    try {
+        let activePeriode = null;
+        if (selectedPeriodeId.value !== "all") {
+            activePeriode = props.periodes?.find((p) => String(p.id) === String(selectedPeriodeId.value)) || null;
+        }
+        const activeDates = dateSelectionType.value === "custom_dates"
+            ? [...selectedDates.value].sort()
+            : (tanggalMulai.value === tanggalSelesai.value
+                ? [tanggalMulai.value]
+                : getDatesInRange(tanggalMulai.value, tanggalSelesai.value));
+        const dateList = activeDates.map((d, i) => ({
+            dateStr: d,
+            dayNum: d.slice(8, 10),
+            label: String(i + 1),
+        }));
+        const startStr = activeDates[0] || tanggalMulai.value;
+        const endStr = activeDates[activeDates.length - 1] || tanggalSelesai.value;
+        const targetPetugas = selectedRows.value.map((r) => r.petugas).filter(Boolean);
+
+        const ok = await downloadSlipGajiPdf({
+            petugas: targetPetugas,
+            allPetugas: props.petugas,
+            presensiMap: props.initialPresensiMap,
+            presensiDetailsMap: props.initialPresensiDetailsMap,
+            dateList,
+            startDate: startStr,
+            endDate: endStr,
+            unitSppg: props.unitSppg,
+            periode: activePeriode,
+            user: page.props.auth?.user,
+        });
+        if (ok !== false) {
+            toast.success("Slip Gaji PDF berhasil diekspor!");
+        }
+    } catch (e) {
+        toast.error("Gagal mengekspor Slip Gaji PDF: " + (e?.message || e));
+    } finally {
+        isExportingSlip.value = false;
+    }
+}
+
 // ─── Modal Konfirmasi Ajukan Pembayaran Gaji ke Menu Transaksi ─────────────────
 const showAjukanModal = ref(false);
 const isSubmittingTrx = ref(false);
@@ -1860,7 +1914,39 @@ async function confirmAjukanPembayaranGaji() {
 const isPreviewModalOpen = ref(false);
 const previewCsvText = ref("");
 const previewFilename = ref("");
+const previewViewMode = ref("table");
 const isCopied = ref(false);
+
+const parsedPreviewCsv = computed(() => {
+    const raw = previewCsvText.value || "";
+    const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const l1 = (lines[0] || "").split(",");
+    const l2 = (lines[1] || "").split(",");
+    const rows = lines.slice(2).map((line, i) => {
+        const c = line.split(",");
+        return {
+            no: i + 1,
+            rekTujuan: c[0] || "-",
+            nama: c[1] || "-",
+            nominal: parseInt(c[2], 10) || 0,
+            remark1: c[3] || "",
+            remark2: c[4] || "",
+            emailFlag: c[16] || "N",
+            email: c[17] || "-",
+            flag: c[19] || "N",
+        };
+    });
+    return {
+        timestamp: l1[0] || "-",
+        totalLines: l1[1] || "0",
+        kode: l2[0] || "P",
+        tglTransaksi: l2[1] || "-",
+        rekDebet: l2[2] || "-",
+        totalRecord: l2[3] || "0",
+        totalNominal: parseInt(l2[4], 10) || 0,
+        rows,
+    };
+});
 
 function openPreviewModal() {
     if (totalSelectedCount.value === 0) {
@@ -1901,8 +1987,8 @@ function copyRowRekening(id, text) {
     <Head :title="`${gajiScopeTitle} - SIPEGE`" />
 
     <AppLayout>
-        <div class="space-y-6 pb-16">
-            <!-- ─── Page Header & Navigation Breadcrumb ───────────────────── -->
+        <div class="space-y-5 pb-16">
+            <!-- ─── Page Header & Actions ─────────────────────────────────── -->
             <div
                 class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
             >
@@ -1913,50 +1999,36 @@ function copyRowRekening(id, text) {
                         <CreditCard class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <h1 class="text-lg font-bold text-slate-900">
-                            Pembayaran Gaji Petugas SPPG
-                        </h1>
-                        <p class="text-xs text-slate-500">
-                            <template v-if="activeBankTab === 'BNI'">
-                                Generator otomatis batch transfer payroll
-                                BNI Direct (Sheet Inhouse) sesuai kehadiran
-                                & kompensasi personil
-                            </template>
-                            <template v-else>
-                                Modul payroll batch transfer untuk
-                                {{ currentBankInfo.fullName }} ({{
-                                    currentBankInfo.serviceName
-                                }}) - Segera Hadir
-                            </template>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-lg font-bold text-slate-900">
+                                Pembayaran Gaji Petugas SPPG
+                            </h1>
+                            <span
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[11px] font-bold border border-emerald-200"
+                            >
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
+                                BNI Direct (Inhouse)
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Generator batch transfer payroll BNI Direct sesuai kehadiran &amp; kompensasi personil
                         </p>
                     </div>
                 </div>
 
                 <!-- Right Action Buttons -->
                 <div
-                    v-if="activeBankTab === 'BNI'"
-                    class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto"
+                    class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto shrink-0"
                 >
-                    <!-- 1. Preview CSV -->
-                    <button
-                        type="button"
-                        @click="openPreviewModal"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer min-w-0 truncate"
-                        title="Lihat isi format file CSV BNI Direct"
-                    >
-                        <Eye class="h-4 w-4 text-slate-500 shrink-0" />
-                        <span class="truncate">Preview CSV</span>
-                    </button>
-
-                    <!-- 2. Ajukan Pembayaran / Telah Diajukan / Disetujui -->
+                    <!-- 1. Ajukan Pembayaran / Telah Diajukan / Disetujui -->
                     <template v-if="currentStatusPengajuan === 'Disetujui'">
                         <button
                             type="button"
                             disabled
-                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold shadow-2xs cursor-default min-w-0"
+                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold cursor-default min-w-0"
                             title="Pembayaran gaji untuk periode ini telah Disetujui pada Menu Transaksi"
                         >
-                            <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
+                            <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-700" />
                             <span class="truncate">Disetujui</span>
                         </button>
                     </template>
@@ -1965,10 +2037,10 @@ function copyRowRekening(id, text) {
                         <button
                             type="button"
                             disabled
-                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold shadow-2xs cursor-default min-w-0"
+                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-xs font-semibold cursor-default min-w-0"
                             title="Pembayaran gaji untuk periode ini telah diajukan ke Menu Transaksi (Status: Ditunda) dan sedang menunggu verifikasi"
                         >
-                            <Clock class="h-4 w-4 shrink-0 text-amber-600" />
+                            <Clock class="h-4 w-4 shrink-0 text-amber-700" />
                             <span class="truncate">Telah Diajukan</span>
                         </button>
                     </template>
@@ -1978,7 +2050,7 @@ function copyRowRekening(id, text) {
                             type="button"
                             @click="handleAjukanPembayaranGaji"
                             :disabled="isSubmittingTrx || totalSelectedCount === 0 || totalPayrollAmount === 0"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer min-w-0"
+                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer min-w-0"
                             :title="currentStatusPengajuan === 'Ditolak' ? 'Pengajuan sebelumnya Ditolak di Menu Transaksi. Klik untuk mengajukan ulang.' : 'Ajukan pembayaran gaji petugas ke Menu Transaksi Keuangan dengan status Ditunda'"
                         >
                             <RefreshCw v-if="isSubmittingTrx" class="h-4 w-4 shrink-0 animate-spin" />
@@ -1987,7 +2059,7 @@ function copyRowRekening(id, text) {
                         </button>
                     </template>
 
-                    <!-- 3. 1 Tombol Dropdown Download Format Kuitansi, BNI Direct, & Payroll ERP -->
+                    <!-- 3. Tombol Dropdown Export -->
                     <div class="relative col-span-2 sm:col-span-1 inline-flex">
                         <button
                             type="button"
@@ -1996,29 +2068,30 @@ function copyRowRekening(id, text) {
                                 isDownloading ||
                                 isDownloadingExcel ||
                                 isDownloadingRelawan ||
+                                isExportingSlip ||
                                 totalSelectedCount === 0
                             "
-                            class="inline-flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer w-full sm:w-auto min-w-0"
-                            title="Download format Kuitansi (.pdf), BNI Direct (.csv / .xls), atau Payroll ERP (.xlsx)"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer w-full sm:w-auto min-w-0"
+                            title="Export Kuitansi, Payroll SIPGN ERP, Payroll Bank, atau Slip Gaji"
                         >
                             <RefreshCw
                                 v-if="
                                     isDownloading ||
                                     isDownloadingExcel ||
-                                    isDownloadingRelawan
+                                    isDownloadingRelawan ||
+                                    isExportingSlip
                                 "
                                 class="h-4 w-4 shrink-0 animate-spin"
                             />
                             <Download v-else class="h-4 w-4 shrink-0" />
                             <span class="truncate">
                                 {{
-                                    isDownloading
-                                        ? "Menyiapkan .csv..."
-                                        : isDownloadingExcel
-                                          ? "Menyiapkan .xls..."
-                                          : isDownloadingRelawan
-                                            ? "Menyiapkan .xlsx..."
-                                            : "Download"
+                                    isDownloading ||
+                                    isDownloadingExcel ||
+                                    isDownloadingRelawan ||
+                                    isExportingSlip
+                                        ? "Mengekspor..."
+                                        : "Export"
                                 }}
                             </span>
                             <ChevronDown
@@ -2034,336 +2107,171 @@ function copyRowRekening(id, text) {
                             @click="isBniDropdownOpen = false"
                         ></div>
 
-                        <!-- Dropdown Menu -->
+                        <!-- Dropdown Menu Export (Tanpa Keterangan) -->
                         <div
                             v-if="isBniDropdownOpen"
-                            class="absolute right-0 top-full mt-1.5 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-slate-200 shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100 select-none"
+                            class="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100 select-none"
                         >
-                            <div class="p-1.5 space-y-1">
-                                <!-- Opsi 1: Download Kuitansi PDF -->
+                            <div class="py-1.5 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <Receipt class="h-4 w-4 text-slate-700 shrink-0" />
+                                    <span>Kuitansi</span>
+                                </div>
                                 <button
                                     type="button"
+                                    :disabled="isExportingKuitansi"
                                     @click="
                                         isBniDropdownOpen = false;
-                                        openKwitansiModal(null);
+                                        handleDownloadKuitansiDirect(null);
                                     "
-                                    class="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 text-slate-800 font-bold flex items-start gap-2.5 cursor-pointer transition-colors"
+                                    class="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                    <div
-                                        class="p-2 rounded-lg bg-slate-800 text-white mt-0.5 shrink-0 shadow-2xs"
-                                    >
-                                        <Receipt class="h-4 w-4 text-emerald-400" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <span
-                                                class="text-xs font-bold text-slate-900"
-                                                >Download Kuitansi</span
-                                            >
-                                            <span
-                                                class="px-1.5 py-0.2 rounded text-[9px] font-black bg-slate-200 text-slate-800"
-                                                >.PDF</span
-                                            >
-                                        </div>
-                                        <p
-                                            class="text-[11px] text-slate-500 font-normal mt-0.5 leading-snug"
-                                        >
-                                            Kuitansi resmi tanda terima gaji petugas SPPG (1 lembar per halaman atau per orang).
-                                        </p>
-                                    </div>
+                                    {{ isExportingKuitansi ? "..." : "PDF" }}
                                 </button>
+                            </div>
 
-                                <!-- Opsi 2: Download Payroll ERP .XLSX -->
+                            <div class="py-1.5 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <FileSpreadsheet class="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span>Payroll SIPGN ERP</span>
+                                </div>
                                 <button
                                     type="button"
                                     @click="
                                         isBniDropdownOpen = false;
                                         triggerDownloadRelawanExcel();
                                     "
-                                    class="w-full text-left p-2.5 rounded-xl hover:bg-emerald-50/80 text-slate-800 font-bold flex items-start gap-2.5 cursor-pointer transition-colors"
+                                    class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition-colors cursor-pointer"
                                 >
-                                    <div
-                                        class="p-2 rounded-lg bg-emerald-600 text-white mt-0.5 shrink-0 shadow-2xs"
-                                    >
-                                        <FileSpreadsheet class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <span
-                                                class="text-xs font-bold text-emerald-950"
-                                                >Download Payroll ERP</span
-                                            >
-                                            <span
-                                                class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-800"
-                                                >.XLSX</span
-                                            >
-                                        </div>
-                                        <p
-                                            class="text-[11px] text-slate-500 font-normal mt-0.5 leading-snug"
-                                        >
-                                            Format nominatif resmi SPPG sesuai peran standar BGN siap unggah ke ERP.
-                                        </p>
-                                    </div>
+                                    Excel
                                 </button>
+                            </div>
 
-                                <!-- Opsi 3: Download CSV BNI Direct -->
+                            <div class="py-1.5 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <CreditCard class="h-4 w-4 text-teal-600 shrink-0" />
+                                    <span>Payroll Bank</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click="
+                                            isBniDropdownOpen = false;
+                                            openPreviewModal();
+                                        "
+                                        class="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                                        title="Pratinjau CSV BNI Direct"
+                                        aria-label="Pratinjau CSV BNI Direct"
+                                    >
+                                        <Eye class="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="
+                                            isBniDropdownOpen = false;
+                                            triggerDownloadCsv();
+                                        "
+                                        class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        CSV
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="
+                                            isBniDropdownOpen = false;
+                                            triggerDownloadExcel();
+                                        "
+                                        class="px-2 py-1 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        XLS
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="py-1.5 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <FileText class="h-4 w-4 text-slate-700 shrink-0" />
+                                    <span>Slip Gaji</span>
+                                </div>
                                 <button
                                     type="button"
                                     @click="
                                         isBniDropdownOpen = false;
-                                        triggerDownloadCsv();
+                                        exportSlipGajiFromPayroll();
                                     "
-                                    class="w-full text-left p-2.5 rounded-xl hover:bg-emerald-50/80 text-slate-800 font-bold flex items-start gap-2.5 cursor-pointer transition-colors"
+                                    class="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors cursor-pointer"
                                 >
-                                    <div
-                                        class="p-2 rounded-lg bg-emerald-600 text-white mt-0.5 shrink-0 shadow-2xs"
-                                    >
-                                        <Download class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <span
-                                                class="text-xs font-bold text-emerald-950"
-                                                >Download CSV BNI Direct</span
-                                            >
-                                            <span
-                                                class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-800"
-                                                >.CSV</span
-                                            >
-                                        </div>
-                                        <p
-                                            class="text-[11px] text-slate-500 font-normal mt-0.5 leading-snug"
-                                        >
-                                            Format batch transfer resmi siap
-                                            upload langsung ke portal BNI Direct
-                                            Corporate.
-                                        </p>
-                                    </div>
-                                </button>
-
-                                <!-- Opsi 4: Download Template .XLS -->
-                                <button
-                                    type="button"
-                                    @click="
-                                        isBniDropdownOpen = false;
-                                        triggerDownloadExcel();
-                                    "
-                                    class="w-full text-left p-2.5 rounded-xl hover:bg-teal-50/80 text-slate-800 font-bold flex items-start gap-2.5 cursor-pointer transition-colors"
-                                >
-                                    <div
-                                        class="p-2 rounded-lg bg-teal-600 text-white mt-0.5 shrink-0 shadow-2xs"
-                                    >
-                                        <FileSpreadsheet class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <span
-                                                class="text-xs font-bold text-teal-950"
-                                                >Download Template BNI
-                                                .XLS</span
-                                            >
-                                            <span
-                                                class="px-1.5 py-0.2 rounded text-[9px] font-black bg-teal-200 text-teal-800"
-                                                >.XLS</span
-                                            >
-                                        </div>
-                                        <p
-                                            class="text-[11px] text-slate-500 font-normal mt-0.5 leading-snug"
-                                        >
-                                            Template Excel resmi BNI Direct
-                                            (hanya 3 kolom terisi: Rekening,
-                                            Nama, Amount).
-                                        </p>
-                                    </div>
+                                    PDF
                                 </button>
                             </div>
                         </div>
                     </div>
                 </div>
-                <div
-                    v-else
-                    class="flex items-center gap-2 flex-wrap w-full lg:w-auto"
-                >
-                    <button
-                        type="button"
-                        @click="activeBankTab = 'BNI'"
-                        class="inline-flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer w-full sm:w-auto"
-                    >
-                        <CreditCard class="h-4 w-4 shrink-0" />
-                        <span>Gunakan BNI Direct (Layanan Aktif)</span>
-                    </button>
-                </div>
             </div>
 
-            <!-- ─── TAB PILIHAN BANK PAYROLL ─── -->
+            <!-- ─── RINGKASAN LEDGER PAYROLL ─── -->
             <div
-                class="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-2xs"
+                class="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden"
             >
-                <div
-                    class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 px-1"
-                >
-                    <div class="flex items-center gap-2">
-                        <div
-                            class="p-1.5 rounded-lg bg-slate-100 text-slate-700"
-                        >
-                            <Building2 class="h-4 w-4" />
-                        </div>
-                        <div>
-                            <h2 class="text-xs font-extrabold text-slate-900">
-                                Pilih Portal Bank Payroll
-                            </h2>
-                            <p class="text-[11px] text-slate-500">
-                                Pilih format batch transfer perbankan untuk
-                                pencairan gaji petugas
-                            </p>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-2 text-[11px]">
-                        <span
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold border border-emerald-200"
-                        >
-                            <span
-                                class="h-1.5 w-1.5 rounded-sm bg-emerald-600"
-                            ></span>
-                            Layanan Berfungsi: BNI Direct
-                        </span>
-                    </div>
+                <div class="p-4 sm:px-5 space-y-1 bg-emerald-50/35">
+                    <p class="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">
+                        Total Gaji BGN
+                    </p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums truncate">
+                        {{ formatRupiah(totalPayrollAmount) }}
+                    </p>
+                    <p class="text-[11px] text-slate-600">
+                        Akumulasi gaji bersih tanpa bonus
+                    </p>
                 </div>
 
-                <div
-                    class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5"
-                >
-                    <button
-                        v-for="bank in bankTabs"
-                        :key="bank.id"
-                        type="button"
-                        @click="activeBankTab = bank.id"
-                        :class="[
-                            'group relative flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer',
-                            activeBankTab === bank.id
-                                ? bank.activeClass
-                                : 'bg-slate-50/50 hover:bg-white border-slate-200/90 hover:border-slate-300 text-slate-700',
-                        ]"
+                <div class="p-4 sm:px-5 space-y-1">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Penerima Terpilih
+                    </p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
+                        {{ totalSelectedCount }}
+                        <span class="text-xs font-normal text-slate-500">dari {{ rows.length }}</span>
+                    </p>
+                    <p class="text-[11px] text-slate-600">
+                        Personil masuk batch transfer
+                    </p>
+                </div>
+
+                <div class="p-4 sm:px-5 space-y-1">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Rekening BNI
+                    </p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
+                        <span class="text-emerald-700">{{ readyBniCount }}</span>
+                        <span class="text-xs font-normal text-slate-600 ml-1">siap transfer</span>
+                    </p>
+                    <p
+                        v-if="missingRekeningCount > 0"
+                        class="text-[11px] text-rose-700 font-semibold"
                     >
-                        <!-- Logo Badge -->
-                        <div
-                            :class="[
-                                'h-9 w-9 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center font-black text-xs shrink-0 tracking-wider shadow-2xs transition-transform group-hover:scale-105',
-                                bank.logoBg,
-                            ]"
-                        >
-                            {{ bank.code }}
-                        </div>
+                        {{ missingRekeningCount }} belum memiliki rekening
+                    </p>
+                    <p v-else class="text-[11px] text-slate-600">
+                        Seluruh rekening terisi
+                    </p>
+                </div>
 
-                        <!-- Info -->
-                        <div class="min-w-0 flex-1">
-                            <div
-                                class="flex items-center justify-between gap-1"
-                            >
-                                <span class="text-xs font-black truncate">{{
-                                    bank.name
-                                }}</span>
-                                <span
-                                    v-if="bank.status === 'active'"
-                                    class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[9.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0"
-                                >
-                                    <span
-                                        class="h-1 w-1 rounded-sm bg-emerald-600"
-                                    ></span>
-                                    <span>Aktif</span>
-                                </span>
-                                <span
-                                    v-else
-                                    class="inline-flex items-center px-1.5 py-0.2 rounded-md text-[9.5px] font-semibold bg-slate-200/80 text-slate-600 shrink-0"
-                                >
-                                    Segera
-                                </span>
-                            </div>
-                            <p
-                                class="text-[10.5px] text-slate-500 truncate mt-0.5 font-medium"
-                            >
-                                {{ bank.serviceName }}
-                            </p>
-                        </div>
-
-                        <!-- Active Line Indicator -->
-                        <div
-                            v-if="activeBankTab === bank.id"
-                            class="absolute -bottom-px left-3 right-3 h-0.5 rounded-full bg-current opacity-90"
-                        ></div>
-                    </button>
+                <div class="p-4 sm:px-5 space-y-1">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Rata-Rata Gaji
+                    </p>
+                    <p class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums truncate">
+                        {{ formatRupiah(averagePayroll) }}
+                    </p>
+                    <p class="text-[11px] text-slate-600">
+                        Per personil terpilih
+                    </p>
                 </div>
             </div>
 
-            <!-- ─── KONTEN BANK BNI DIRECT (AKTIF BEROPERASI) ─── -->
-            <div v-if="activeBankTab === 'BNI'" class="space-y-6">
-                <!-- ─── TAB SWITCHER MODE TANGGAL: DERET RENTANG vs PILIH TANGGAL BEBAS ─── -->
-                <div
-                    class="bg-white p-2 sm:p-2.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5"
-                >
-                    <div
-                        class="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
-                    >
-                        <button
-                            type="button"
-                            @click="switchDateSelectionType('range')"
-                            :class="[
-                                'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                                dateSelectionType === 'range'
-                                    ? 'bg-white text-emerald-700 shadow-xs border border-slate-200'
-                                    : 'text-slate-600 hover:text-slate-900',
-                            ]"
-                        >
-                            <CalendarRange class="h-3.5 w-3.5" />
-                            <span>Deret Tanggal</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="switchDateSelectionType('custom_dates')"
-                            :class="[
-                                'flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                                dateSelectionType === 'custom_dates'
-                                    ? 'bg-white text-emerald-700 shadow-xs border border-slate-200'
-                                    : 'text-slate-600 hover:text-slate-900',
-                            ]"
-                        >
-                            <CalendarCheck class="h-3.5 w-3.5" />
-                            <span>Pilih Tanggal</span>
-                            <span
-                                v-if="selectedDates.length > 0"
-                                class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800"
-                            >
-                                {{ selectedDates.length }}
-                            </span>
-                        </button>
-                    </div>
-
-                    <!-- Info Ringkasan Mode Aktif -->
-                    <div
-                        class="flex items-center justify-between sm:justify-end gap-2 text-xs px-2"
-                    >
-                        <span class="text-slate-500 font-medium"
-                            >Mode Aktif:</span
-                        >
-                        <span
-                            v-if="dateSelectionType === 'range'"
-                            class="font-bold text-slate-800"
-                        >
-                            {{ formatTanggalIndo(tanggalMulai) }}
-                            <template v-if="tanggalMulai !== tanggalSelesai">
-                                s/d {{ formatTanggalIndo(tanggalSelesai) }}
-                            </template>
-                            <span class="text-slate-600 font-normal ml-1"
-                                >({{ rentangHariCount }} hari)</span
-                            >
-                        </span>
-                        <span v-else class="font-bold text-emerald-700">
-                            {{ selectedDates.length }} Tanggal Dipilih
-                        </span>
-                    </div>
-                </div>
-
+            <!-- ─── KONTEN BANK BNI DIRECT ─── -->
+            <div class="space-y-4">
                 <!-- ─── Panel 1: Deret Rentang Tanggal / Periode ─── -->
                 <div v-show="dateSelectionType === 'range'" class="space-y-2">
                     <PeriodDateFilterBar
@@ -2690,19 +2598,28 @@ function copyRowRekening(id, text) {
                         </div>
                     </div>
 
-                    <!-- Keterangan Status Ringkas / Info -->
-                    <div class="flex items-center gap-2 text-xs text-slate-500">
-                        <span class="font-medium">Total:</span>
-                        <span class="font-bold text-emerald-700">{{ selectedDates.length }} Tanggal Aktif</span>
+                    <!-- Keterangan Status Ringkas & Tombol Kembali ke Filter Rentang -->
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <span>
+                            Total: <strong class="text-emerald-700">{{ selectedDates.length }} Tanggal Aktif</strong>
+                        </span>
+                        <button
+                            type="button"
+                            @click="switchDateSelectionType('range')"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                        >
+                            <CalendarRange class="h-3.5 w-3.5 text-slate-500" />
+                            <span>Kembali ke Filter Rentang</span>
+                        </button>
                     </div>
                 </div>
 
                 <div
-                    class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3.5"
+                    class="p-4 rounded-xl bg-white border border-slate-200"
                 >
-                    <!-- Baris 3: Parameter BNI Inhouse (Rek. Debet & Remark) -->
+                    <!-- Parameter BNI Inhouse (Rek. Debet & Remark) -->
                     <div
-                        class="grid grid-cols-1 md:grid-cols-12 gap-3.5 pt-3 border-t border-slate-100"
+                        class="grid grid-cols-1 md:grid-cols-12 gap-3.5"
                     >
                         <!-- Rekening Debet SPPG (Rekening Sumber) -->
                         <div class="md:col-span-5">
@@ -2724,7 +2641,7 @@ function copyRowRekening(id, text) {
                                     type="text"
                                     maxlength="20"
                                     placeholder="5268080021123800"
-                                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:ring-1 focus:ring-primary focus:border-primary bg-white"
+                                    class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs font-mono font-semibold text-slate-900 focus:ring-1 focus:ring-blue-600 focus:border-blue-600 bg-white"
                                 />
                             </div>
                         </div>
@@ -2777,189 +2694,45 @@ function copyRowRekening(id, text) {
                                               ? 'Gaji Petugas SPPG DD-MM-YYYY'
                                               : 'Gaji Petugas SPPG DD-MM-YYYY s/d DD-MM-YYYY'
                                     "
-                                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 focus:ring-1 focus:ring-primary focus:border-primary bg-white"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 focus:ring-1 focus:ring-blue-600 focus:border-blue-600 bg-white"
                                 />
                             </div>
                             <div
-                                class="mt-1 flex items-center justify-between text-[10px] text-slate-500"
+                                class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500"
                             >
                                 <span
                                     v-if="splitRemarkPreview.remark2"
-                                    class="truncate max-w-[80%]"
+                                    class="truncate max-w-[85%]"
                                     :title="`Remark1: ${splitRemarkPreview.remark1} | Remark2: ${splitRemarkPreview.remark2}`"
                                 >
-                                    <b class="text-slate-700">R1:</b> "{{
-                                        splitRemarkPreview.remark1
-                                    }}"
+                                    <span class="font-semibold text-slate-700">R1:</span> "{{ splitRemarkPreview.remark1 }}"
                                     <span class="text-slate-300 mx-1">|</span>
-                                    <b class="text-slate-700">R2:</b> "{{
-                                        splitRemarkPreview.remark2
-                                    }}"
+                                    <span class="font-semibold text-slate-700">R2:</span> "{{ splitRemarkPreview.remark2 }}"
                                 </span>
                                 <span v-else>
-                                    <b class="text-slate-700">Remark1:</b> "{{
-                                        splitRemarkPreview.remark1
-                                    }}"
+                                    <span class="font-semibold text-slate-700">Remark1:</span> "{{ splitRemarkPreview.remark1 }}"
                                 </span>
-                                <span class="font-mono text-slate-400 shrink-0"
-                                    >{{ remark.length }}/83</span
-                                >
+                                <span class="tabular-nums text-slate-500 shrink-0">{{ remark.length }}/83</span>
                             </div>
                             <div
                                 v-if="showDynamicRemarkInfo"
-                                class="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-snug space-y-1.5"
+                                class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600 leading-relaxed"
                             >
-                                <div class="flex items-start gap-1.5">
-                                    <Info class="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
-                                    <span>
-                                        <strong>Info CSV Dinamis:</strong> Keterangan CSV otomatis dibedakan sesuai hari kerja aktual masing-masing petugas:
-                                    </span>
-                                </div>
-                                <div class="pl-5 flex flex-wrap gap-1.5">
-                                    <span
-                                        v-for="grp in remarkSummaryGroups"
-                                        :key="grp.text"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/80 border border-amber-300 text-[10px] font-mono text-amber-950"
-                                    >
-                                        <b>{{ grp.count }} org:</b> "{{ grp.text }}"
-                                    </span>
-                                </div>
+                                <span class="font-semibold text-amber-800">Keterangan CSV dinamis:</span>
+                                <span class="ml-1">
+                                    <template v-for="(grp, gIdx) in remarkSummaryGroups" :key="grp.text">
+                                        <span v-if="gIdx > 0" class="text-slate-300 mx-1.5">•</span>
+                                        <span class="font-medium text-slate-800">{{ grp.count }} org:</span> "{{ grp.text }}"
+                                    </template>
+                                </span>
                             </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ─── KPI Summary Cards (Responsive 2 Kolom di HP) ───────────── -->
-                <div
-                    class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3.5"
-                >
-                    <!-- Card 2: Total Nominal Payroll (Banner Utama di HP, Kolom 2 di Desktop) -->
-                    <div
-                        class="p-3 sm:p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-3.5 col-span-2 lg:col-span-2 order-1 lg:order-2"
-                    >
-                        <div
-                            class="p-2.5 sm:p-3 rounded-lg bg-emerald-600 text-white shrink-0 shadow-xs"
-                        >
-                            <DollarSign class="h-5 w-5 sm:h-6 sm:w-6" />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="text-[10px] sm:text-[11px] font-bold text-emerald-800 uppercase tracking-wider"
-                            >
-                                Total Gaji BGN (Tanpa Bonus)
-                            </p>
-                            <p
-                                class="text-xl sm:text-2xl font-black text-emerald-950 leading-tight truncate"
-                            >
-                                {{ formatRupiah(totalPayrollAmount) }}
-                            </p>
-                            <p class="text-[10px] text-emerald-700 mt-0.5">
-                                Total dana payroll BNI dari akumulasi Gaji BGN
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Card 1: Penerima Terpilih (Kolom 1 di HP baris 2, Kolom 1 di Desktop) -->
-                    <div
-                        class="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3.5 col-span-1 order-2 lg:order-1"
-                    >
-                        <div
-                            class="p-2 sm:p-3 rounded-lg bg-emerald-50 text-emerald-600 shrink-0"
-                        >
-                            <Users class="h-4 w-4 sm:h-5 sm:w-5" />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider"
-                            >
-                                Penerima Terpilih
-                            </p>
-                            <p
-                                class="text-base sm:text-xl font-black text-slate-900 leading-tight"
-                            >
-                                {{ totalSelectedCount }}
-                                <span class="text-xs font-normal text-slate-400"
-                                    >/ {{ rows.length }}</span
-                                >
-                            </p>
-                            <p
-                                class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 truncate"
-                            >
-                                Personil payroll
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Card 3: Status Rekening BNI (Kolom 2 di HP baris 2, Kolom 3 di Desktop) -->
-                    <div
-                        class="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3.5 col-span-1 order-3 lg:order-3"
-                    >
-                        <div
-                            class="p-2 sm:p-3 rounded-lg bg-blue-50 text-blue-600 shrink-0"
-                        >
-                            <CreditCard class="h-4 w-4 sm:h-5 sm:w-5" />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider"
-                            >
-                                Rekening BNI
-                            </p>
-                            <p
-                                class="text-base sm:text-lg font-bold text-slate-900 leading-tight"
-                            >
-                                <span class="text-emerald-600 font-extrabold">{{
-                                    readyBniCount
-                                }}</span>
-                                Siap
-                            </p>
-                            <p
-                                v-if="missingRekeningCount > 0"
-                                class="text-[9.5px] sm:text-[10px] text-rose-600 font-semibold mt-0.5 truncate"
-                            >
-                                {{ missingRekeningCount }} belum rekening!
-                            </p>
-                            <p
-                                v-else
-                                class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 truncate"
-                            >
-                                Semua terisi lengkap
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Card 4: Rata-rata Honor (Banner di HP baris 3, Kolom 4 di Desktop) -->
-                    <div
-                        class="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3.5 col-span-2 sm:col-span-2 lg:col-span-1 order-4 lg:order-4"
-                    >
-                        <div
-                            class="p-2 sm:p-3 rounded-lg bg-amber-50 text-amber-600 shrink-0"
-                        >
-                            <Clock class="h-4 w-4 sm:h-5 sm:w-5" />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider"
-                            >
-                                Rata-Rata Gaji
-                            </p>
-                            <p
-                                class="text-xs sm:text-base font-bold text-slate-900 leading-tight truncate"
-                            >
-                                {{ formatRupiah(averagePayroll) }}
-                            </p>
-                            <p
-                                class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 truncate"
-                            >
-                                Per personil
-                            </p>
                         </div>
                     </div>
                 </div>
 
                 <!-- ─── Table Search & Filter Bar ─────────────────────────────── -->
                 <div
-                    class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3"
+                    class="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5"
                 >
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <!-- Search Input -->
@@ -3035,30 +2808,27 @@ function copyRowRekening(id, text) {
                 <div
                     v-for="section in payrollTableSections"
                     :key="section.key"
-                    class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
+                    class="bg-white rounded-xl border border-slate-200 overflow-hidden"
                 >
                     <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-extrabold text-slate-900">{{ section.title }}</h3>
-                            <span :class="['px-2.5 py-0.5 rounded-full text-[11px] font-bold border', section.badgeClass]">
+                            <h3 class="text-sm font-bold text-slate-900">{{ section.title }}</h3>
+                            <span :class="['px-2 py-0.5 rounded-md text-[11px] font-semibold border', section.badgeClass]">
                                 {{ section.rows.length }} Personil
                             </span>
                         </div>
-                        <div class="text-xs font-bold text-slate-600">
-                            Terpilih: <span class="text-slate-900">{{ section.selectedCount }}</span>
+                        <div class="text-xs font-semibold text-slate-600">
+                            Terpilih: <span class="text-slate-900 font-bold">{{ section.selectedCount }}</span>
                             <span class="mx-1.5 text-slate-300">|</span>
-                            Subtotal: <span class="text-emerald-700 font-black">{{ formatRupiah(section.totalNominal) }}</span>
+                            Subtotal: <span class="text-emerald-700 font-bold font-mono tabular-nums">{{ formatRupiah(section.totalNominal) }}</span>
                         </div>
                     </div>
 
                     <!-- Mobile Swipe Hint -->
                     <div
-                        class="sm:hidden px-3.5 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 font-medium"
+                        class="sm:hidden px-3.5 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-600 font-medium"
                     >
-                        <span
-                            >👉 Geser tabel ke kanan untuk melihat rincian gaji
-                            & rekening</span
-                        >
+                        <span>Geser tabel ke kanan untuk melihat rincian gaji & rekening</span>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -3328,11 +3098,11 @@ function copyRowRekening(id, text) {
                                                 >
                                             </div>
                                             <div
-                                                class="text-[9.5px] text-slate-500 font-mono mt-0.5 truncate max-w-[210px] flex items-center gap-1"
+                                                class="text-[10px] text-slate-500 mt-0.5 leading-snug break-words"
                                                 :title="'Remark CSV: ' + computePersonRemark(r)"
                                             >
-                                                <span class="text-slate-400">CSV:</span>
-                                                <span class="font-medium text-slate-700 truncate">{{ computePersonRemark(r) }}</span>
+                                                <span class="text-slate-500">CSV:</span>
+                                                <span class="font-medium text-slate-700 ml-1">{{ computePersonRemark(r) }}</span>
                                             </div>
                                         </div>
                                         <div
@@ -3436,12 +3206,10 @@ function copyRowRekening(id, text) {
                                     <td class="px-3.5 py-3 text-center">
                                         <span
                                             v-if="!r.amount || r.amount <= 0"
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
                                             title="Total gaji Rp 0 (tidak ada presensi/mandays)"
                                         >
-                                            <span
-                                                class="h-1.5 w-1.5 rounded-full bg-rose-500"
-                                            ></span>
+                                            <span class="h-1.5 w-1.5 rounded-full bg-rose-600"></span>
                                             Tidak Valid
                                         </span>
                                         <span
@@ -3450,33 +3218,27 @@ function copyRowRekening(id, text) {
                                                 r.petugas.nomor_rekening.trim()
                                                     .length < 5
                                             "
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap"
+                                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
                                             title="Nomor rekening BNI belum terisi"
                                         >
-                                            <span
-                                                class="h-1.5 w-1.5 rounded-full bg-amber-500"
-                                            ></span>
+                                            <span class="h-1.5 w-1.5 rounded-full bg-amber-600"></span>
                                             No Rekening
                                         </span>
                                         <span
                                             v-else-if="
                                                 r.petugas.status !== 'Aktif'
                                             "
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap"
+                                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap"
                                         >
-                                            <span
-                                                class="h-1.5 w-1.5 rounded-full bg-slate-400"
-                                            ></span>
+                                            <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
                                             Nonaktif
                                         </span>
                                         <span
                                             v-else
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+                                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap"
                                             title="Siap ditransfer via BNI Direct"
                                         >
-                                            <span
-                                                class="h-1.5 w-1.5 rounded-full bg-emerald-500"
-                                            ></span>
+                                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
                                             Siap
                                         </span>
                                     </td>
@@ -3485,16 +3247,17 @@ function copyRowRekening(id, text) {
                                     <td class="px-3.5 py-3 text-center">
                                         <button
                                             type="button"
+                                            :disabled="isExportingKuitansi"
                                             @click="
-                                                openKwitansiModal(r.petugas.id)
+                                                handleDownloadKuitansiDirect(r.petugas.id)
                                             "
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[11px] border border-emerald-200 transition-all cursor-pointer shadow-2xs hover:shadow-xs whitespace-nowrap"
-                                            title="Lihat & cetak kuitansi per orangan untuk personil ini"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-semibold text-[11px] border border-slate-200 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                            title="Unduh langsung kuitansi PDF untuk personil ini"
                                         >
                                             <Receipt
-                                                class="h-3.5 w-3.5 text-emerald-600 shrink-0"
+                                                class="h-3.5 w-3.5 text-slate-500 shrink-0"
                                             />
-                                            <span>Kwitansi</span>
+                                            <span>Kuitansi</span>
                                         </button>
                                     </td>
                                 </tr>
@@ -3550,183 +3313,6 @@ function copyRowRekening(id, text) {
                 </div>
             </div>
             <!-- ─── AKHIR KONTEN BANK BNI DIRECT ─── -->
-
-            <!-- ─── KONTEN BANK NON-BNI (DALAM TAHAP PENGEMBANGAN) ─── -->
-            <div v-else class="space-y-5 animate-in fade-in duration-200">
-                <!-- Hero Under Development Card -->
-                <div
-                    class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden"
-                >
-                    <!-- Subtle background decoration circles -->
-                    <div
-                        class="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-slate-100/70 blur-3xl pointer-events-none"
-                    ></div>
-                    <div
-                        class="absolute -left-16 -bottom-16 h-56 w-56 rounded-full bg-slate-100/70 blur-3xl pointer-events-none"
-                    ></div>
-
-                    <div class="relative max-w-2xl mx-auto space-y-4">
-                        <!-- Big Logo Badge -->
-                        <div class="mx-auto flex items-center justify-center">
-                            <div
-                                :class="[
-                                    'h-16 w-16 sm:h-20 sm:w-20 rounded-2xl flex items-center justify-center font-black text-xl sm:text-2xl shadow-md tracking-wider transition-transform hover:scale-105',
-                                    currentBankInfo.logoBg,
-                                ]"
-                            >
-                                {{ currentBankInfo.code }}
-                            </div>
-                        </div>
-
-                        <!-- Status & Titles -->
-                        <div class="space-y-2">
-                            <div
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                            >
-                                <Clock class="h-3.5 w-3.5 text-amber-600" />
-                                <span
-                                    >Fitur Payroll
-                                    {{ currentBankInfo.name }} Sedang
-                                    Disiapkan</span
-                                >
-                            </div>
-                            <h2
-                                class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
-                            >
-                                Batch Transfer {{ currentBankInfo.serviceName }}
-                            </h2>
-                            <p class="text-xs font-semibold text-slate-600">
-                                {{ currentBankInfo.fullName }}
-                            </p>
-                            <p
-                                class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-xl mx-auto pt-1"
-                            >
-                                Sistem pembuatan file batch transfer otomatis
-                                untuk <b>{{ currentBankInfo.name }}</b> saat ini
-                                sedang dalam proses penyesuaian format file
-                                perbankan. Saat ini operasional pembayaran gaji
-                                personil SPPG aktif berjalan melalui portal
-                                <b>BNI Direct</b>.
-                            </p>
-                        </div>
-
-                        <!-- Quick Switch Back to BNI Button -->
-                        <div
-                            class="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3"
-                        >
-                            <button
-                                type="button"
-                                @click="activeBankTab = 'BNI'"
-                                class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer w-full sm:w-auto"
-                            >
-                                <CreditCard class="h-4 w-4" />
-                                <span
-                                    >Beralih ke Tab BNI Direct (Berfungsi
-                                    Penuh)</span
-                                >
-                                <ArrowRight class="h-4 w-4" />
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Planned Features / Technical Readiness Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div
-                        class="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5"
-                    >
-                        <div
-                            class="p-2.5 rounded-xl bg-blue-50 text-blue-600 w-fit"
-                        >
-                            <FileSpreadsheet class="h-5 w-5" />
-                        </div>
-                        <h3 class="text-xs font-bold text-slate-800">
-                            Format Template {{ currentBankInfo.code }}
-                        </h3>
-                        <p class="text-[11.5px] text-slate-500 leading-relaxed">
-                            Pembuatan berkas upload payroll otomatis sesuai
-                            struktur kolom dan format baku sistem batch transfer
-                            {{ currentBankInfo.serviceName }}.
-                        </p>
-                        <div
-                            class="pt-1 flex items-center gap-1.5 text-[10.5px] font-semibold text-amber-700"
-                        >
-                            <Clock class="h-3 w-3" />
-                            <span>Tahap Perancangan Format</span>
-                        </div>
-                    </div>
-
-                    <div
-                        class="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5"
-                    >
-                        <div
-                            class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 w-fit"
-                        >
-                            <ShieldAlert class="h-5 w-5" />
-                        </div>
-                        <h3 class="text-xs font-bold text-slate-800">
-                            Validasi Nomor Rekening
-                        </h3>
-                        <p class="text-[11.5px] text-slate-500 leading-relaxed">
-                            Validasi digit rekening, kode cabang, dan nama
-                            pemilik rekening agar tidak terjadi penolakan
-                            transaksi saat pengiriman massal.
-                        </p>
-                        <div
-                            class="pt-1 flex items-center gap-1.5 text-[10.5px] font-semibold text-amber-700"
-                        >
-                            <Clock class="h-3 w-3" />
-                            <span>Tahap Penyesuaian API / Aturan</span>
-                        </div>
-                    </div>
-
-                    <div
-                        class="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5"
-                    >
-                        <div
-                            class="p-2.5 rounded-xl bg-purple-50 text-purple-600 w-fit"
-                        >
-                            <Building2 class="h-5 w-5" />
-                        </div>
-                        <h3 class="text-xs font-bold text-slate-800">
-                            Rekonsiliasi SPJ Otomatis
-                        </h3>
-                        <p class="text-[11.5px] text-slate-500 leading-relaxed">
-                            Sinkronisasi otomatis hasil batch transfer dengan
-                            Buku Pembantu Bank (BP Bank) dan BKU pada modul
-                            Keuangan SPPG.
-                        </p>
-                        <div
-                            class="pt-1 flex items-center gap-1.5 text-[10.5px] font-semibold text-amber-700"
-                        >
-                            <Clock class="h-3 w-3" />
-                            <span>Tahap Integrasi Buku Pembantu</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Database Notice Box -->
-                <div
-                    class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
-                >
-                    <div class="flex items-center gap-2.5">
-                        <Info class="h-4 w-4 text-slate-500 shrink-0" />
-                        <span>
-                            Database SPPG saat ini mencatat seluruh personil
-                            terdaftar menggunakan rekening BNI. Jika personil
-                            memiliki rekening {{ currentBankInfo.name }}, data
-                            dapat disesuaikan pada modul Daftar Petugas.
-                        </span>
-                    </div>
-                    <Link
-                        :href="route('petugas.index')"
-                        class="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline shrink-0"
-                    >
-                        <span>Ke Daftar Petugas</span>
-                        <ArrowRight class="h-3.5 w-3.5" />
-                    </Link>
-                </div>
-            </div>
         </div>
 
         <!-- ─── Modal Preview CSV BNI Direct ────────────────────────────── -->
@@ -3752,65 +3338,141 @@ function copyRowRekening(id, text) {
                 >
                     <!-- Header Modal -->
                     <div
-                        class="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0"
+                        class="flex items-center justify-between gap-2 px-5 py-4 border-b border-slate-200 bg-white shrink-0"
                     >
-                        <div class="flex items-center gap-3">
-                            <div
-                                class="p-2 rounded-lg bg-emerald-100 text-emerald-800"
-                            >
-                                <FileSpreadsheet class="h-5 w-5" />
-                            </div>
-                            <div>
-                                <h3 class="text-base font-bold text-slate-900">
-                                    Pratinjau Format File CSV BNI Direct
-                                </h3>
-                                <p class="text-xs text-slate-600 font-mono">
-                                    {{ previewFilename }} |
-                                    {{ totalSelectedCount }} Baris Transaksi
-                                </p>
-                            </div>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">
+                                Pratinjau Format File CSV BNI Direct
+                            </h3>
+                            <p class="text-xs text-slate-600 font-mono mt-0.5">
+                                {{ previewFilename }} · {{ totalSelectedCount }} Baris Transaksi
+                            </p>
                         </div>
                         <button
                             type="button"
                             @click="closePreviewModal"
                             aria-label="Tutup pratinjau format file CSV"
-                            class="p-1 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
                         >
                             <X class="h-5 w-5" />
                         </button>
                     </div>
 
-                    <!-- Body Modal: Raw Code View -->
-                    <div class="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
-                        <div
-                            class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
-                        >
-                            <Info
-                                class="h-4 w-4 text-amber-700 shrink-0 mt-0.5"
-                            />
-                            <div class="space-y-1">
-                                <p class="font-bold">
-                                    Format Resmi Batch Transfer BNI Direct
-                                    (Inhouse):
+                    <!-- Body Modal: Tabel & Raw Code View -->
+                    <div class="p-5 space-y-3.5 flex-1 min-h-0 overflow-y-auto">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div class="text-xs text-slate-600 leading-relaxed">
+                                <p class="font-semibold text-slate-800">
+                                    Struktur Batch Transfer BNI Direct (Inhouse)
                                 </p>
-                                <p
-                                    class="text-[11px] text-amber-800 leading-relaxed"
+                                <p class="text-[11.5px]">
+                                    Baris 1: Timestamp &amp; jumlah baris · Baris 2: Kode <code class="px-1 py-0.5 rounded bg-slate-100 text-slate-800">P</code>, tanggal, rekening debet &amp; total · Baris 3+: Daftar penerima.
+                                </p>
+                            </div>
+
+                            <!-- Toggle Tampilan Tabel vs Teks CSV -->
+                            <div class="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200 shrink-0 self-start sm:self-auto">
+                                <button
+                                    type="button"
+                                    @click="previewViewMode = 'table'"
+                                    :class="[
+                                        'px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer',
+                                        previewViewMode === 'table'
+                                            ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                                            : 'text-slate-600 hover:text-slate-900',
+                                    ]"
                                 >
-                                    • Baris 1: Timestamp & Jumlah Baris
-                                    Keseluruhan<br />
-                                    • Baris 2: Kode 'P', Tanggal Transaksi,
-                                    Rekening Debet, Total Record, Total
-                                    Nominal<br />
-                                    • Baris 3 dst: Rekening Tujuan, Nama
-                                    Penerima, Nominal Gaji, Remark, dan Flag
-                                    Notifikasi.
-                                </p>
+                                    Tabel
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="previewViewMode = 'raw'"
+                                    :class="[
+                                        'px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer',
+                                        previewViewMode === 'raw'
+                                            ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                                            : 'text-slate-600 hover:text-slate-900',
+                                    ]"
+                                >
+                                    Teks CSV
+                                </button>
                             </div>
                         </div>
 
-                        <!-- Monospace Code Box -->
+                        <!-- Mode Tabel -->
+                        <div v-if="previewViewMode === 'table'" class="space-y-3">
+                            <!-- Ringkasan Baris Header (Baris 1 & 2) -->
+                            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                <div>
+                                    <p class="text-[10px] font-semibold text-slate-500 uppercase">Timestamp (Baris 1)</p>
+                                    <p class="font-mono font-semibold text-slate-800 mt-0.5 truncate">{{ parsedPreviewCsv.timestamp }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-semibold text-slate-500 uppercase">Tgl Transaksi (Baris 2)</p>
+                                    <p class="font-mono font-semibold text-slate-800 mt-0.5">{{ parsedPreviewCsv.tglTransaksi }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-semibold text-slate-500 uppercase">Rek. Debet</p>
+                                    <p class="font-mono font-semibold text-slate-800 mt-0.5">{{ parsedPreviewCsv.rekDebet }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-semibold text-slate-500 uppercase">Total Record</p>
+                                    <p class="font-semibold text-slate-800 tabular-nums mt-0.5">{{ parsedPreviewCsv.totalRecord }} baris</p>
+                                </div>
+                                <div class="col-span-2 sm:col-span-1">
+                                    <p class="text-[10px] font-semibold text-slate-500 uppercase">Total Nominal</p>
+                                    <p class="font-bold text-emerald-700 tabular-nums mt-0.5">{{ formatRupiah(parsedPreviewCsv.totalNominal) }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Tabel Baris Transaksi (Baris 3+) -->
+                            <div class="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                                <div class="overflow-x-auto max-h-[48dvh]">
+                                    <table class="w-full text-left text-xs min-w-[780px]">
+                                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px] sticky top-0 z-10">
+                                            <tr>
+                                                <th class="px-3 py-2.5 w-10 text-center">No</th>
+                                                <th class="px-3 py-2.5">Rek. Tujuan</th>
+                                                <th class="px-3 py-2.5">Nama Penerima</th>
+                                                <th class="px-3 py-2.5 text-right">Nominal</th>
+                                                <th class="px-3 py-2.5">Remark 1</th>
+                                                <th class="px-3 py-2.5">Remark 2</th>
+                                                <th class="px-3 py-2.5 text-center">Notif</th>
+                                                <th class="px-3 py-2.5">Email</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                                            <tr v-for="row in parsedPreviewCsv.rows" :key="row.no" class="hover:bg-slate-50/70">
+                                                <td class="px-3 py-2 text-center text-slate-500 tabular-nums">{{ row.no }}</td>
+                                                <td class="px-3 py-2 font-mono font-semibold text-slate-900 whitespace-nowrap">{{ row.rekTujuan }}</td>
+                                                <td class="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">{{ row.nama }}</td>
+                                                <td class="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">{{ formatRupiah(row.nominal) }}</td>
+                                                <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ row.remark1 || "-" }}</td>
+                                                <td class="px-3 py-2 text-slate-600 whitespace-nowrap">{{ row.remark2 || "-" }}</td>
+                                                <td class="px-3 py-2 text-center">
+                                                    <span
+                                                        :class="[
+                                                            'inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold',
+                                                            row.emailFlag === 'Y'
+                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                                : 'bg-slate-100 text-slate-600 border border-slate-200',
+                                                        ]"
+                                                    >
+                                                        {{ row.emailFlag }}
+                                                    </span>
+                                                </td>
+                                                <td class="px-3 py-2 text-slate-600 truncate max-w-[200px]">{{ row.email }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Mode Teks CSV Mentah -->
                         <div
-                            class="relative rounded-xl bg-slate-950 p-4 text-emerald-400 font-mono text-[11px] overflow-x-auto border border-slate-800 shadow-inner"
+                            v-else
+                            class="relative rounded-xl bg-slate-50 p-4 text-slate-800 font-mono text-[11px] overflow-x-auto border border-slate-200"
                         >
                             <pre
                                 class="whitespace-pre leading-relaxed select-all"
@@ -3821,12 +3483,12 @@ function copyRowRekening(id, text) {
 
                     <!-- Footer Actions -->
                     <div
-                        class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 bg-slate-50 shrink-0"
+                        class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-5 py-3.5 border-t border-slate-200 bg-slate-50/70 shrink-0"
                     >
                         <span
-                            class="text-xs text-slate-500 font-mono w-full sm:w-auto text-center sm:text-left"
+                            class="text-xs text-slate-600 tabular-nums w-full sm:w-auto text-center sm:text-left"
                         >
-                            Total: <b>{{ totalSelectedCount }} records</b> •
+                            Total: <b>{{ totalSelectedCount }} records</b> ·
                             <b>{{ formatRupiah(totalPayrollAmount) }}</b>
                         </span>
                         <div
@@ -3864,24 +3526,6 @@ function copyRowRekening(id, text) {
                 </div>
             </div>
         </Teleport>
-
-        <!-- ─── Modal Kuitansi Pembayaran Gaji Resmi ─── -->
-        <KwitansiGajiModal
-            :show="isKwitansiModalOpen"
-            :selected-rows="selectedRows"
-            :all-rows="rows"
-            :unit-sppg="unitSppg"
-            :periodes="periodes"
-            :selected-periode="selectedPeriode"
-            :start-date="tanggalMulai"
-            :end-date="tanggalSelesai"
-            :date-selection-type="dateSelectionType"
-            :selected-dates="selectedDates"
-            :rentang-hari-count="rentangHariCount"
-            :default-pengawas-keuangan="defaultPengawasKeuangan"
-            :initial-petugas-id="kwitansiInitialPetugasId"
-            @close="isKwitansiModalOpen = false"
-        />
 
         <!-- ─── Modal Konfirmasi Ajukan Pembayaran Gaji ke Menu Transaksi ─── -->
         <Modal :show="showAjukanModal" @close="showAjukanModal = false" max-width="md">

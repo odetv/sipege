@@ -1,7 +1,57 @@
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+
+async function downscaleLogoItem(logoObj, maxPx = 200) {
+    if (!logoObj || !logoObj.dataUrl || logoObj.isBlank || typeof document === 'undefined') {
+        return logoObj;
+    }
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.crossOrigin = 'anonymous';
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = logoObj.dataUrl;
+        });
+        const srcW = img.naturalWidth || img.width || maxPx;
+        const srcH = img.naturalHeight || img.height || maxPx;
+        if (srcW <= maxPx && srcH <= maxPx) {
+            return logoObj;
+        }
+        const scale = Math.min(maxPx / srcW, maxPx / srcH);
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return logoObj;
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/png');
+        const rawBase64 = dataUrl.split(',')[1] || logoObj.rawBase64;
+        return {
+            ...logoObj,
+            dataUrl,
+            rawBase64,
+            format: 'PNG',
+            extension: 'png',
+        };
+    } catch {
+        return logoObj;
+    }
+}
+
+async function optimizeKopLogosForExport(kopLogos, maxPx = 200) {
+    if (!kopLogos) return kopLogos;
+    const [kiri, kanan] = await Promise.all([
+        downscaleLogoItem(kopLogos.kiri, maxPx),
+        downscaleLogoItem(kopLogos.kanan, maxPx),
+    ]);
+    return { ...kopLogos, kiri, kanan };
+}
 
 const MONTHS_INDO = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -257,15 +307,11 @@ export function applyLembarPengesahan(sheet, {
 
     // Baris 2: Header Frasa Pengesahan (Kiri & Kanan)
     const ttdHeadRowVals = Array(maxCols).fill('');
-    ttdHeadRowVals[leftStartCol - 1] = 'Mengetahui & Menyetujui,';
-    ttdHeadRowVals[rightStartCol - 1] = 'Dibuat & Diverifikasi Oleh,';
+    ttdHeadRowVals[leftStartCol - 1] = 'Mengetahui,';
     const rTtdHead = sheet.addRow(ttdHeadRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdHead.number}:${letterLeftEnd}${rTtdHead.number}`);
-    sheet.mergeCells(`${letterRightStart}${rTtdHead.number}:${letterRightEnd}${rTtdHead.number}`);
-    rTtdHead.getCell(leftStartCol).font = { name: 'Arial', size: 9, italic: true };
-    rTtdHead.getCell(rightStartCol).font = { name: 'Arial', size: 9, italic: true };
+    rTtdHead.getCell(leftStartCol).font = { name: 'Arial', size: 9.5 };
     rTtdHead.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
-    rTtdHead.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 
     // Baris 3: Jabatan Resmi (Kiri: Kepala SPPG, Kanan: Pengawas Keuangan / Gizi)
     const ttdJabRowVals = Array(maxCols).fill('');
@@ -274,15 +320,16 @@ export function applyLembarPengesahan(sheet, {
     const rTtdJab = sheet.addRow(ttdJabRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdJab.number}:${letterLeftEnd}${rTtdJab.number}`);
     sheet.mergeCells(`${letterRightStart}${rTtdJab.number}:${letterRightEnd}${rTtdJab.number}`);
-    rTtdJab.getCell(leftStartCol).font = { name: 'Arial', size: 10, bold: true };
-    rTtdJab.getCell(rightStartCol).font = { name: 'Arial', size: 10, bold: true };
+    rTtdJab.getCell(leftStartCol).font = { name: 'Arial', size: 9.5 };
+    rTtdJab.getCell(rightStartCol).font = { name: 'Arial', size: 9.5 };
     rTtdJab.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
     rTtdJab.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 
-    // Baris Ruang Tanda Tangan Fisik (3 baris tinggi 18pt)
-    const s1 = sheet.addRow([]); s1.height = 18;
-    const s2 = sheet.addRow([]); s2.height = 18;
-    const s3 = sheet.addRow([]); s3.height = 18;
+    // Baris Ruang Tanda Tangan Fisik (4 baris tinggi 22pt agar leluasa)
+    const s1 = sheet.addRow([]); s1.height = 22;
+    const s2 = sheet.addRow([]); s2.height = 22;
+    const s3 = sheet.addRow([]); s3.height = 22;
+    const s4 = sheet.addRow([]); s4.height = 22;
 
     // Baris 4: Nama Terang Penandatangan
     const ttdNamaRowVals = Array(maxCols).fill('');
@@ -291,22 +338,10 @@ export function applyLembarPengesahan(sheet, {
     const rTtdNama = sheet.addRow(ttdNamaRowVals);
     sheet.mergeCells(`${letterLeftStart}${rTtdNama.number}:${letterLeftEnd}${rTtdNama.number}`);
     sheet.mergeCells(`${letterRightStart}${rTtdNama.number}:${letterRightEnd}${rTtdNama.number}`);
-    rTtdNama.getCell(leftStartCol).font = { name: 'Arial', size: 9.5, bold: true, underline: !!signers.kepala.nama };
-    rTtdNama.getCell(rightStartCol).font = { name: 'Arial', size: 9.5, bold: true, underline: !!signers.pengawas.nama };
+    rTtdNama.getCell(leftStartCol).font = { name: 'Arial', size: 9.5, bold: true };
+    rTtdNama.getCell(rightStartCol).font = { name: 'Arial', size: 9.5, bold: true };
     rTtdNama.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
     rTtdNama.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
-
-    // Baris 5: Sub-keterangan Tugas & Fungsi
-    const ttdKetRowVals = Array(maxCols).fill('');
-    ttdKetRowVals[leftStartCol - 1] = signers.kepala.sub;
-    ttdKetRowVals[rightStartCol - 1] = signers.pengawas.sub;
-    const rTtdKet = sheet.addRow(ttdKetRowVals);
-    sheet.mergeCells(`${letterLeftStart}${rTtdKet.number}:${letterLeftEnd}${rTtdKet.number}`);
-    sheet.mergeCells(`${letterRightStart}${rTtdKet.number}:${letterRightEnd}${rTtdKet.number}`);
-    rTtdKet.getCell(leftStartCol).font = { name: 'Arial', size: 8.5, color: { argb: 'FF64748B' } };
-    rTtdKet.getCell(rightStartCol).font = { name: 'Arial', size: 8.5, color: { argb: 'FF64748B' } };
-    rTtdKet.getCell(leftStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
-    rTtdKet.getCell(rightStartCol).alignment = { horizontal: 'center', vertical: 'middle' };
 }
 
 /**
@@ -366,25 +401,15 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
-    const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FF064E3B' } },
-        bottom: { style: 'thin', color: { argb: 'FF064E3B' } },
-        left: { style: 'thin', color: { argb: 'FF064E3B' } },
-        right: { style: 'thin', color: { argb: 'FF064E3B' } },
-    };
+    const headerBorder = borderThin;
 
-    const totalBorder = {
-        top: { style: 'thin', color: { argb: 'FF065F46' } },
-        bottom: { style: 'double', color: { argb: 'FF065F46' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
+    const totalBorder = borderThin;
 
     const maxCols = 9;
     sheet.columns = [
@@ -393,8 +418,8 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
         { width: 28 },  // 3: Nama Petugas
         { width: 22 },  // 4: Jabatan / Divisi
         { width: 18 },  // 5: Status Presensi
-        { width: 16 },  // 6: Gaji Pokok BGN
-        { width: 16 },  // 7: Iuran BPJS TK
+        { width: 16 },  // 6: Hak Honor BGN
+        { width: 22 },  // 7: Rekening
         { width: 18 },  // 8: Total Diterima
         { width: 26 },  // 9: Tanda Tangan
     ];
@@ -404,11 +429,17 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     sheet.addRow([]);
     sheet.getRow(5).height = 10;
 
-    const rJudul = sheet.addRow(['DAFTAR TANDA TERIMA PEMBAYARAN HONORARIUM HARIAN']);
+    const rJudul = sheet.addRow(['REKAP KEHADIRAN & GAJI PETUGAS HARIAN']);
     sheet.mergeCells(`A${rJudul.number}:I${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rJudul.height = 22;
+    rJudul.height = 20;
+
+    const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
+    sheet.mergeCells(`A${rSppg.number}:I${rSppg.number}`);
+    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+    rSppg.height = 17;
 
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Operasional Berjalan');
 
@@ -422,15 +453,15 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     }
 
     const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
+        `Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rSub.height = 18;
+    rSub.height = 17;
 
-    sheet.addRow([]);
-    sheet.getRow(8).height = 8;
+    const rGap = sheet.addRow([]);
+    rGap.height = 8;
 
     const headValues = [
         'No',
@@ -438,18 +469,18 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
         'Nama Petugas',
         'Jabatan / Divisi',
         'Status Presensi',
-        'Gaji Pokok BGN',
-        'Iuran BPJS TK',
+        'Hak Honor BGN',
+        'Rekening',
         'Total Diterima',
         'Tanda Tangan',
     ];
     const rHead = sheet.addRow(headValues);
     rHead.height = 26;
     rHead.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
+        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        cell.border = headerBorder;
+        cell.border = borderThin;
     });
 
     let sumGajiBgn = 0;
@@ -533,6 +564,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
             ttdPattern = '- Alpa (TK) -';
         }
 
+        const noRek = p.nomor_rekening ? `${p.jenis_bank || p.nama_bank || 'BNI'} ${p.nomor_rekening}` : '-';
         const row = sheet.addRow([
             personIdx,
             nik,
@@ -540,46 +572,36 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
             jabatan,
             statusLabel,
             hakGaji,
-            bpjsTk,
+            noRek,
             totalHak,
             ttdPattern,
         ]);
         row.height = 28;
 
-        const isEvenRow = idx % 2 === 1;
-        const rowBg = isEvenRow ? 'FFF8FAFC' : 'FFFFFFFF';
-
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
 
-            if (colNumber === 1 || colNumber === 2) {
+            if (colNumber === 1 || colNumber === 2 || colNumber === 7) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 3) {
-                cell.font = { name: 'Arial', size: 9.5, bold: true };
+                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
             if (colNumber === 5) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                if (st === 'H') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF065F46' } };
-                else if (st === 'H2' || st === '½') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0D9488' } };
-                else if (st === 'L') cell.font = { name: 'Arial', size: 9, color: { argb: 'FF64748B' } };
-                else if (st === 'I') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFB45309' } };
-                else if (st === 'S') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
-                else if (st === 'TK') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFE11D48' } };
             }
-            if (colNumber === 6 || colNumber === 7 || colNumber === 8) {
+            if (colNumber === 6 || colNumber === 8) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === 8) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDF4' } };
+                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
             if (colNumber === 9) {
-                cell.font = { name: 'Arial', size: 9, bold: mandays > 0 };
+                cell.font = { name: 'Arial', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
                 if (mandays > 0) {
                     cell.alignment = {
                         horizontal: isOdd ? 'left' : 'center',
@@ -596,104 +618,46 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
 
     // 1. Baris Grand Total Nominal Pembayaran
     const rTot = sheet.addRow([
-        'TOTAL PEMBAYARAN',
+        'TOTAL PEMBAYARAN HARIAN',
         '',
         '',
         '',
-        `Total Penerimaan (${petugas.length} Personil)`,
+        '',
         sumGajiBgn,
-        sumBpjsTk,
+        '',
         sumTotalDiterima,
         '',
     ]);
-    sheet.mergeCells(`A${rTot.number}:D${rTot.number}`);
+    sheet.mergeCells(`A${rTot.number}:E${rTot.number}`);
     rTot.height = 24;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
-        cell.border = totalBorder;
+        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
 
-        if (colNumber === 1 || colNumber === 5) {
+        if (colNumber === 1) {
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
         }
-        if (colNumber === 6 || colNumber === 7 || colNumber === 8) {
+        if (colNumber === 6 || colNumber === 8) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
             if (colNumber === 8) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF065F46' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
 
-    // 2. Baris Keterangan Rekapitulasi Presensi Hari Ini (Berapa Hadir, Ijin, Sakit, dst)
-    sheet.addRow([]); // Baris kosong pemisah
-
+    // 2. Baris Ringkasan Sederhana (Sesuai PDF)
+    sheet.addRow([]);
     const totalMandays = countHadirPenuh + (countHadirSetengah * 0.5);
-    const totalPersonil = petugas.length;
-
-    const rRingkasanHead = sheet.addRow([
-        '',
-        `REKAPITULASI KEHADIRAN & OPERASIONAL HARIAN (${formatTanggalIndo(dateStr).toUpperCase()})`,
-        '', '', '', '', '', '', ''
+    const rRingkasan = sheet.addRow([
+        `Ringkasan: Hadir Penuh (${countHadirPenuh}) | Hadir 1/2 Hari (${countHadirSetengah}) | Izin (${countIzin}) | Sakit (${countSakit}) | TK (${countAlpa}) | Libur (${countLibur}) | Total Mandays: ${totalMandays}`,
     ]);
-    sheet.mergeCells(`B${rRingkasanHead.number}:H${rRingkasanHead.number}`);
-    rRingkasanHead.height = 22;
-    rRingkasanHead.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
-    rRingkasanHead.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
-    rRingkasanHead.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-    rRingkasanHead.getCell(2).border = {
-        top: { style: 'thin', color: { argb: 'FF059669' } },
-        bottom: { style: 'thin', color: { argb: 'FF059669' } },
-        left: { style: 'thin', color: { argb: 'FF059669' } },
-        right: { style: 'thin', color: { argb: 'FF059669' } },
-    };
-
-    const rStat1 = sheet.addRow([
-        '',
-        `Hadir Penuh (H): ${countHadirPenuh} Orang`,
-        '',
-        `Hadir ½ Hari (½): ${countHadirSetengah} Orang`,
-        '',
-        `Total Mandays: ${totalMandays} Mandays`,
-        '',
-        `Total Bayar: Rp ${new Intl.NumberFormat('id-ID').format(sumTotalDiterima)}`,
-        ''
-    ]);
-    sheet.mergeCells(`B${rStat1.number}:C${rStat1.number}`);
-    sheet.mergeCells(`D${rStat1.number}:E${rStat1.number}`);
-    sheet.mergeCells(`F${rStat1.number}:G${rStat1.number}`);
-    sheet.mergeCells(`H${rStat1.number}:I${rStat1.number}`);
-    rStat1.height = 20;
-
-    const rStat2 = sheet.addRow([
-        '',
-        `Izin (I): ${countIzin} Orang`,
-        '',
-        `Sakit (S): ${countSakit} Orang`,
-        '',
-        `Tanpa Keterangan (TK): ${countAlpa} Orang`,
-        '',
-        `Libur (L): ${countLibur} Orang | Total: ${totalPersonil} Personil`,
-        ''
-    ]);
-    sheet.mergeCells(`B${rStat2.number}:C${rStat2.number}`);
-    sheet.mergeCells(`D${rStat2.number}:E${rStat2.number}`);
-    sheet.mergeCells(`F${rStat2.number}:G${rStat2.number}`);
-    sheet.mergeCells(`H${rStat2.number}:I${rStat2.number}`);
-    rStat2.height = 20;
-
-    [rStat1, rStat2].forEach(r => {
-        r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            if (colNumber >= 2 && colNumber <= 9) {
-                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1E293B' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-                cell.border = borderThin;
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            }
-        });
-    });
+    sheet.mergeCells(`A${rRingkasan.number}:I${rRingkasan.number}`);
+    rRingkasan.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+    rRingkasan.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+    rRingkasan.height = 18;
 
     // 3. Baru isi Tanda Tangan Paling Bawah (Kepala SPPG & Pengawas Keuangan/Gizi)
     applyLembarPengesahan(sheet, {
@@ -774,7 +738,7 @@ export async function downloadBukuTandaTerimaHarianExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(getActiveKopConfig(unitSppg)));
         if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
                 base64: kopLogos.kiri.rawBase64,
@@ -817,9 +781,9 @@ export async function downloadBukuTandaTerimaHarianExcel({
     const sheetNameStart = formatDateToSheetName(startStr);
     const sheetNameEnd = formatDateToSheetName(endStr);
 
-    const filename = isSingleDay
-        ? `Tanda_Terima_Honor_Harian_${sheetNameStart}.xlsx`
-        : `Buku_Tanda_Terima_Honor_Harian_${sheetNameStart}_sd_${sheetNameEnd}.xlsx`;
+    const filename = (isSingleDay || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Gaji Petugas Harian ${sheetNameStart}.xlsx`
+        : `Rekap Kehadiran & Gaji Petugas Harian ${sheetNameStart} s.d. ${sheetNameEnd}.xlsx`;
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -861,24 +825,10 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
-
-    const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FFB45309' } },
-        bottom: { style: 'thin', color: { argb: 'FFB45309' } },
-        left: { style: 'thin', color: { argb: 'FFB45309' } },
-        right: { style: 'thin', color: { argb: 'FFB45309' } },
-    };
-
-    const totalBorder = {
-        top: { style: 'thin', color: { argb: 'FFB45309' } },
-        bottom: { style: 'double', color: { argb: 'FFB45309' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
     const maxCols = 9;
@@ -888,9 +838,9 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
         { width: 28 },  // 3: Nama Petugas
         { width: 22 },  // 4: Jabatan / Divisi
         { width: 18 },  // 5: Status Presensi
-        { width: 16 },  // 6: Tarif Bonus Harian
-        { width: 18 },  // 7: Hak Bonus Diterima
-        { width: 18 },  // 8: No Rekening BNI
+        { width: 16 },  // 6: Hak Bonus
+        { width: 22 },  // 7: Rekening
+        { width: 18 },  // 8: Total Diterima
         { width: 26 },  // 9: Tanda Tangan
     ];
 
@@ -899,11 +849,17 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     sheet.addRow([]);
     sheet.getRow(5).height = 10;
 
-    const rJudul = sheet.addRow(['DAFTAR TANDA TERIMA PEMBAYARAN BONUS HARIAN PETUGAS SPPG']);
+    const rJudul = sheet.addRow(['REKAP KEHADIRAN & BONUS PETUGAS HARIAN']);
     sheet.mergeCells(`A${rJudul.number}:I${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rJudul.height = 22;
+    rJudul.height = 20;
+
+    const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
+    sheet.mergeCells(`A${rSppg.number}:I${rSppg.number}`);
+    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+    rSppg.height = 17;
 
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Operasional Berjalan');
 
@@ -917,15 +873,15 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     }
 
     const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
+        `Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rSub.height = 18;
+    rSub.height = 17;
 
-    sheet.addRow([]);
-    sheet.getRow(8).height = 8;
+    const rGap = sheet.addRow([]);
+    rGap.height = 8;
 
     const headValues = [
         'No',
@@ -933,18 +889,18 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
         'Nama Petugas',
         'Jabatan / Divisi',
         'Status Presensi',
-        'Tarif Bonus\nHarian',
-        'Hak Bonus\nDiterima',
-        'No Rekening BNI',
+        'Hak Bonus',
+        'Rekening',
+        'Total Diterima',
         'Tanda Tangan',
     ];
     const rHead = sheet.addRow(headValues);
     rHead.height = 26;
     rHead.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF92400E' } };
+        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        cell.border = headerBorder;
+        cell.border = borderThin;
     });
 
     let sumTarifBonus = 0;
@@ -1025,53 +981,41 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
             ttdPattern = '- Alpa (TK) -';
         }
 
+        const noRek = p.nomor_rekening ? `${p.jenis_bank || p.nama_bank || 'BNI'} ${p.nomor_rekening}` : (p.nomor_rekening_bni || p.no_rekening || p.rekening_bni || '-');
         const row = sheet.addRow([
             personIdx,
             nik,
             nama,
             jabatan,
             statusLabel,
-            dailyBonus,
             hakBonus,
-            rekening,
+            noRek,
+            hakBonus,
             ttdPattern,
         ]);
         row.height = 28;
 
-        const isEvenRow = idx % 2 === 1;
-        const rowBg = isEvenRow ? 'FFFDFBF7' : 'FFFFFFFF';
-
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
 
-            if (colNumber === 1 || colNumber === 2 || colNumber === 8) {
+            if (colNumber === 1 || colNumber === 2 || colNumber === 5 || colNumber === 7) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === 3) {
-                cell.font = { name: 'Arial', size: 9.5, bold: true };
+                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
-            if (colNumber === 5) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                if (st === 'H') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF065F46' } };
-                else if (st === 'H2' || st === '½') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0D9488' } };
-                else if (st === 'L') cell.font = { name: 'Arial', size: 9, color: { argb: 'FF64748B' } };
-                else if (st === 'I') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFB45309' } };
-                else if (st === 'S') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
-                else if (st === 'TK') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFE11D48' } };
-            }
-            if (colNumber === 6 || colNumber === 7) {
+            if (colNumber === 6 || colNumber === 8) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
-                if (colNumber === 7) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+                if (colNumber === 8) {
+                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
             if (colNumber === 9) {
-                cell.font = { name: 'Arial', size: 9, bold: mandays > 0 };
+                cell.font = { name: 'Arial', size: 9, bold: mandays > 0, color: { argb: 'FF0F172A' } };
                 if (mandays > 0) {
                     cell.alignment = {
                         horizontal: isOdd ? 'left' : 'center',
@@ -1088,104 +1032,46 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
 
     // 1. Baris Grand Total Nominal Pembayaran Bonus
     const rTot = sheet.addRow([
-        'TOTAL PEMBAYARAN BONUS',
+        'TOTAL PEMBAYARAN HARIAN',
         '',
         '',
         '',
-        `Total Penerimaan (${petugas.length} Personil)`,
-        sumTarifBonus,
+        '',
         sumHakBonus,
         '',
+        sumHakBonus,
         '',
     ]);
-    sheet.mergeCells(`A${rTot.number}:D${rTot.number}`);
+    sheet.mergeCells(`A${rTot.number}:E${rTot.number}`);
     rTot.height = 24;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
-        cell.border = totalBorder;
+        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
 
-        if (colNumber === 1 || colNumber === 5) {
+        if (colNumber === 1) {
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
         }
-        if (colNumber === 6 || colNumber === 7) {
+        if (colNumber === 6 || colNumber === 8) {
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
             cell.numFmt = '"Rp "#,##0';
-            if (colNumber === 7) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF92400E' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE68A' } };
+            if (colNumber === 8) {
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
 
-    // 2. Baris Keterangan Rekapitulasi Presensi Hari Ini
+    // 2. Baris Ringkasan Sederhana (Sesuai PDF)
     sheet.addRow([]);
-
     const totalMandays = countHadirPenuh + (countHadirSetengah * 0.5);
-    const totalPersonil = petugas.length;
-
-    const rRingkasanHead = sheet.addRow([
-        '',
-        `REKAPITULASI PRESENSI & BONUS HARIAN (${formatTanggalIndo(dateStr).toUpperCase()})`,
-        '', '', '', '', '', '', ''
+    const rRingkasan = sheet.addRow([
+        `Ringkasan: Hadir Penuh (${countHadirPenuh}) | Hadir 1/2 Hari (${countHadirSetengah}) | Izin (${countIzin}) | Sakit (${countSakit}) | TK (${countAlpa}) | Libur (${countLibur}) | Total Mandays: ${totalMandays}`,
     ]);
-    sheet.mergeCells(`B${rRingkasanHead.number}:H${rRingkasanHead.number}`);
-    rRingkasanHead.height = 22;
-    rRingkasanHead.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
-    rRingkasanHead.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE68A' } };
-    rRingkasanHead.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
-    rRingkasanHead.getCell(2).border = {
-        top: { style: 'thin', color: { argb: 'FFD97706' } },
-        bottom: { style: 'thin', color: { argb: 'FFD97706' } },
-        left: { style: 'thin', color: { argb: 'FFD97706' } },
-        right: { style: 'thin', color: { argb: 'FFD97706' } },
-    };
-
-    const rStat1 = sheet.addRow([
-        '',
-        `Hadir Penuh (H): ${countHadirPenuh} Orang`,
-        '',
-        `Hadir ½ Hari (½): ${countHadirSetengah} Orang`,
-        '',
-        `Total Mandays: ${totalMandays} Mandays`,
-        '',
-        `Total Pembayaran Bonus: Rp ${new Intl.NumberFormat('id-ID').format(sumHakBonus)}`,
-        ''
-    ]);
-    sheet.mergeCells(`B${rStat1.number}:C${rStat1.number}`);
-    sheet.mergeCells(`D${rStat1.number}:E${rStat1.number}`);
-    sheet.mergeCells(`F${rStat1.number}:G${rStat1.number}`);
-    sheet.mergeCells(`H${rStat1.number}:I${rStat1.number}`);
-    rStat1.height = 20;
-
-    const rStat2 = sheet.addRow([
-        '',
-        `Izin (I): ${countIzin} Orang`,
-        '',
-        `Sakit (S): ${countSakit} Orang`,
-        '',
-        `Tanpa Keterangan (TK): ${countAlpa} Orang`,
-        '',
-        `Libur (L): ${countLibur} Orang | Total: ${totalPersonil} Personil`,
-        ''
-    ]);
-    sheet.mergeCells(`B${rStat2.number}:C${rStat2.number}`);
-    sheet.mergeCells(`D${rStat2.number}:E${rStat2.number}`);
-    sheet.mergeCells(`F${rStat2.number}:G${rStat2.number}`);
-    sheet.mergeCells(`H${rStat2.number}:I${rStat2.number}`);
-    rStat2.height = 20;
-
-    [rStat1, rStat2].forEach(r => {
-        r.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            if (colNumber >= 2 && colNumber <= 9) {
-                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1E293B' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDFBF7' } };
-                cell.border = borderThin;
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            }
-        });
-    });
+    sheet.mergeCells(`A${rRingkasan.number}:I${rRingkasan.number}`);
+    rRingkasan.getCell(1).font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+    rRingkasan.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
+    rRingkasan.height = 18;
 
     // 3. Tanda Tangan Paling Bawah (Kepala SPPG & Pengawas Keuangan/Gizi)
     applyLembarPengesahan(sheet, {
@@ -1228,7 +1114,7 @@ export async function downloadBukuTandaTerimaBonusHarianExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(getActiveKopConfig(unitSppg)));
         if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
                 base64: kopLogos.kiri.rawBase64,
@@ -1271,9 +1157,9 @@ export async function downloadBukuTandaTerimaBonusHarianExcel({
     const sheetNameStart = formatDateToSheetName(startStr);
     const sheetNameEnd = formatDateToSheetName(endStr);
 
-    const filename = isSingleDay
-        ? `Tanda_Terima_Bonus_Harian_${sheetNameStart}.xlsx`
-        : `Buku_Tanda_Terima_Bonus_Harian_${sheetNameStart}_sd_${sheetNameEnd}.xlsx`;
+    const filename = (isSingleDay || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Bonus Petugas Harian ${sheetNameStart}.xlsx`
+        : `Rekap Kehadiran & Bonus Petugas Harian ${sheetNameStart} s.d. ${sheetNameEnd}.xlsx`;
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -1340,18 +1226,13 @@ function buildRekapSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
-    const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FF064E3B' } },
-        bottom: { style: 'thin', color: { argb: 'FF064E3B' } },
-        left: { style: 'thin', color: { argb: 'FF064E3B' } },
-        right: { style: 'thin', color: { argb: 'FF064E3B' } },
-    };
+    const headerBorder = borderThin;
 
     const finalDateList = (dateList && dateList.length > 0)
         ? dateList
@@ -1398,7 +1279,7 @@ function buildRekapSheet(workbook, {
         { key: 'jabatan', width: 23 },    // C: Jabatan / Divisi
     ];
 
-    const dayColWidth = actualDays === 1 ? 16 : (actualDays > 20 ? 4.2 : 5.0);
+    const dayColWidth = actualDays === 1 ? 16 : (actualDays > 20 ? 5.6 : 6.4);
     for (let d = 1; d <= actualDays; d++) {
         colDefs.push({ key: `d${d}`, width: dayColWidth });
     }
@@ -1422,11 +1303,17 @@ function buildRekapSheet(workbook, {
     sheet.addRow([]);
     sheet.getRow(5).height = 10;
 
-    const rJudul = sheet.addRow(['REKAPITULASI PRESENSI & ESTIMASI HONORARIUM PETUGAS SPPG']);
+    const rJudul = sheet.addRow(['REKAP KEHADIRAN & GAJI PETUGAS PER PERIODE']);
     sheet.mergeCells(`A${rJudul.number}:${letterTotBGN}${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rJudul.height = 22;
+    rJudul.height = 20;
+
+    const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
+    sheet.mergeCells(`A${rSppg.number}:${letterTotBGN}${rSppg.number}`);
+    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+    rSppg.height = 17;
 
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Operasional Berjalan');
     const rangeText = isHariIni
@@ -1436,15 +1323,15 @@ function buildRekapSheet(workbook, {
             : `Standar Siklus: ${modeLabel} Kerja`);
 
     const rSubJudul = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
+        `${periodeNama} | ${rangeText}`
     ]);
     sheet.mergeCells(`A${rSubJudul.number}:${letterTotBGN}${rSubJudul.number}`);
-    rSubJudul.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    rSubJudul.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSubJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rSubJudul.height = 18;
+    rSubJudul.height = 17;
 
-    sheet.addRow([]);
-    sheet.getRow(8).height = 8;
+    const rGap = sheet.addRow([]);
+    rGap.height = 8;
 
     // 3. Header Tabel (2 Baris: Baris 9 & 10)
     const head1Values = [
@@ -1455,10 +1342,10 @@ function buildRekapSheet(workbook, {
     ];
     for (let d = 2; d <= actualDays; d++) head1Values.push('');
 
-    head1Values.push('Presensi & Kehadiran', '', '', '', '', '');
+    head1Values.push('Kehadiran', '', '', '', '', '');
     head1Values.push('Iuran BPJS TK');
     head1Values.push('Gaji Harian\nBGN');
-    head1Values.push('Total Gaji BGN');
+    head1Values.push('Total Gaji');
 
     const rHead1 = sheet.addRow(head1Values);
     rHead1.height = 26;
@@ -1467,17 +1354,21 @@ function buildRekapSheet(workbook, {
     const head2Values = ['', '', ''];
     finalDateList.forEach((dt, idx) => {
         let label = dt.dayNum ? String(dt.dayNum) : String(idx + 1);
-        if (actualDays === 1 && dt.dateStr) {
-            try {
-                const curD = new Date(dt.dateStr + 'T00:00:00');
-                label = `${curD.getDate()} ${MONTHS_INDO[curD.getMonth()] || ''}`;
-            } catch {
-                label = String(dt.dayNum || '1');
+        if (dt.dateStr) {
+            if (actualDays === 1) {
+                try {
+                    const curD = new Date(dt.dateStr + 'T00:00:00');
+                    label = `${curD.getDate()} ${MONTHS_INDO[curD.getMonth()] || ''}`;
+                } catch {
+                    label = String(dt.dayNum || '1');
+                }
+            } else if (dt.dateStr.length >= 10) {
+                label = `${dt.dateStr.slice(8, 10)}/${dt.dateStr.slice(5, 7)}`;
             }
         }
         head2Values.push(label);
     });
-    head2Values.push('S', 'I', 'TK', 'L', '½', 'Hadir');
+    head2Values.push('S', 'I', 'TK', 'L', '½', 'Total');
     head2Values.push('', '', '');
 
     const rHead2 = sheet.addRow(head2Values);
@@ -1498,19 +1389,15 @@ function buildRekapSheet(workbook, {
 
     [rHead1, rHead2].forEach(r => {
         r.eachCell({ includeEmpty: true }, cell => {
-            cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
+            cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
             cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-            cell.border = headerBorder;
+            cell.border = borderThin;
         });
     });
 
-    for (let c = colDayStart; c <= colHadirIdx; c++) {
-        rHead2.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF047857' } };
-    }
-
     // 4. Baris Data Petugas
-    const dataStartRow = 11;
+    const dataStartRow = h2 + 1;
     petugas.forEach((p, idx) => {
         const rowNum = dataStartRow + idx;
         const isAktif = p.status === 'Aktif';
@@ -1583,36 +1470,29 @@ function buildRekapSheet(workbook, {
         const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
 
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
 
             if (colNumber === 1) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             } else if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true };
+                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
             } else if (colNumber >= colDayStart && colNumber <= colDayEnd) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 const val = cell.value;
-                if (val === 'H') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF065F46' } };
-                else if (val === '½' || val === 'H2') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0D9488' } }; // Teal
-                else if (val === 'L') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF64748B' } }; // Slate
-                else if (val === 'I') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFB45309' } };
-                else if (val === 'S') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF1D4ED8' } };
-                else if (val === 'TK') cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FFBE123C' } };
-                else cell.font = { name: 'Arial', size: 9, color: { argb: 'FF94A3B8' } };
+                cell.font = { name: 'Arial', size: 9, bold: val === 'H' || val === '½' || val === 'H2', color: { argb: 'FF0F172A' } };
             } else if (colNumber >= colSIdx && colNumber <= colHadirIdx) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 if (colNumber === colHadirIdx) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
+                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             } else if (colNumber >= colBPJSIdx && colNumber <= colTotBGNIdx) {
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
                 cell.numFmt = '"Rp "#,##0';
                 if (colNumber === colTotBGNIdx) {
-                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDF4' } };
+                    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
                 }
             }
         });
@@ -1656,9 +1536,9 @@ function buildRekapSheet(workbook, {
     };
 
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9, bold: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
-        cell.border = totalBorder;
+        cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
 
         if (colNumber === 1) {
@@ -1673,8 +1553,7 @@ function buildRekapSheet(workbook, {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
             }
             if (colNumber === colTotBGNIdx) {
-                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF065F46' } };
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
             }
         }
     });
@@ -1715,25 +1594,15 @@ function buildRingkasanDivisiSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
-    const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FF064E3B' } },
-        bottom: { style: 'thin', color: { argb: 'FF064E3B' } },
-        left: { style: 'thin', color: { argb: 'FF064E3B' } },
-        right: { style: 'thin', color: { argb: 'FF064E3B' } },
-    };
+    const headerBorder = borderThin;
 
-    const totalBorder = {
-        top: { style: 'thin', color: { argb: 'FF065F46' } },
-        bottom: { style: 'double', color: { argb: 'FF065F46' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
+    const totalBorder = borderThin;
 
     const maxColsS2 = 9;
     sheet2.columns = [
@@ -1963,25 +1832,15 @@ function buildDetailHarianSheet(workbook, {
     });
 
     const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
     };
 
-    const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FF064E3B' } },
-        bottom: { style: 'thin', color: { argb: 'FF064E3B' } },
-        left: { style: 'thin', color: { argb: 'FF064E3B' } },
-        right: { style: 'thin', color: { argb: 'FF064E3B' } },
-    };
+    const headerBorder = borderThin;
 
-    const totalBorder = {
-        top: { style: 'thin', color: { argb: 'FF065F46' } },
-        bottom: { style: 'double', color: { argb: 'FF065F46' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-    };
+    const totalBorder = borderThin;
 
     const maxColsS3 = 12;
     sheet3.columns = [
@@ -2263,7 +2122,7 @@ export async function downloadRekapAbsenGajiExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(getActiveKopConfig(unitSppg)));
         if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
                 base64: kopLogos.kiri.rawBase64,
@@ -2306,48 +2165,14 @@ export async function downloadRekapAbsenGajiExcel({
         user,
     });
 
-    // =========================================================
-    // SHEET 2: Ringkasan per Divisi (Executive Summary)
-    // =========================================================
-    buildRingkasanDivisiSheet(workbook, {
-        petugas,
-        presensiMap: finalPresensiMap,
-        dateList,
-        startDate,
-        endDate,
-        unitSppg,
-        periode,
-        logoBgnId,
-        logoYayasanId,
-        modeLabel,
-        user,
-    });
-
-    // =========================================================
-    // SHEET 3: Rincian Detail Harian (Granular Log Per Hari)
-    // =========================================================
-    buildDetailHarianSheet(workbook, {
-        petugas,
-        presensiMap: finalPresensiMap,
-        presensiDetailsMap,
-        dateList,
-        startDate,
-        endDate,
-        unitSppg,
-        periode,
-        logoBgnId,
-        logoYayasanId,
-        modeLabel,
-        user,
-    });
-
-    // Export & Download
+    // Export & Download (1 sheet polos sesuai PDF Rekap Periode)
     const actualStartStr = startDate || (dateList && dateList[0]?.dateStr) || 'tanggal';
     const actualEndStr = endDate || (dateList && dateList[dateList.length - 1]?.dateStr) || actualStartStr;
-    const cycleSuffix = isSingleDay
-        ? `Hari_Ini_${actualStartStr}`
-        : (isBulanan ? 'Bulanan_28_Hari' : (Number(modeHariKerja) === 14 ? 'Periodik_14_Hari' : `Rentang_${actualStartStr}_sd_${actualEndStr}`));
-    const filename = `Rekap_Presensi_dan_Gaji_Petugas_SPPG_${cycleSuffix}.xlsx`;
+    const sheetNameStart = formatDateToSheetName(actualStartStr);
+    const sheetNameEnd = formatDateToSheetName(actualEndStr);
+    const filename = (isSingleDay || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Gaji Petugas Periode ${sheetNameStart}.xlsx`
+        : `Rekap Kehadiran & Gaji Petugas Periode ${sheetNameStart} s.d. ${sheetNameEnd}.xlsx`;
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
@@ -2883,7 +2708,7 @@ export async function downloadRekapBonusExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(getActiveKopConfig(unitSppg)));
         if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
         }
@@ -2898,197 +2723,204 @@ export async function downloadRekapBonusExcel({
         pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
     });
 
-    const maxCols = 10;
-    sheet.columns = [
-        { width: 6 },   // 1: No
-        { width: 28 },  // 2: Nama Petugas
-        { width: 22 },  // 3: Jabatan / Divisi
-        { width: 18 },  // 4: Bonus Harian (Rp)
-        { width: 12 },  // 5: Hadir Penuh (H)
-        { width: 12 },  // 6: Hadir ½ Hari
-        { width: 16 },  // 7: Total Mandays
-        { width: 22 },  // 8: Total Hak Bonus (Rp)
-        { width: 20 },  // 9: Rekening BNI
-        { width: 16 },  // 10: Status
+    const finalDateList = (dateList && dateList.length > 0)
+        ? dateList
+        : generateDefaultDateList(startDate, 14);
+    const actualDays = finalDateList.length;
+
+    const borderThin = {
+        top: { style: 'thin', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } },
+        left: { style: 'thin', color: { argb: 'FF000000' } },
+        right: { style: 'thin', color: { argb: 'FF000000' } },
+    };
+
+    const colDayStart = 4;
+    const colDayEnd = 3 + actualDays;
+    const colHIdx = colDayEnd + 1;
+    const colH2Idx = colDayEnd + 2;
+    const colIIdx = colDayEnd + 3;
+    const colSIdx = colDayEnd + 4;
+    const colTKIdx = colDayEnd + 5;
+    const colTotalIdx = colDayEnd + 6;
+    const colTotBonusIdx = colDayEnd + 7;
+    const maxCols = colTotBonusIdx;
+
+    const letterDayStart = colToLetter(colDayStart);
+    const letterDayEnd = colToLetter(colDayEnd);
+    const letterH = colToLetter(colHIdx);
+    const letterTotal = colToLetter(colTotalIdx);
+    const letterTotBonus = colToLetter(colTotBonusIdx);
+
+    const colDefs = [
+        { width: 5 },   // No
+        { width: 27 },  // Nama Petugas
+        { width: 23 },  // Jabatan
     ];
+    const dayColWidth = actualDays === 1 ? 16 : (actualDays > 20 ? 5.6 : 6.4);
+    for (let d = 0; d < actualDays; d++) {
+        colDefs.push({ width: dayColWidth });
+    }
+    colDefs.push({ width: 5.5 }, { width: 5.5 }, { width: 5.5 }, { width: 5.5 }, { width: 5.5 }, { width: 7.5 }, { width: 20 });
+    sheet.columns = colDefs;
 
     applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg);
 
     sheet.addRow([]);
     sheet.getRow(5).height = 10;
 
-    const rJudul = sheet.addRow(['REKAPITULASI HAK BONUS HARIAN PETUGAS SPPG']);
-    sheet.mergeCells(`A${rJudul.number}:J${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
+    const rJudul = sheet.addRow(['REKAP KEHADIRAN & BONUS PETUGAS PER PERIODE']);
+    sheet.mergeCells(`A${rJudul.number}:${letterTotBonus}${rJudul.number}`);
+    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF000000' } };
     rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rJudul.height = 22;
+    rJudul.height = 20;
+
+    const rSppg = sheet.addRow([(unitSppg?.nama || 'SPPG').toUpperCase()]);
+    sheet.mergeCells(`A${rSppg.number}:${letterTotBonus}${rSppg.number}`);
+    rSppg.getCell(1).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    rSppg.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
+    rSppg.height = 17;
 
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Operasional Berjalan');
     const rangeText = (startDate && endDate)
         ? `Rentang: ${formatTanggalIndo(startDate)} s.d. ${formatTanggalIndo(endDate)}`
         : `Standar: ${modeLabel}`;
 
-    const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
-    ]);
-    sheet.mergeCells(`A${rSub.number}:J${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
+    const rSub = sheet.addRow([`${periodeNama} | ${rangeText}`]);
+    sheet.mergeCells(`A${rSub.number}:${letterTotBonus}${rSub.number}`);
+    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF000000' } };
     rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rSub.height = 18;
+    rSub.height = 17;
 
-    sheet.addRow([]);
-    sheet.getRow(8).height = 8;
+    const rGap = sheet.addRow([]);
+    rGap.height = 8;
 
-    const rHeader = sheet.addRow([
-        'No',
-        'Nama Petugas',
-        'Divisi / Jabatan',
-        'Bonus Harian (Rp)',
-        'Hadir (H)',
-        '½ Hari',
-        'Total Mandays',
-        'Total Hak Bonus (Rp)',
-        'Nomor Rekening',
-        'Status'
-    ]);
-    rHeader.height = 24;
+    const head1Values = ['No', 'Nama Petugas', 'Jabatan', 'Tanggal'];
+    for (let d = 2; d <= actualDays; d++) head1Values.push('');
+    head1Values.push('Kehadiran', '', '', '', '', '', 'Total Bonus');
+    const rHead1 = sheet.addRow(head1Values);
+    rHead1.height = 24;
 
-    const headerBorder = {
-        top: { style: 'medium', color: { argb: 'FF047857' } },
-        bottom: { style: 'medium', color: { argb: 'FF047857' } },
-        left: { style: 'thin', color: { argb: 'FF065F46' } },
-        right: { style: 'thin', color: { argb: 'FF065F46' } },
-    };
+    const head2Values = ['', '', ''];
+    finalDateList.forEach((dt, idx) => {
+        let label = dt.dayNum ? String(dt.dayNum) : String(idx + 1);
+        if (dt.dateStr && dt.dateStr.length >= 10) {
+            label = `${dt.dateStr.slice(8, 10)}/${dt.dateStr.slice(5, 7)}`;
+        }
+        head2Values.push(label);
+    });
+    head2Values.push('H', '½', 'I', 'S', 'TK', 'Total', '');
+    const rHead2 = sheet.addRow(head2Values);
+    rHead2.height = 22;
 
-    rHeader.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.border = headerBorder;
+    const h1 = rHead1.number;
+    const h2 = rHead2.number;
+    sheet.mergeCells(`A${h1}:A${h2}`);
+    sheet.mergeCells(`B${h1}:B${h2}`);
+    sheet.mergeCells(`C${h1}:C${h2}`);
+    sheet.mergeCells(`${letterDayStart}${h1}:${letterDayEnd}${h1}`);
+    sheet.mergeCells(`${letterH}${h1}:${letterTotal}${h1}`);
+    sheet.mergeCells(`${letterTotBonus}${h1}:${letterTotBonus}${h2}`);
+
+    [rHead1, rHead2].forEach(r => {
+        r.eachCell({ includeEmpty: true }, cell => {
+            cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+            cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            cell.border = borderThin;
+        });
     });
 
-    const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    };
-
-    let startDataRow = 10;
-    let totalPenerima = 0;
     let sumMandays = 0;
     let sumBonus = 0;
 
     petugas.forEach((p, idx) => {
-        const rowNum = startDataRow + idx;
-        const isAktif = p.status === 'Aktif';
         const pAtt = presensiMap[p.id] || {};
+        const rateBonus = Number(p.bonus_harian_mitra) || 0;
+        let cH = 0, cH2 = 0, cI = 0, cS = 0, cTK = 0, effTotalBonus = 0;
 
-        let effHadirPenuh = 0;
-        let effHadirSetengah = 0;
-        let effTotalBonus = 0;
-        const rateBonus = parseInt(p.bonus_harian_mitra) || 0;
-
-        dateList.forEach(dt => {
+        const dayMarks = finalDateList.map(dt => {
             const st = pAtt[dt.dateStr] || pAtt[dt.label] || '';
             const snap = presensiDetailsMap?.[p.id]?.[dt.dateStr];
             const dailyBonus = (snap && snap.bonus_harian_mitra !== undefined && snap.bonus_harian_mitra !== null)
                 ? Number(snap.bonus_harian_mitra)
                 : rateBonus;
 
-            if (st === 'H') {
-                effHadirPenuh++;
-                effTotalBonus += dailyBonus * 1.0;
-            } else if (st === 'H2' || st === '½') {
-                effHadirSetengah++;
-                effTotalBonus += dailyBonus * 0.5;
-            }
+            if (st === 'H') { cH++; effTotalBonus += dailyBonus; return 'H'; }
+            if (st === 'H2' || st === '½') { cH2++; effTotalBonus += dailyBonus * 0.5; return '½'; }
+            if (st === 'I') { cI++; return 'I'; }
+            if (st === 'S') { cS++; return 'S'; }
+            if (st === 'TK') { cTK++; return 'TK'; }
+            if (st === 'L') { return 'L'; }
+            return '-';
         });
 
-        const effMandays = effHadirPenuh + (effHadirSetengah * 0.5);
-        const totalBonus = effTotalBonus > 0 ? effTotalBonus : (effMandays * rateBonus);
-
-        if (isAktif || effMandays > 0) {
-            totalPenerima++;
-            sumMandays += effMandays;
-            sumBonus += totalBonus;
-        }
+        const effMandays = cH + (cH2 * 0.5);
+        const totalBonus = Math.round(effTotalBonus);
+        sumMandays += effMandays;
+        sumBonus += totalBonus;
 
         const row = sheet.addRow([
             idx + 1,
             p.nama || '-',
             formatJabatanStandard(p.jabatan),
-            rateBonus,
-            effHadirPenuh,
-            effHadirSetengah,
+            ...dayMarks,
+            cH,
+            cH2,
+            cI,
+            cS,
+            cTK,
             effMandays,
             totalBonus,
-            p.nomor_rekening ? `${p.jenis_bank || 'BNI'} - ${p.nomor_rekening}` : '-',
-            p.status || 'Aktif',
         ]);
         row.height = 20;
 
-        const isEven = idx % 2 === 1;
-        const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
-
         row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+            cell.font = { name: 'Arial', size: 9, color: { argb: 'FF0F172A' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
             cell.border = borderThin;
             cell.alignment = { vertical: 'middle' };
 
-            if (colNumber === 1 || colNumber === 10) {
+            if (colNumber === 1 || (colNumber >= colDayStart && colNumber <= colTotalIdx)) {
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            } else if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true };
-            } else if (colNumber === 4 || colNumber === 8) {
-                cell.numFmt = '#,##0';
+            }
+            if (colNumber === 2 || colNumber === colTotalIdx) {
+                cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
+            }
+            if (colNumber === colTotBonusIdx) {
+                cell.numFmt = '"Rp "#,##0';
                 cell.alignment = { horizontal: 'right', vertical: 'middle' };
-            } else if (colNumber >= 5 && colNumber <= 7) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                if (colNumber === 7) {
-                    cell.font = { name: 'Arial', size: 9, bold: true };
-                }
+                cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
             }
         });
     });
 
-    // Baris Grand Total
-    const rTot = sheet.addRow([
-        '',
-        `TOTAL (${petugas.length} Petugas)`,
-        '',
-        '',
-        '',
-        '',
-        sumMandays,
-        sumBonus,
-        '',
-        ''
-    ]);
+    const totalRowVals = Array(maxCols).fill('');
+    totalRowVals[0] = 'TOTAL KESELURUHAN';
+    totalRowVals[colTotalIdx - 1] = sumMandays;
+    totalRowVals[colTotBonusIdx - 1] = sumBonus;
+    const rTot = sheet.addRow(totalRowVals);
+    sheet.mergeCells(`A${rTot.number}:${colToLetter(colTotalIdx - 1)}${rTot.number}`);
     rTot.height = 22;
     rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF065F46' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
-        cell.border = {
-            top: { style: 'medium', color: { argb: 'FF059669' } },
-            bottom: { style: 'medium', color: { argb: 'FF059669' } },
-            left: { style: 'thin', color: { argb: 'FF6EE7B7' } },
-            right: { style: 'thin', color: { argb: 'FF6EE7B7' } },
-        };
+        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        cell.border = borderThin;
         cell.alignment = { vertical: 'middle' };
-        if (colNumber === 7) {
+        if (colNumber === 1) {
+            cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        } else if (colNumber === colTotalIdx) {
             cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        } else if (colNumber === 8) {
-            cell.numFmt = '#,##0';
+        } else if (colNumber === colTotBonusIdx) {
+            cell.numFmt = '"Rp "#,##0';
             cell.alignment = { horizontal: 'right', vertical: 'middle' };
         }
     });
 
     applyLembarPengesahan(sheet, {
-        maxCols: maxCols,
+        maxCols,
         leftStartCol: 2,
-        leftEndCol: 4,
+        leftEndCol: Math.min(5, colDayEnd),
         rightColsWidth: 4,
         unitSppg,
         petugas,
@@ -3096,44 +2928,13 @@ export async function downloadRekapBonusExcel({
         tanggal: endDate || startDate || new Date(),
     });
 
-    // =========================================================
-    // SHEET 2: Ringkasan per Divisi (Executive Summary Bonus)
-    // =========================================================
-    buildRingkasanDivisiBonusSheet(workbook, {
-        petugas,
-        presensiMap,
-        presensiDetailsMap,
-        dateList,
-        startDate,
-        unitSppg,
-        periode,
-        logoBgnId,
-        logoYayasanId,
-        modeLabel,
-        user,
-    });
-
-    // =========================================================
-    // SHEET 3: Rincian Detail Harian (Granular Log Bonus Per Hari)
-    // =========================================================
-    buildDetailHarianBonusSheet(workbook, {
-        petugas,
-        presensiMap,
-        presensiDetailsMap,
-        dateList,
-        startDate,
-        endDate,
-        unitSppg,
-        periode,
-        logoBgnId,
-        logoYayasanId,
-        modeLabel,
-        user,
-    });
-
-    const actualStartStr = startDate || (dateList && dateList[0]?.dateStr) || 'tanggal';
-    const actualEndStr = endDate || (dateList && dateList[dateList.length - 1]?.dateStr) || actualStartStr;
-    const filename = `Rekap_Bonus_Petugas_SPPG_${actualStartStr}_sd_${actualEndStr}.xlsx`;
+    const actualStartStr = startDate || (finalDateList[0]?.dateStr) || 'tanggal';
+    const actualEndStr = endDate || (finalDateList[finalDateList.length - 1]?.dateStr) || actualStartStr;
+    const sheetNameStart = formatDateToSheetName(actualStartStr);
+    const sheetNameEnd = formatDateToSheetName(actualEndStr);
+    const filename = (actualDays === 1 || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Bonus Petugas Periode ${sheetNameStart}.xlsx`
+        : `Rekap Kehadiran & Bonus Petugas Periode ${sheetNameStart} s.d. ${sheetNameEnd}.xlsx`;
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -3217,6 +3018,7 @@ export async function downloadSlipGajiPdf({
     unitSppg = null,
     periode = null,
     user = null,
+    allPetugas = null,
 }) {
     if (!petugas || petugas.length === 0) {
         throw new Error('Tidak ada data petugas untuk dicetak slip gaji.');
@@ -3226,17 +3028,29 @@ export async function downloadSlipGajiPdf({
     if (!confirmed) return false;
 
     const kopConfig = getActiveKopConfig(unitSppg);
-    const kopLogos = await resolveKopLogosForExport(kopConfig, "Slip Gaji / Bonus Petugas PDF");
-    const penandatangan = getPenandatanganSppg(petugas, user);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Slip Gaji Petugas PDF"));
+    const signerSource = (allPetugas && allPetugas.length > 0) ? allPetugas : petugas;
+    const penandatangan = getPenandatanganSppg(signerSource, user);
 
     const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
+        compress: true,
     });
 
     const activeList = petugas.filter(p => p.status === 'Aktif');
     const targetList = activeList.length > 0 ? activeList : petugas;
+
+    const pengawasKeuPetugas = (signerSource || []).find(pt => {
+        const j = (pt.jabatan || '').toLowerCase();
+        return j === 'pengawas keuangan' || j.includes('pengawas keuangan');
+    });
+    const namaPengawas = pengawasKeuPetugas?.nama || penandatangan?.pengawas?.nama || '';
+    const tglCetak = formatTanggalIndo(new Date());
+    const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || 'SPPG';
+
+    const formatRpCompact = (val) => `Rp${Math.round(Number(val) || 0).toLocaleString('id-ID')}`;
 
     targetList.forEach((p, idx) => {
         if (idx > 0) {
@@ -3254,6 +3068,7 @@ export async function downloadSlipGajiPdf({
         let totalGaji = 0;
 
         const defaultRate = Number(p.gaji_harian_bgn) || 0;
+        const rateBreakdownMap = new Map();
 
         dateList.forEach(dt => {
             const st = personAtt[dt.dateStr] || '';
@@ -3265,9 +3080,11 @@ export async function downloadSlipGajiPdf({
             if (st === 'H') {
                 hadir++;
                 totalGaji += dailyGaji * 1.0;
+                rateBreakdownMap.set(dailyGaji, (rateBreakdownMap.get(dailyGaji) || 0) + 1.0);
             } else if (st === 'H2' || st === '½') {
                 setengahHari++;
                 totalGaji += dailyGaji * 0.5;
+                rateBreakdownMap.set(dailyGaji, (rateBreakdownMap.get(dailyGaji) || 0) + 0.5);
             } else if (st === 'L') {
                 libur++;
             } else if (st === 'I') {
@@ -3279,305 +3096,679 @@ export async function downloadSlipGajiPdf({
             }
         });
 
+        const rateEntries = Array.from(rateBreakdownMap.entries()).sort((a, b) => a[0] - b[0]);
+        const hasMixedRates = rateEntries.length > 1;
+
         const mandays = hadir + (setengahHari * 0.5);
+        const honorMandays = Math.round(totalGaji);
         const bpjsTk = Number(p.iuran_bpjs_tk) || 16800;
-        const totalDiterima = Math.round(totalGaji);
+        const jumlahKotor = honorMandays;
+        const jumlahPotongan = 0;
+        const penghasilanBersih = Math.max(0, jumlahKotor - jumlahPotongan);
 
-        // 1. Box Container Kartu Slip (1 Halaman Penuh A4: 210 x 297mm)
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(203, 213, 225); // slate-300
-        doc.setLineWidth(0.4);
-        doc.roundedRect(12, 12, 186, 273, 2.5, 2.5, 'FD');
+        const rangeText = (startDate && endDate && startDate !== endDate)
+            ? `Periode ${formatTanggalIndo(startDate)} s.d. ${formatTanggalIndo(endDate)}`
+            : `Tanggal ${formatTanggalIndo(startDate || endDate)}`;
 
-        // 2. Kop Surat SPPG (cek Pribadi -> Publik)
+        // 0. Kop Surat SPPG (Logo Kiri & Kanan + Instansi + Alamat + Garis Pembatas)
         try {
-            if (kopLogos.kiri?.dataUrl) {
-                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 15, 15.5, 19, 19);
+            if (kopLogos?.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 16, 11, 17, 17, 'kop_kiri', 'FAST');
             }
         } catch (e) {}
 
         try {
-            if (kopLogos.kanan?.dataUrl) {
-                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 178, 17, 16, 16);
+            if (kopLogos?.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 177, 11, 17, 17, 'kop_kanan', 'FAST');
             }
         } catch (e) {}
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10.5);
         doc.setTextColor(15, 23, 42);
-        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 21, { align: 'center' });
+        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 15, { align: 'center' });
 
-        doc.setFontSize(9);
-        doc.setTextColor(30, 41, 59);
-        if (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan) {
-            doc.text((kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase(), 105, 25.5, { align: 'center' });
+        const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
+        if (instansi2) {
+            doc.setFontSize(9);
+            doc.setTextColor(30, 41, 59);
+            doc.text(instansi2, 105, 19.5, { align: 'center' });
         }
+
+        const alamatKop = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
+        if (alamatKop) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7);
+            doc.setTextColor(71, 85, 105);
+            doc.text(alamatKop, 105, 23.5, { align: 'center' });
+        }
+
+        const emailKop = kopConfig?.email || unitSppg?.email || '';
+        if (emailKop) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(7);
+            doc.setTextColor(100, 116, 139);
+            doc.text(`E-mail: ${emailKop}`, 105, 27, { align: 'center' });
+        }
+
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.5);
+        doc.line(16, 30, 194, 30);
+        doc.setLineWidth(0.2);
+        doc.line(16, 30.7, 194, 30.7);
+
+        // 1. Judul Minimalis (Sesuai Referensi)
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text('SLIP GAJI PETUGAS', 105, 39, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 105, 44.5, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(rangeText, 105, 50, { align: 'center' });
+
+        // 2. Box Identitas 2 Kolom
+        const metaTop = 56;
+        const metaHeight = 22;
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.3);
+        doc.rect(16, metaTop, 178, metaHeight);
+
+        doc.setFontSize(8.5);
+        // Kolom Kiri
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+        doc.text('Nama', 20, metaTop + 6);
+        doc.text(':', 44, metaTop + 6);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nama || '-', 47, metaTop + 6);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7);
         doc.setTextColor(71, 85, 105);
-        if (kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap) {
-            doc.text(kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '', 105, 29.5, { align: 'center' });
+        doc.text('NIK', 20, metaTop + 12);
+        doc.text(':', 44, metaTop + 12);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nik || '-', 47, metaTop + 12);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('Jabatan', 20, metaTop + 18);
+        doc.text(':', 44, metaTop + 18);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.jabatan || '-', 47, metaTop + 18);
+
+        // Kolom Kanan
+        doc.setTextColor(71, 85, 105);
+        doc.text('Bank', 118, metaTop + 6);
+        doc.text(':', 142, metaTop + 6);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.jenis_bank || p.nama_bank || '-', 145, metaTop + 6);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('No Rekening', 118, metaTop + 12);
+        doc.text(':', 142, metaTop + 12);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nomor_rekening || '-', 145, metaTop + 12);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('Mandays', 118, metaTop + 18);
+        doc.text(':', 142, metaTop + 18);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${mandays} Hari (H:${hadir}, 1/2:${setengahHari}, I:${izin}, S:${sakit}, TK:${tk})`, 145, metaTop + 18);
+
+        let curY = metaTop + metaHeight + 7;
+
+        // Helper Bar Tabel Bersih (Sesuai Referensi)
+        const drawSectionHeader = (title) => {
+            doc.setFillColor(226, 232, 240);
+            doc.rect(16, curY, 178, 7, 'F');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(title, 19, curY + 4.8);
+            curY += 7;
+        };
+
+        const drawItemRow = (label, valueStr, isBold = false) => {
+            doc.setDrawColor(226, 232, 240);
+            doc.setLineWidth(0.2);
+            doc.line(16, curY + 7, 194, curY + 7);
+            doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+            doc.setFontSize(8.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(label, 19, curY + 4.8);
+            doc.text(valueStr, 191, curY + 4.8, { align: 'right' });
+            curY += 7;
+        };
+
+        // 3. A. PENGHASILAN
+        drawSectionHeader('A. PENGHASILAN');
+        let itemNo = 1;
+        if (rateEntries.length > 1) {
+            rateEntries.forEach(([rateVal, mdVal]) => {
+                drawItemRow(
+                    `${itemNo}. Honorarium Harian BGN (${mdVal} Mandays x ${formatRpCompact(rateVal)})*`,
+                    formatRpCompact(Math.round(mdVal * rateVal))
+                );
+                itemNo++;
+            });
+        } else {
+            const singleRate = rateEntries.length === 1 ? rateEntries[0][0] : defaultRate;
+            drawItemRow(`${itemNo}. Honorarium Harian BGN (${mandays} Mandays x ${formatRpCompact(singleRate)})`, formatRpCompact(honorMandays));
+            itemNo++;
         }
+        drawItemRow(`${itemNo}. Iuran BPJS Ketenagakerjaan`, `${formatRpCompact(bpjsTk)} (Sudah Dibayarkan)`);
+        drawItemRow('Jumlah Kotor', formatRpCompact(jumlahKotor), true);
 
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(100, 116, 139);
-        const pdfEmail = kopConfig?.email || unitSppg?.email || '';
-        if (pdfEmail) {
-            doc.text(`E-mail: ${pdfEmail}`, 105, 33.5, { align: 'center' });
-        }
+        curY += 5;
 
-        // Garis Pembatas Kop
-        doc.setDrawColor(15, 23, 42);
-        doc.setLineWidth(0.4);
-        doc.line(16, 36.5, 194, 36.5);
-        doc.setLineWidth(0.15);
-        doc.line(16, 37.3, 194, 37.3);
+        // 4. B. POTONGAN
+        drawSectionHeader('B. POTONGAN');
+        drawItemRow('1. Potongan Lainnya', formatRpCompact(0));
+        drawItemRow('Jumlah Potongan', formatRpCompact(jumlahPotongan), true);
 
-        // 3. Title Banner
-        doc.setFillColor(6, 95, 70); // emerald-800
-        doc.rect(16, 40, 178, 8.5, 'F');
+        curY += 6;
+
+        // 5. C. PENGHASILAN BERSIH (Dark Slate Bar)
+        doc.setFillColor(30, 41, 59);
+        doc.rect(16, curY, 178, 8, 'F');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(255, 255, 255);
-        doc.text('SLIP PEMBAYARAN HONORARIUM / GAJI PETUGAS SPPG', 105, 45.5, { align: 'center' });
+        doc.text('C. PENGHASILAN BERSIH', 19, curY + 5.4);
+        doc.text(formatRpCompact(penghasilanBersih), 191, curY + 5.4, { align: 'right' });
 
-        // 4. Identitas & Periode Metadata Box
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.25);
-        doc.roundedRect(16, 51, 178, 28, 2, 2, 'FD');
+        curY += hasMixedRates ? 12 : 15;
 
-        const periodeNama = periode?.nama || (dateList.length <= 14 ? 'Periodik (14 Hari Kerja)' : 'Bulanan (28 Hari Kerja)');
-        const rangeText = `${formatTanggalIndo(startDate)} s.d. ${formatTanggalIndo(endDate)}`;
-        const rekStr = p.nomor_rekening ? `${p.nama_bank || 'BNI'} ${p.nomor_rekening}` : '- (Pembayaran Tunai)';
+        if (hasMixedRates) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(7.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text('* Tarif harian bervariasi sesuai riwayat penyesuaian tarif per tanggal kehadiran.', 16, curY - 4);
+        }
 
-        // Left Col
+        // 6. Kalimat Penutup
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text('Nama Petugas', 20, 57);
-        doc.text(':', 48, 57);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(p.nama || '-', 51, 57);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('NIK', 20, 63.5);
-        doc.text(':', 48, 63.5);
+        doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
-        doc.text(p.nik || '-', 51, 63.5);
+        doc.text('Demikian keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.', 16, curY);
 
-        doc.setTextColor(100, 116, 139);
-        doc.text('Jabatan / Divisi', 20, 70);
-        doc.text(':', 48, 70);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(4, 120, 87);
-        doc.text(p.jabatan || '-', 51, 70);
+        curY += 16;
 
+        // 7. Tanda Tangan Tunggal (Hanya Pengawas Keuangan di Kanan Bawah)
+        const sigX = 162;
         doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Unit Kerja', 20, 75.5);
-        doc.text(':', 48, 75.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text(unitSppg?.nama || 'SPPG', 51, 75.5);
-
-        // Right Col
-        doc.setTextColor(100, 116, 139);
-        doc.text('Periode Kerja', 110, 57);
-        doc.text(':', 136, 57);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(periodeNama, 139, 57);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Rentang Tanggal', 110, 63.5);
-        doc.text(':', 136, 63.5);
+        doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
-        doc.text(rangeText, 139, 63.5);
+        doc.text(`${kotaStr}, ${tglCetak}`, sigX, curY, { align: 'center' });
+        doc.text('Pengawas Keuangan,', sigX, curY + 5, { align: 'center' });
 
-        doc.setTextColor(100, 116, 139);
-        doc.text('Rekening Bank', 110, 70);
-        doc.text(':', 136, 70);
-        doc.setTextColor(30, 41, 59);
-        doc.text(rekStr, 139, 70);
-
-        doc.setTextColor(100, 116, 139);
-        doc.text('Status Kerja', 110, 75.5);
-        doc.text(':', 136, 75.5);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(4, 120, 87);
-        doc.text(p.status || 'Aktif', 139, 75.5);
-
-        // 5. Rekap Presensi Box (Vertikal Rata & Rapi)
-        doc.setFillColor(241, 245, 249);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(16, 81.5, 178, 18, 2, 2, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7);
-        doc.setTextColor(51, 65, 85);
-        doc.text('REKAPITULASI KEHADIRAN (LOG MANDAYS KERJA):', 20, 86.5);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text(`Hadir Penuh (H): ${hadir} Hari    |    Hadir ½ Hari (H2): ${setengahHari} Hari    |    Libur (L): ${libur} Hari`, 20, 91.5);
-        doc.text(`Izin (I): ${izin} Hari    |    Sakit (S): ${sakit} Hari    |    Tanpa Keterangan (TK): ${tk} Hari`, 20, 96.0);
-
-        // Right Badge Total Mandays (Vertikal Ditengah Sempurna)
-        doc.setFillColor(209, 250, 229);
-        doc.setDrawColor(5, 150, 105);
-        doc.roundedRect(138, 85, 52, 11, 2, 2, 'FD');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        doc.setTextColor(6, 95, 70);
-        doc.text(`Total: ${mandays} Mandays`, 164, 90.5, { align: 'center', baseline: 'middle' });
-
-        // 6. Rincian Tabel Perhitungan Gaji & Potongan
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(203, 213, 225);
-        doc.setLineWidth(0.3);
-        doc.roundedRect(16, 103, 178, 36, 2, 2, 'FD');
-
-        // Table Header
-        doc.setFillColor(226, 232, 240);
-        doc.rect(16, 103, 178, 8, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text('NO', 20, 108.5);
-        doc.text('KOMPONEN HONORARIUM / HAK KERJA', 32, 108.5);
-        doc.text('VOLUME', 115, 108.5, { align: 'center' });
-        doc.text('TARIF HARIAN', 145, 108.5, { align: 'center' });
-        doc.text('JUMLAH (RP)', 188, 108.5, { align: 'right' });
-
-        // Row 1: Honor Mandays
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
         doc.setTextColor(15, 23, 42);
-        doc.text('1.', 20, 116.5);
-        doc.text('Honorarium Mandays Kerja Petugas SPPG (BGN)', 32, 116.5);
-        doc.text(`${mandays} Mandays`, 115, 116.5, { align: 'center' });
-        doc.text(formatRupiah(defaultRate), 145, 116.5, { align: 'center' });
-        doc.setFont('helvetica', 'bold');
-        doc.text(formatRupiah(totalGaji), 188, 116.5, { align: 'right' });
+        doc.text(namaPengawas || '( .................................... )', sigX, curY + 26, { align: 'center' });
 
-        // Row 2: BPJS Ketenagakerjaan
-        doc.setDrawColor(226, 232, 240);
-        doc.line(16, 121.5, 194, 121.5);
-        doc.setFont('helvetica', 'normal');
-        doc.text('2.', 20, 128);
-        doc.text('Jaminan Kecelakaan Kerja & Kematian (BPJS TK)', 32, 128);
-        doc.text('1 Bulan', 115, 128, { align: 'center' });
-        doc.text(formatRupiah(bpjsTk), 145, 128, { align: 'center' });
+        // Footer dengan timestamp cetak
+        const tglWaktuCetak = formatTanggalWaktuIndo(new Date());
         doc.setFont('helvetica', 'italic');
-        doc.setTextColor(4, 120, 87);
-        doc.text('*Tercatat Terlindungi', 188, 128, { align: 'right' });
-
-        // Mini info line
-        doc.line(16, 132.5, 194, 132.5);
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(6.8);
-        doc.setTextColor(100, 116, 139);
-        doc.text('* Iuran perlindungan jaminan kecelakaan kerja & jaminan kematian resmi didaftarkan pada BPJS Ketenagakerjaan.', 20, 136.5);
-
-        // 7. Callout Box Total Gaji Bersih Diterima (Rata & Proporsional)
-        doc.setFillColor(236, 253, 245);
-        doc.setDrawColor(5, 150, 105);
-        doc.setLineWidth(0.6);
-        doc.roundedRect(16, 143, 178, 37, 2.5, 2.5, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.setTextColor(6, 95, 70);
-        doc.text('TOTAL HONORARIUM BERSIH DITERIMA', 105, 151.5, { align: 'center' });
-
-        doc.setFontSize(19);
-        doc.setTextColor(6, 78, 59);
-        doc.text(formatRupiah(totalDiterima), 105, 163, { align: 'center' });
-
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(7.5);
-        doc.setTextColor(51, 65, 85);
-        const terbilangStr = `"${terbilang(totalDiterima)}"`;
-        const splitTerbilang = doc.splitTextToSize(terbilangStr, 160);
-        doc.text(splitTerbilang, 105, 173, { align: 'center' });
-
-        // 8. Catatan Resmi (Rata Atas & Bawah Seimbang)
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.25);
-        doc.roundedRect(16, 183.5, 178, 16.5, 1.5, 1.5, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7);
-        doc.setTextColor(71, 85, 105);
-        doc.text('CATATAN PENGELOLA SPPG:', 20, 188.0);
-
-        doc.setFont('helvetica', 'normal');
         doc.setFontSize(6.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text('1. Dokumen slip honorarium ini diterbitkan secara sah oleh Sistem Informasi Pengelolaan SPPG (SIPEGE).', 20, 193.0);
-        doc.text('2. Apabila terdapat kekeliruan perhitungan mandays kehadiran atau nominal pembayaran, harap segera berkoordinasi dengan Pengawas Keuangan.', 20, 197.0);
-
-        // 9. Tanda Tangan Pengesahan (3 Pihak: Yang Menerima, Pengawas Keuangan, Kepala SPPG - Tanpa NIK, Cukup Nama)
-        const kepalaPetugas = (petugas || []).find(pt => {
-            const j = (pt.jabatan || '').toLowerCase();
-            return j === 'kepala sppg' || j.includes('kepala sppg');
-        });
-        const pengawasKeuPetugas = (petugas || []).find(pt => {
-            const j = (pt.jabatan || '').toLowerCase();
-            return j === 'pengawas keuangan' || j.includes('pengawas keuangan');
-        });
-
-        const namaKepala = penandatangan?.kepala?.nama || kepalaPetugas?.nama || '';
-        const ttdKepala = namaKepala ? `( ${namaKepala} )` : '( .................................................... )';
-
-        const namaPengawas = penandatangan?.pengawas?.nama || pengawasKeuPetugas?.nama || '';
-        const ttdPengawasKeu = namaPengawas ? `( ${namaPengawas} )` : '( .................................................... )';
-
-        const now = new Date();
-        const tglCetak = formatTanggalIndo(now);
-        const tglWaktuCetak = formatTanggalWaktuIndo(now);
-        const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
-
-        // Baris Atas Jabatan / Header TTD (Tanggal diatas Mengetahui)
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(51, 65, 85);
-
-        // Baris 1 (Kanan): Tempat & Tanggal Dokumen (Diletakkan diatas Mengetahui)
-        doc.text(`${kotaStr}, ${tglCetak}`, 165, 209, { align: 'center' });
-
-        // Baris 2 (Tengah): Mengetahui (Dibawah tanggal, diatas Pengawas Keuangan)
-        doc.text('Mengetahui,', 105, 215, { align: 'center' });
-
-        // Baris 3: Tiga Pihak Bertandatangan (Sejajar Horisontal)
-        doc.text('Yang Menerima,', 45, 221, { align: 'center' });
-        doc.text('Pengawas Keuangan,', 105, 221, { align: 'center' });
-        doc.text('Kepala SPPG,', 165, 221, { align: 'center' });
-
-        // Baris Nama Terang / TTD (Ruang tanda tangan ideal ~26mm, Hanya Nama tanpa NIK)
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
-        doc.setTextColor(15, 23, 42);
-
-        doc.text(String(`( ${p.nama || '................................'} )`), 45, 247, { align: 'center' });
-        doc.text(String(ttdPengawasKeu), 105, 247, { align: 'center' });
-        doc.text(String(ttdKepala), 165, 247, { align: 'center' });
-
-        // 10. Footer Micro-line
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(6);
         doc.setTextColor(148, 163, 184);
-        doc.text(`Sistem Informasi SPPG (SIPEGE) - Slip dicetak secara elektronik pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 276, { align: 'center' });
+        doc.text(`Sistem Informasi SPPG (SIPEGE) • Dicetak pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 284, { align: 'center' });
     });
 
-    const nowStr = new Date().toISOString().substring(0, 10);
-    const filename = `Slip_Gaji_Petugas_SPPG_${startDate}_sd_${endDate}_${nowStr}.pdf`;
+    const sheetNameStart = formatDateToSheetName(startDate || (dateList && dateList[0]?.dateStr));
+    const sheetNameEnd = formatDateToSheetName(endDate || (dateList && dateList[dateList.length - 1]?.dateStr) || startDate);
+    const filename = sheetNameStart === sheetNameEnd
+        ? `Slip Gaji Petugas ${sheetNameStart}.pdf`
+        : `Slip Gaji Petugas ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
+    doc.save(filename);
+}
+
+/**
+ * Helper internal header Kop Surat PDF (Landscape A4: 297mm lebar)
+ */
+function applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg) {
+    try {
+        if (kopLogos?.kiri?.dataUrl) {
+            doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 14, 10, 16, 16, 'kop_kiri', 'FAST');
+        }
+    } catch (e) {}
+    try {
+        if (kopLogos?.kanan?.dataUrl) {
+            doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 267, 10, 16, 16, 'kop_kanan', 'FAST');
+        }
+    } catch (e) {}
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 148.5, 14, { align: 'center' });
+
+    const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
+    if (instansi2) {
+        doc.setFontSize(9.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(instansi2, 148.5, 18.5, { align: 'center' });
+    }
+
+    const alamat = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
+    if (alamat) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(alamat, 148.5, 22.5, { align: 'center' });
+    }
+
+    const email = kopConfig?.email || unitSppg?.email || '';
+    if (email) {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`E-mail: ${email}`, 148.5, 26, { align: 'center' });
+    }
+
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.5);
+    doc.line(14, 28.5, 283, 28.5);
+    doc.setLineWidth(0.2);
+    doc.line(14, 29.2, 283, 29.2);
+}
+
+/**
+ * Helper tanda tangan 2 pihak di PDF Landscape
+ */
+function applyPdfSignatureLandscape(doc, startY, penandatangan, kopConfig, unitSppg) {
+    let y = startY;
+    if (y > 165) {
+        doc.addPage();
+        y = 20;
+    }
+
+    const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || 'SPPG';
+    const tglCetak = formatTanggalIndo(new Date());
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(30, 41, 59);
+
+    doc.text('Mengetahui,', 58, y + 4, { align: 'center' });
+    doc.text(penandatangan?.kepala?.jabatan || 'Kepala SPPG', 58, y + 8.5, { align: 'center' });
+
+    doc.text(`${kotaStr}, ${tglCetak}`, 235, y, { align: 'center' });
+    doc.text(penandatangan?.pengawas?.jabatan || 'Pengawas Keuangan', 235, y + 8.5, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(penandatangan?.kepala?.ttdText || '( .................................... )', 58, y + 32, { align: 'center' });
+    doc.text(penandatangan?.pengawas?.ttdText || '( .................................... )', 235, y + 32, { align: 'center' });
+}
+
+/**
+ * Export Rekap Harian PDF (Dipisah dengan halaman baru untuk setiap tanggal dalam rentang)
+ */
+export async function downloadRekapHarianPdf({
+    petugas = [],
+    presensiMap = {},
+    presensiDetailsMap = {},
+    kehadiranMap = {},
+    dateList = null,
+    startDate = null,
+    endDate = null,
+    unitSppg = null,
+    periode = null,
+    user = null,
+}) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Harian Petugas PDF");
+    if (!confirmed) return false;
+
+    const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
+    const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Rekap Harian Petugas PDF"));
+    const penandatangan = getPenandatanganSppg(petugas, user);
+
+    const finalDateList = (dateList && dateList.length > 0)
+        ? dateList
+        : generateDefaultDateList(startDate, 1);
+
+    const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+    });
+
+    const dayNameMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Berjalan');
+
+    finalDateList.forEach((dt, pageIdx) => {
+        if (pageIdx > 0) {
+            doc.addPage();
+        }
+
+        applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg);
+
+        let dayName = dt.dayName || '';
+        if (!dayName && dt.dateStr) {
+            try {
+                const curD = new Date(dt.dateStr + 'T00:00:00');
+                dayName = dayNameMap[curD.getDay()] || '';
+            } catch {}
+        }
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text('REKAP KEHADIRAN & GAJI PETUGAS HARIAN', 148.5, 36, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
+
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(
+            `Hari & Tanggal: ${dayName ? dayName + ', ' : ''}${formatTanggalIndo(dt.dateStr)} | ${periodeNama}`,
+            148.5,
+            45.5,
+            { align: 'center' }
+        );
+
+        let countH = 0, countH2 = 0, countI = 0, countS = 0, countTK = 0, countL = 0;
+        let sumGajiBgn = 0, sumBpjsTk = 0, sumTotal = 0;
+
+        const bodyRows = petugas.map((p, idx) => {
+            const st = finalPresensiMap[p.id]?.[dt.dateStr] || '';
+            const snap = presensiDetailsMap?.[p.id]?.[dt.dateStr];
+            const dailyGaji = (snap && snap.gaji_harian_bgn !== undefined && snap.gaji_harian_bgn !== null)
+                ? Number(snap.gaji_harian_bgn)
+                : (Number(p.gaji_harian_bgn) || 0);
+            const bpjsTk = 0;
+
+            let mandays = 0;
+            let statusLabel = 'Belum Diisi';
+            if (st === 'H') { mandays = 1; statusLabel = 'Hadir Penuh'; countH++; }
+            else if (st === 'H2' || st === '½') { mandays = 0.5; statusLabel = 'Hadir 1/2 Hari'; countH2++; }
+            else if (st === 'I') { statusLabel = 'Izin'; countI++; }
+            else if (st === 'S') { statusLabel = 'Sakit'; countS++; }
+            else if (st === 'TK') { statusLabel = 'Alpa / TK'; countTK++; }
+            else if (st === 'L') { statusLabel = 'Libur'; countL++; }
+
+            const hakGaji = Math.round(dailyGaji * mandays);
+            const totalHak = hakGaji + bpjsTk;
+            sumGajiBgn += hakGaji;
+            sumBpjsTk += bpjsTk;
+            sumTotal += totalHak;
+
+            const noRek = p.nomor_rekening ? `${p.jenis_bank || p.nama_bank || 'BNI'} ${p.nomor_rekening}` : '-';
+            const personIdx = idx + 1;
+            const isOdd = personIdx % 2 === 1;
+            const ttdCell = mandays > 0
+                ? {
+                    content: `${personIdx}.`,
+                    styles: {
+                        halign: 'left',
+                        cellPadding: { top: 1.4, bottom: 1.4, right: 1.4, left: isOdd ? 2 : 16 },
+                    },
+                }
+                : { content: '-', styles: { halign: 'center' } };
+
+            return [
+                String(personIdx),
+                p.nik || '-',
+                p.nama || '-',
+                p.jabatan || '-',
+                statusLabel,
+                formatRupiah(hakGaji),
+                noRek,
+                formatRupiah(totalHak),
+                ttdCell,
+            ];
+        });
+
+        autoTable(doc, {
+            startY: 50,
+            margin: { left: 14, right: 14 },
+            tableWidth: 269,
+            theme: 'grid',
+            showFoot: 'lastPage',
+            head: [['No', 'NIK', 'Nama Petugas', 'Jabatan / Divisi', 'Status Presensi', 'Hak Honor BGN', 'Rekening', 'Total Diterima', 'Tanda Tangan']],
+            body: bodyRows,
+            foot: [[
+                { content: 'TOTAL PEMBAYARAN HARIAN', colSpan: 5, styles: { halign: 'center', fontStyle: 'bold' } },
+                { content: formatRupiah(sumGajiBgn), styles: { halign: 'right', fontStyle: 'bold' } },
+                { content: '', styles: { halign: 'center' } },
+                { content: formatRupiah(sumTotal), styles: { halign: 'right', fontStyle: 'bold' } },
+                { content: '', styles: { halign: 'center' } },
+            ]],
+            styles: { fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.2, valign: 'middle' },
+            headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 9 },
+                1: { halign: 'center', cellWidth: 30 },
+                2: { cellWidth: 48, fontStyle: 'bold' },
+                3: { cellWidth: 36 },
+                4: { halign: 'center', cellWidth: 26 },
+                5: { halign: 'right', cellWidth: 28 },
+                6: { halign: 'center', cellWidth: 33 },
+                7: { halign: 'right', cellWidth: 28, fontStyle: 'bold' },
+                8: { halign: 'left', cellWidth: 31 },
+            },
+        });
+
+        const afterY = (doc.lastAutoTable?.finalY || 120) + 6;
+        const totalMd = countH + (countH2 * 0.5);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(
+            `Ringkasan: Hadir Penuh (${countH}) | Hadir 1/2 Hari (${countH2}) | Izin (${countI}) | Sakit (${countS}) | TK (${countTK}) | Libur (${countL}) | Total Mandays: ${totalMd}`,
+            14,
+            afterY
+        );
+
+        applyPdfSignatureLandscape(doc, afterY + 11, penandatangan, kopConfig, unitSppg);
+    });
+
+    const startStr = finalDateList[0]?.dateStr || 'tanggal';
+    const endStr = finalDateList[finalDateList.length - 1]?.dateStr || startStr;
+    const sheetNameStart = formatDateToSheetName(startStr);
+    const sheetNameEnd = formatDateToSheetName(endStr);
+    const filename = (finalDateList.length === 1 || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Gaji Petugas Harian ${sheetNameStart}.pdf`
+        : `Rekap Kehadiran & Gaji Petugas Harian ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
+    doc.save(filename);
+}
+
+/**
+ * Export Rekap Periode PDF (Matriks Kehadiran & Gaji sesuai rentang aktif)
+ */
+export async function downloadRekapPeriodePdf({
+    petugas = [],
+    presensiMap = {},
+    presensiDetailsMap = {},
+    kehadiranMap = {},
+    dateList = null,
+    startDate = null,
+    endDate = null,
+    unitSppg = null,
+    periode = null,
+    modeHariKerja = 28,
+    user = null,
+}) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Periode Petugas PDF");
+    if (!confirmed) return false;
+
+    const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
+    const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Rekap Periode Petugas PDF"));
+    const penandatangan = getPenandatanganSppg(petugas, user);
+
+    const finalDateList = (dateList && dateList.length > 0)
+        ? dateList
+        : generateDefaultDateList(startDate, Number(modeHariKerja) || 14);
+
+    const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+    });
+
+    applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg);
+
+    const actualStartStr = startDate || finalDateList[0]?.dateStr || '';
+    const actualEndStr = endDate || finalDateList[finalDateList.length - 1]?.dateStr || actualStartStr;
+    const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : `${finalDateList.length} Hari`);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(0, 0, 0);
+    doc.text('REKAP KEHADIRAN & GAJI PETUGAS PER PERIODE', 148.5, 36, { align: 'center' });
+
+    doc.setFontSize(9.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(
+        `Rentang: ${formatTanggalIndo(actualStartStr)} s.d. ${formatTanggalIndo(actualEndStr)} (${periodeNama})`,
+        148.5,
+        45.5,
+        { align: 'center' }
+    );
+
+    const dateHeaders = finalDateList.map(dt => {
+        if (dt.dateStr && dt.dateStr.length >= 10) {
+            return `${dt.dateStr.slice(8, 10)}/${dt.dateStr.slice(5, 7)}`;
+        }
+        return dt.dayNum || '';
+    });
+    const headRow1 = [
+        { content: 'No', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Nama Petugas', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Jabatan', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Tanggal', colSpan: finalDateList.length, styles: { halign: 'center' } },
+        { content: 'Kehadiran', colSpan: 6, styles: { halign: 'center' } },
+        { content: 'Total Gaji', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+    ];
+    const headRow2 = [...dateHeaders, 'H', '½', 'I', 'S', 'TK', 'Total'];
+
+    let grandMandays = 0;
+    let grandGaji = 0;
+
+    const bodyRows = petugas.map((p, idx) => {
+        const personAtt = finalPresensiMap[p.id] || {};
+        const defaultRate = Number(p.gaji_harian_bgn) || 0;
+        let cH = 0, cH2 = 0, cI = 0, cS = 0, cTK = 0, totalGaji = 0;
+
+        const dayCells = finalDateList.map(dt => {
+            const st = personAtt[dt.dateStr] || '';
+            const snap = presensiDetailsMap?.[p.id]?.[dt.dateStr];
+            const dailyGaji = (snap && snap.gaji_harian_bgn !== undefined && snap.gaji_harian_bgn !== null)
+                ? Number(snap.gaji_harian_bgn)
+                : defaultRate;
+
+            if (st === 'H') { cH++; totalGaji += dailyGaji; return 'H'; }
+            if (st === 'H2' || st === '½') { cH2++; totalGaji += dailyGaji * 0.5; return '½'; }
+            if (st === 'I') { cI++; return 'I'; }
+            if (st === 'S') { cS++; return 'S'; }
+            if (st === 'TK') { cTK++; return 'TK'; }
+            if (st === 'L') { return 'L'; }
+            return '-';
+        });
+
+        const md = cH + (cH2 * 0.5);
+        const roundedGaji = Math.round(totalGaji);
+        grandMandays += md;
+        grandGaji += roundedGaji;
+
+        return [
+            String(idx + 1),
+            p.nama || '-',
+            p.jabatan || '-',
+            ...dayCells,
+            String(cH),
+            String(cH2),
+            String(cI),
+            String(cS),
+            String(cTK),
+            String(md),
+            formatRupiah(roundedGaji),
+        ];
+    });
+
+    const totalColSpan = 3 + finalDateList.length + 5;
+    const usableWidth = 269;
+    const statW = 6.5;
+    const mdW = 8.5;
+    const honorW = 24;
+    const noW = 7;
+    const dateColWidth = finalDateList.length > 20 ? 5.2 : (finalDateList.length > 10 ? 8.2 : 11);
+    const fixedSum = noW + (finalDateList.length * dateColWidth) + (statW * 5) + mdW + honorW;
+    const remainW = Math.max(46, usableWidth - fixedSum);
+    const namaW = Math.round(remainW * 0.58 * 10) / 10;
+    const jabW = Math.round((remainW - namaW) * 10) / 10;
+
+    const columnStyles = {
+        0: { halign: 'center', cellWidth: noW },
+        1: { cellWidth: namaW, fontStyle: 'bold' },
+        2: { cellWidth: jabW },
+    };
+    for (let i = 0; i < finalDateList.length; i++) {
+        columnStyles[3 + i] = { halign: 'center', cellWidth: dateColWidth };
+    }
+    const statStart = 3 + finalDateList.length;
+    columnStyles[statStart] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 1] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 2] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 3] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 4] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 5] = { halign: 'center', cellWidth: mdW, fontStyle: 'bold' };
+    columnStyles[statStart + 6] = { halign: 'right', cellWidth: honorW, fontStyle: 'bold' };
+
+    autoTable(doc, {
+        startY: 50,
+        margin: { left: 14, right: 14 },
+        tableWidth: usableWidth,
+        theme: 'grid',
+        showFoot: 'lastPage',
+        head: [headRow1, headRow2],
+        body: bodyRows,
+        foot: [[
+            { content: 'TOTAL KESELURUHAN', colSpan: totalColSpan, styles: { halign: 'right', fontStyle: 'bold' } },
+            { content: String(grandMandays), styles: { halign: 'center', fontStyle: 'bold' } },
+            { content: formatRupiah(grandGaji), styles: { halign: 'right', fontStyle: 'bold' } },
+        ]],
+        styles: {
+            fontSize: finalDateList.length > 20 ? 5.8 : 6.8,
+            cellPadding: 1.2,
+            fillColor: [255, 255, 255],
+            textColor: [15, 23, 42],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.2,
+            valign: 'middle',
+        },
+        headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        columnStyles,
+    });
+
+    const afterY = (doc.lastAutoTable?.finalY || 120) + 11;
+    applyPdfSignatureLandscape(doc, afterY, penandatangan, kopConfig, unitSppg);
+
+    const sheetNameStart = formatDateToSheetName(actualStartStr);
+    const sheetNameEnd = formatDateToSheetName(actualEndStr);
+    const filename = sheetNameStart === sheetNameEnd
+        ? `Rekap Kehadiran & Gaji Petugas Periode ${sheetNameStart}.pdf`
+        : `Rekap Kehadiran & Gaji Petugas Periode ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
     doc.save(filename);
 }
 
@@ -3597,6 +3788,7 @@ export async function downloadSlipBonusPdf({
     unitSppg = null,
     periode = null,
     user = null,
+    allPetugas = null,
 }) {
     if (!petugas || petugas.length === 0) {
         throw new Error('Tidak ada data petugas untuk dicetak slip bonus.');
@@ -3606,24 +3798,34 @@ export async function downloadSlipBonusPdf({
     if (!confirmed) return false;
 
     const kopConfig = getActiveKopConfig(unitSppg);
-    const kopLogos = await resolveKopLogosForExport(kopConfig, "Slip Gaji / Bonus Petugas PDF");
-    const penandatangan = getPenandatanganSppg(petugas, user);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Slip Bonus Petugas PDF"));
+    const signerSource = (allPetugas && allPetugas.length > 0) ? allPetugas : petugas;
+    const penandatangan = getPenandatanganSppg(signerSource, user);
 
     const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
+        compress: true,
     });
 
     const activeList = petugas.filter(p => p.status === 'Aktif');
     const targetList = activeList.length > 0 ? activeList : petugas;
+
+    const pengawasKeuPetugas = (signerSource || []).find(pt => {
+        const j = (pt.jabatan || '').toLowerCase();
+        return j === 'pengawas keuangan' || j.includes('pengawas keuangan');
+    });
+    const namaPengawas = pengawasKeuPetugas?.nama || penandatangan?.pengawas?.nama || '';
+    const tglCetak = formatTanggalIndo(new Date());
+    const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || 'SPPG';
+    const formatRpCompact = (val) => `Rp${Math.round(Number(val) || 0).toLocaleString('id-ID')}`;
 
     targetList.forEach((p, idx) => {
         if (idx > 0) {
             doc.addPage();
         }
 
-        // Hitung statistik kehadiran personil
         const personAtt = presensiMap[p.id] || {};
         let hadir = 0;
         let setengahHari = 0;
@@ -3634,6 +3836,7 @@ export async function downloadSlipBonusPdf({
         let totalBonus = 0;
 
         const defaultBonus = Number(p.bonus_harian_mitra) || 0;
+        const rateBreakdownMap = new Map();
 
         dateList.forEach(dt => {
             const st = personAtt[dt.dateStr] || '';
@@ -3645,9 +3848,11 @@ export async function downloadSlipBonusPdf({
             if (st === 'H') {
                 hadir++;
                 totalBonus += dailyBonus * 1.0;
+                rateBreakdownMap.set(dailyBonus, (rateBreakdownMap.get(dailyBonus) || 0) + 1.0);
             } else if (st === 'H2' || st === '½') {
                 setengahHari++;
                 totalBonus += dailyBonus * 0.5;
+                rateBreakdownMap.set(dailyBonus, (rateBreakdownMap.get(dailyBonus) || 0) + 0.5);
             } else if (st === 'L') {
                 libur++;
             } else if (st === 'I') {
@@ -3659,292 +3864,586 @@ export async function downloadSlipBonusPdf({
             }
         });
 
+        const rateEntries = Array.from(rateBreakdownMap.entries()).sort((a, b) => a[0] - b[0]);
+        const hasMixedRates = rateEntries.length > 1;
+
         const mandays = hadir + (setengahHari * 0.5);
-        const totalDiterima = Math.round(totalBonus);
+        const jumlahKotor = Math.round(totalBonus);
+        const jumlahPotongan = 0;
+        const penghasilanBersih = Math.max(0, jumlahKotor - jumlahPotongan);
 
-        // 1. Box Container Kartu Slip (1 Halaman Penuh A4: 210 x 297mm)
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(203, 213, 225); // slate-300
-        doc.setLineWidth(0.4);
-        doc.roundedRect(12, 12, 186, 273, 2.5, 2.5, 'FD');
+        const rangeText = (startDate && endDate && startDate !== endDate)
+            ? `Periode ${formatTanggalIndo(startDate)} s.d. ${formatTanggalIndo(endDate)}`
+            : `Tanggal ${formatTanggalIndo(startDate || endDate)}`;
 
-        // 2. Kop Surat SPPG (cek Pribadi -> Publik)
+        // 0. Kop Surat SPPG
         try {
-            if (kopLogos.kiri?.dataUrl) {
-                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 15, 15.5, 19, 19);
+            if (kopLogos?.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 16, 11, 17, 17, 'kop_kiri', 'FAST');
             }
         } catch (e) {}
 
         try {
-            if (kopLogos.kanan?.dataUrl) {
-                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 178, 17, 16, 16);
+            if (kopLogos?.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 177, 11, 17, 17, 'kop_kanan', 'FAST');
             }
         } catch (e) {}
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10.5);
         doc.setTextColor(15, 23, 42);
-        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 21, { align: 'center' });
+        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 15, { align: 'center' });
 
-        doc.setFontSize(9);
-        doc.setTextColor(30, 41, 59);
-        if (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan) {
-            doc.text((kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase(), 105, 25.5, { align: 'center' });
+        const instansi2 = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
+        if (instansi2) {
+            doc.setFontSize(9);
+            doc.setTextColor(30, 41, 59);
+            doc.text(instansi2, 105, 19.5, { align: 'center' });
         }
+
+        const alamatKop = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
+        if (alamatKop) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7);
+            doc.setTextColor(71, 85, 105);
+            doc.text(alamatKop, 105, 23.5, { align: 'center' });
+        }
+
+        const emailKop = kopConfig?.email || unitSppg?.email || '';
+        if (emailKop) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(7);
+            doc.setTextColor(100, 116, 139);
+            doc.text(`E-mail: ${emailKop}`, 105, 27, { align: 'center' });
+        }
+
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.5);
+        doc.line(16, 30, 194, 30);
+        doc.setLineWidth(0.2);
+        doc.line(16, 30.7, 194, 30.7);
+
+        // 1. Judul
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(12.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text('SLIP BONUS PETUGAS', 105, 39, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 105, 44.5, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(rangeText, 105, 50, { align: 'center' });
+
+        // 2. Box Identitas 2 Kolom
+        const metaTop = 56;
+        const metaHeight = 22;
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.3);
+        doc.rect(16, metaTop, 178, metaHeight);
+
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+        doc.text('Nama', 20, metaTop + 6);
+        doc.text(':', 44, metaTop + 6);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nama || '-', 47, metaTop + 6);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7);
         doc.setTextColor(71, 85, 105);
-        if (kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap) {
-            doc.text(kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '', 105, 29.5, { align: 'center' });
+        doc.text('NIK', 20, metaTop + 12);
+        doc.text(':', 44, metaTop + 12);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nik || '-', 47, metaTop + 12);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('Jabatan', 20, metaTop + 18);
+        doc.text(':', 44, metaTop + 18);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.jabatan || '-', 47, metaTop + 18);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('Bank', 118, metaTop + 6);
+        doc.text(':', 142, metaTop + 6);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.jenis_bank || p.nama_bank || '-', 145, metaTop + 6);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('No Rekening', 118, metaTop + 12);
+        doc.text(':', 142, metaTop + 12);
+        doc.setTextColor(15, 23, 42);
+        doc.text(p.nomor_rekening || '-', 145, metaTop + 12);
+
+        doc.setTextColor(71, 85, 105);
+        doc.text('Mandays', 118, metaTop + 18);
+        doc.text(':', 142, metaTop + 18);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${mandays} Hari (H:${hadir}, 1/2:${setengahHari}, I:${izin}, S:${sakit}, TK:${tk})`, 145, metaTop + 18);
+
+        let curY = metaTop + metaHeight + 7;
+
+        const drawSectionHeader = (title) => {
+            doc.setFillColor(226, 232, 240);
+            doc.rect(16, curY, 178, 7, 'F');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(title, 19, curY + 4.8);
+            curY += 7;
+        };
+
+        const drawItemRow = (label, valueStr, isBold = false) => {
+            doc.setDrawColor(226, 232, 240);
+            doc.setLineWidth(0.2);
+            doc.line(16, curY + 7, 194, curY + 7);
+            doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+            doc.setFontSize(8.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(label, 19, curY + 4.8);
+            doc.text(valueStr, 191, curY + 4.8, { align: 'right' });
+            curY += 7;
+        };
+
+        // 3. A. PENGHASILAN BONUS
+        drawSectionHeader('A. PENGHASILAN BONUS');
+        if (rateEntries.length > 1) {
+            rateEntries.forEach(([rateVal, mdVal], rIdx) => {
+                drawItemRow(
+                    `${rIdx + 1}. Bonus Harian Mitra (${mdVal} Mandays x ${formatRpCompact(rateVal)})*`,
+                    formatRpCompact(Math.round(mdVal * rateVal))
+                );
+            });
+        } else {
+            const singleRate = rateEntries.length === 1 ? rateEntries[0][0] : defaultBonus;
+            drawItemRow(`1. Bonus Harian Mitra (${mandays} Mandays x ${formatRpCompact(singleRate)})`, formatRpCompact(jumlahKotor));
         }
+        drawItemRow('Jumlah Kotor', formatRpCompact(jumlahKotor), true);
 
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(100, 116, 139);
-        const pdfEmail = kopConfig?.email || unitSppg?.email || '';
-        if (pdfEmail) {
-            doc.text(`E-mail: ${pdfEmail}`, 105, 33.5, { align: 'center' });
-        }
+        curY += 5;
 
-        // Garis Pembatas Kop
-        doc.setDrawColor(15, 23, 42);
-        doc.setLineWidth(0.4);
-        doc.line(16, 36.5, 194, 36.5);
-        doc.setLineWidth(0.15);
-        doc.line(16, 37.3, 194, 37.3);
+        // 4. B. POTONGAN
+        drawSectionHeader('B. POTONGAN');
+        drawItemRow('1. Potongan Lainnya', formatRpCompact(0));
+        drawItemRow('Jumlah Potongan', formatRpCompact(jumlahPotongan), true);
 
-        // 3. Title Banner
-        doc.setFillColor(180, 83, 9); // amber-700
-        doc.rect(16, 40, 178, 8.5, 'F');
+        curY += 6;
+
+        // 5. C. BONUS BERSIH
+        doc.setFillColor(30, 41, 59);
+        doc.rect(16, curY, 178, 8, 'F');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(255, 255, 255);
-        doc.text('SLIP PEMBAYARAN BONUS HARIAN MITRA PETUGAS SPPG', 105, 45.5, { align: 'center' });
+        doc.text('C. BONUS BERSIH', 19, curY + 5.4);
+        doc.text(formatRpCompact(penghasilanBersih), 191, curY + 5.4, { align: 'right' });
 
-        // 4. Identitas & Periode Metadata Box
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.25);
-        doc.roundedRect(16, 51, 178, 28, 2, 2, 'FD');
+        curY += hasMixedRates ? 12 : 15;
 
-        const periodeNama = periode?.nama || (dateList.length <= 14 ? 'Periodik (14 Hari Kerja)' : 'Bulanan (28 Hari Kerja)');
-        const rangeText = `${formatTanggalIndo(startDate)} s.d. ${formatTanggalIndo(endDate)}`;
-        const rekStr = p.nomor_rekening ? `${p.nama_bank || 'BNI'} ${p.nomor_rekening}` : '- (Pembayaran Tunai)';
+        if (hasMixedRates) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(7.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text('* Tarif harian bervariasi sesuai riwayat penyesuaian tarif per tanggal kehadiran.', 16, curY - 4);
+        }
 
-        // Left Col
+        // 6. Kalimat Penutup
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text('Nama Petugas Mitra', 20, 57);
-        doc.text(':', 50, 57);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(p.nama || '-', 53, 57);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('NIK', 20, 63.5);
-        doc.text(':', 50, 63.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text(p.nik || '-', 53, 63.5);
-
-        doc.setTextColor(100, 116, 139);
-        doc.text('Tugas / Divisi', 20, 70);
-        doc.text(':', 50, 70);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(180, 83, 9);
-        doc.text(p.jabatan || '-', 53, 70);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Unit Kerja', 20, 75.5);
-        doc.text(':', 50, 75.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text(unitSppg?.nama || 'SPPG', 53, 75.5);
-
-        // Right Col
-        doc.setTextColor(100, 116, 139);
-        doc.text('Periode Kerja', 110, 57);
-        doc.text(':', 136, 57);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(periodeNama, 139, 57);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Rentang Tanggal', 110, 63.5);
-        doc.text(':', 136, 63.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text(rangeText, 139, 63.5);
-
-        doc.setTextColor(100, 116, 139);
-        doc.text('Rekening Bank', 110, 70);
-        doc.text(':', 136, 70);
-        doc.setTextColor(30, 41, 59);
-        doc.text(rekStr, 139, 70);
-
-        doc.setTextColor(100, 116, 139);
-        doc.text('Status Kemitraan', 110, 75.5);
-        doc.text(':', 136, 75.5);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(180, 83, 9);
-        doc.text(p.status || 'Aktif', 139, 75.5);
-
-        // 5. Rekap Presensi Box (Vertically Centered Text & Badge)
-        doc.setFillColor(241, 245, 249);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(16, 81.5, 178, 18, 2, 2, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text('REKAPITULASI KEHADIRAN (LOG MANDAYS KERJA):', 20, 87.0);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text(`Hadir Penuh (H): ${hadir} Hari   |   Hadir ½ Hari (H2): ${setengahHari} Hari   |   Libur (L): ${libur} Hari`, 20, 92.5);
-        doc.text(`Izin (I): ${izin} Hari   |   Sakit (S): ${sakit} Hari   |   Tanpa Keterangan (TK): ${tk} Hari`, 20, 96.5);
-
-        doc.setFillColor(254, 243, 199);
-        doc.setDrawColor(217, 119, 6);
-        doc.roundedRect(138, 85, 52, 11, 2, 2, 'FD');
-        doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        doc.setTextColor(146, 64, 14);
-        doc.text(`Total: ${mandays} Mandays`, 164, 90.5, { align: 'center', baseline: 'middle' });
-
-        // 6. Rincian Tabel Perhitungan Bonus Harian
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(203, 213, 225);
-        doc.setLineWidth(0.3);
-        doc.roundedRect(16, 103, 178, 36, 2, 2, 'FD');
-
-        // Table Header
-        doc.setFillColor(226, 232, 240);
-        doc.rect(16, 103, 178, 8, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
         doc.setTextColor(30, 41, 59);
-        doc.text('NO', 20, 108.5);
-        doc.text('KOMPONEN BONUS KERJA MITRA', 32, 108.5);
-        doc.text('VOLUME', 115, 108.5, { align: 'center' });
-        doc.text('TARIF BONUS HARIAN', 145, 108.5, { align: 'center' });
-        doc.text('JUMLAH (RP)', 188, 108.5, { align: 'right' });
+        doc.text('Demikian keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.', 16, curY);
 
-        // Row 1: Bonus Mandays
+        curY += 16;
+
+        // 7. Tanda Tangan Tunggal (Hanya Pengawas Keuangan)
+        const sigX = 162;
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text('1.', 20, 116.5);
-        doc.text('Hak Bonus Harian Kinerja Mitra Petugas SPPG', 32, 116.5);
-        doc.text(`${mandays} Mandays`, 115, 116.5, { align: 'center' });
-        doc.text(formatRupiah(defaultBonus), 145, 116.5, { align: 'center' });
-        doc.setFont('helvetica', 'bold');
-        doc.text(formatRupiah(totalBonus), 188, 116.5, { align: 'right' });
-
-        // Info line
-        doc.setDrawColor(226, 232, 240);
-        doc.line(16, 122.5, 194, 122.5);
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(6.8);
-        doc.setTextColor(100, 116, 139);
-        doc.text('* Bonus dihitung otomatis berdasarkan kehadiran log presensi kerja mandays dan ditransfer via rekening bank terdaftar.', 20, 129);
-        doc.text(`* Pembayaran bonus disalurkan sesuai jadwal ketentuan ${unitSppg?.nama || 'SPPG'}.`, 20, 133.5);
-
-        // 7. Callout Box Total Bonus Diterima (Rata & Proporsional)
-        doc.setFillColor(254, 243, 199);
-        doc.setDrawColor(217, 119, 6);
-        doc.setLineWidth(0.6);
-        doc.roundedRect(16, 143, 178, 37, 2.5, 2.5, 'FD');
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(`${kotaStr}, ${tglCetak}`, sigX, curY, { align: 'center' });
+        doc.text('Pengawas Keuangan,', sigX, curY + 5, { align: 'center' });
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        doc.setTextColor(146, 64, 14);
-        doc.text('TOTAL HAK BONUS MITRA DITERIMA', 105, 151.5, { align: 'center' });
+        doc.setTextColor(15, 23, 42);
+        doc.text(namaPengawas || '( .................................... )', sigX, curY + 26, { align: 'center' });
 
-        doc.setFontSize(20);
-        doc.setTextColor(120, 53, 15);
-        doc.text(formatRupiah(totalDiterima), 105, 163, { align: 'center' });
-
+        // Footer dengan timestamp cetak
+        const tglWaktuCetak = formatTanggalWaktuIndo(new Date());
         doc.setFont('helvetica', 'italic');
-        doc.setFontSize(8);
-        doc.setTextColor(51, 65, 85);
-        const terbilangStr = `"${terbilang(totalDiterima)}"`;
-        const splitTerbilang = doc.splitTextToSize(terbilangStr, 160);
-        doc.text(splitTerbilang, 105, 173, { align: 'center' });
-
-        // 8. Catatan Resmi (Rata Atas & Bawah Seimbang)
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.25);
-        doc.roundedRect(16, 183.5, 178, 16.5, 1.5, 1.5, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7);
-        doc.setTextColor(71, 85, 105);
-        doc.text('CATATAN PENGELOLA SPPG:', 20, 188.0);
-
-        doc.setFont('helvetica', 'normal');
         doc.setFontSize(6.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text('1. Dokumen slip bonus kemitraan ini diterbitkan secara sah oleh Sistem Informasi Pengelolaan SPPG (SIPEGE).', 20, 193.0);
-        doc.text('2. Apabila terdapat selisih perhitungan kehadiran mandays atau nominal bonus, harap segera berkoordinasi dengan Pengawas Keuangan.', 20, 197.0);
-
-        // 9. Tanda Tangan Pengesahan (3 Pihak: Yang Menerima, Pengawas Keuangan, Kepala SPPG - Tanpa NIK, Cukup Nama)
-        const kepalaPetugas = (petugas || []).find(pt => {
-            const j = (pt.jabatan || '').toLowerCase();
-            return j === 'kepala sppg' || j.includes('kepala sppg');
-        });
-        const pengawasKeuPetugas = (petugas || []).find(pt => {
-            const j = (pt.jabatan || '').toLowerCase();
-            return j === 'pengawas keuangan' || j.includes('pengawas keuangan');
-        });
-
-        const namaKepala = penandatangan?.kepala?.nama || kepalaPetugas?.nama || '';
-        const ttdKepala = namaKepala ? `( ${namaKepala} )` : '( .................................................... )';
-
-        const namaPengawas = penandatangan?.pengawas?.nama || pengawasKeuPetugas?.nama || '';
-        const ttdPengawasKeu = namaPengawas ? `( ${namaPengawas} )` : '( .................................................... )';
-
-        const now = new Date();
-        const tglCetak = formatTanggalIndo(now);
-        const tglWaktuCetak = formatTanggalWaktuIndo(now);
-        const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
-
-        // Baris Atas Jabatan / Header TTD (Tanggal diatas Mengetahui)
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(51, 65, 85);
-
-        // Baris 1 (Kanan): Tempat & Tanggal Dokumen (Diletakkan diatas Mengetahui)
-        doc.text(`${kotaStr}, ${tglCetak}`, 165, 209, { align: 'center' });
-
-        // Baris 2 (Tengah): Mengetahui (Dibawah tanggal, diatas Pengawas Keuangan)
-        doc.text('Mengetahui,', 105, 215, { align: 'center' });
-
-        // Baris 3: Tiga Pihak Bertandatangan (Sejajar Horisontal)
-        doc.text('Yang Menerima,', 45, 221, { align: 'center' });
-        doc.text('Pengawas Keuangan,', 105, 221, { align: 'center' });
-        doc.text('Kepala SPPG,', 165, 221, { align: 'center' });
-
-        // Baris Nama Terang / TTD (Ruang tanda tangan ideal ~26mm, Hanya Nama tanpa NIK)
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
-        doc.setTextColor(15, 23, 42);
-
-        doc.text(String(`( ${p.nama || '................................'} )`), 45, 247, { align: 'center' });
-        doc.text(String(ttdPengawasKeu), 105, 247, { align: 'center' });
-        doc.text(String(ttdKepala), 165, 247, { align: 'center' });
-
-        // 10. Footer Micro-line
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(6);
         doc.setTextColor(148, 163, 184);
-        doc.text(`Sistem Informasi SPPG (SIPEGE) - Slip dicetak secara elektronik pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 276, { align: 'center' });
+        doc.text(`Sistem Informasi SPPG (SIPEGE) • Dicetak pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${targetList.length}`, 105, 284, { align: 'center' });
     });
 
-    const nowStr = new Date().toISOString().substring(0, 10);
-    const filename = `Slip_Bonus_Mitra_SPPG_${startDate}_sd_${endDate}_${nowStr}.pdf`;
+    const sheetNameStart = formatDateToSheetName(startDate || (dateList && dateList[0]?.dateStr));
+    const sheetNameEnd = formatDateToSheetName(endDate || (dateList && dateList[dateList.length - 1]?.dateStr) || startDate);
+    const filename = sheetNameStart === sheetNameEnd
+        ? `Slip Bonus Petugas ${sheetNameStart}.pdf`
+        : `Slip Bonus Petugas ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
+    doc.save(filename);
+}
+
+/**
+ * Export Rekap Bonus Harian PDF (Dipisah halaman baru per tanggal dalam rentang)
+ */
+export async function downloadRekapBonusHarianPdf({
+    petugas = [],
+    presensiMap = {},
+    presensiDetailsMap = {},
+    kehadiranMap = {},
+    dateList = null,
+    startDate = null,
+    endDate = null,
+    unitSppg = null,
+    periode = null,
+    user = null,
+}) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Bonus Harian Petugas PDF");
+    if (!confirmed) return false;
+
+    const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
+    const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Rekap Bonus Harian Petugas PDF"));
+    const penandatangan = getPenandatanganSppg(petugas, user);
+
+    const finalDateList = (dateList && dateList.length > 0)
+        ? dateList
+        : generateDefaultDateList(startDate, 1);
+
+    const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+    });
+
+    const dayNameMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Berjalan');
+
+    finalDateList.forEach((dt, pageIdx) => {
+        if (pageIdx > 0) {
+            doc.addPage();
+        }
+
+        applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg);
+
+        let dayName = dt.dayName || '';
+        if (!dayName && dt.dateStr) {
+            try {
+                const curD = new Date(dt.dateStr + 'T00:00:00');
+                dayName = dayNameMap[curD.getDay()] || '';
+            } catch {}
+        }
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text('REKAP KEHADIRAN & BONUS PETUGAS HARIAN', 148.5, 36, { align: 'center' });
+
+        doc.setFontSize(9.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
+
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(
+            `Hari & Tanggal: ${dayName ? dayName + ', ' : ''}${formatTanggalIndo(dt.dateStr)} | ${periodeNama}`,
+            148.5,
+            45.5,
+            { align: 'center' }
+        );
+
+        let countH = 0, countH2 = 0, countI = 0, countS = 0, countTK = 0, countL = 0;
+        let sumBonus = 0;
+
+        const bodyRows = petugas.map((p, idx) => {
+            const st = finalPresensiMap[p.id]?.[dt.dateStr] || '';
+            const snap = presensiDetailsMap?.[p.id]?.[dt.dateStr];
+            const dailyBonus = (snap && snap.bonus_harian_mitra !== undefined && snap.bonus_harian_mitra !== null)
+                ? Number(snap.bonus_harian_mitra)
+                : (Number(p.bonus_harian_mitra) || 0);
+
+            let mandays = 0;
+            let statusLabel = 'Belum Diisi';
+            if (st === 'H') { mandays = 1; statusLabel = 'Hadir Penuh'; countH++; }
+            else if (st === 'H2' || st === '½') { mandays = 0.5; statusLabel = 'Hadir 1/2 Hari'; countH2++; }
+            else if (st === 'I') { statusLabel = 'Izin'; countI++; }
+            else if (st === 'S') { statusLabel = 'Sakit'; countS++; }
+            else if (st === 'TK') { statusLabel = 'Alpa / TK'; countTK++; }
+            else if (st === 'L') { statusLabel = 'Libur'; countL++; }
+
+            const hakBonus = Math.round(dailyBonus * mandays);
+            sumBonus += hakBonus;
+
+            const noRek = p.nomor_rekening ? `${p.jenis_bank || p.nama_bank || 'BNI'} ${p.nomor_rekening}` : '-';
+            const personIdx = idx + 1;
+            const isOdd = personIdx % 2 === 1;
+            const ttdCell = mandays > 0
+                ? {
+                    content: `${personIdx}.`,
+                    styles: {
+                        halign: 'left',
+                        cellPadding: { top: 1.4, bottom: 1.4, right: 1.4, left: isOdd ? 2 : 16 },
+                    },
+                }
+                : { content: '-', styles: { halign: 'center' } };
+
+            return [
+                String(personIdx),
+                p.nik || '-',
+                p.nama || '-',
+                p.jabatan || '-',
+                statusLabel,
+                formatRupiah(hakBonus),
+                noRek,
+                formatRupiah(hakBonus),
+                ttdCell,
+            ];
+        });
+
+        autoTable(doc, {
+            startY: 50,
+            margin: { left: 14, right: 14 },
+            tableWidth: 269,
+            theme: 'grid',
+            showFoot: 'lastPage',
+            head: [['No', 'NIK', 'Nama Petugas', 'Jabatan / Divisi', 'Status Presensi', 'Hak Bonus', 'Rekening', 'Total Diterima', 'Tanda Tangan']],
+            body: bodyRows,
+            foot: [[
+                { content: 'TOTAL PEMBAYARAN HARIAN', colSpan: 5, styles: { halign: 'center', fontStyle: 'bold' } },
+                { content: formatRupiah(sumBonus), styles: { halign: 'right', fontStyle: 'bold' } },
+                { content: '', styles: { halign: 'center' } },
+                { content: formatRupiah(sumBonus), styles: { halign: 'right', fontStyle: 'bold' } },
+                { content: '', styles: { halign: 'center' } },
+            ]],
+            styles: { fontSize: 7.2, cellPadding: 1.4, fillColor: [255, 255, 255], textColor: [15, 23, 42], lineColor: [203, 213, 225], lineWidth: 0.2, valign: 'middle' },
+            headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 9 },
+                1: { halign: 'center', cellWidth: 30 },
+                2: { cellWidth: 48, fontStyle: 'bold' },
+                3: { cellWidth: 36 },
+                4: { halign: 'center', cellWidth: 26 },
+                5: { halign: 'right', cellWidth: 28 },
+                6: { halign: 'center', cellWidth: 33 },
+                7: { halign: 'right', cellWidth: 28, fontStyle: 'bold' },
+                8: { halign: 'left', cellWidth: 31 },
+            },
+        });
+
+        const afterY = (doc.lastAutoTable?.finalY || 120) + 6;
+        const totalMd = countH + (countH2 * 0.5);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(
+            `Ringkasan: Hadir Penuh (${countH}) | Hadir 1/2 Hari (${countH2}) | Izin (${countI}) | Sakit (${countS}) | TK (${countTK}) | Libur (${countL}) | Total Mandays: ${totalMd}`,
+            14,
+            afterY
+        );
+
+        applyPdfSignatureLandscape(doc, afterY + 11, penandatangan, kopConfig, unitSppg);
+    });
+
+    const startStr = finalDateList[0]?.dateStr || 'tanggal';
+    const endStr = finalDateList[finalDateList.length - 1]?.dateStr || startStr;
+    const sheetNameStart = formatDateToSheetName(startStr);
+    const sheetNameEnd = formatDateToSheetName(endStr);
+    const filename = (finalDateList.length === 1 || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Bonus Petugas Harian ${sheetNameStart}.pdf`
+        : `Rekap Kehadiran & Bonus Petugas Harian ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
+    doc.save(filename);
+}
+
+/**
+ * Export Rekap Bonus Periode PDF (Matriks Kehadiran & Bonus sesuai rentang aktif)
+ */
+export async function downloadRekapBonusPeriodePdf({
+    petugas = [],
+    presensiMap = {},
+    presensiDetailsMap = {},
+    kehadiranMap = {},
+    dateList = null,
+    startDate = null,
+    endDate = null,
+    unitSppg = null,
+    periode = null,
+    modeHariKerja = 28,
+    user = null,
+}) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Bonus Periode Petugas PDF");
+    if (!confirmed) return false;
+
+    const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
+    const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await optimizeKopLogosForExport(await resolveKopLogosForExport(kopConfig, "Rekap Bonus Periode Petugas PDF"));
+    const penandatangan = getPenandatanganSppg(petugas, user);
+
+    const finalDateList = (dateList && dateList.length > 0)
+        ? dateList
+        : generateDefaultDateList(startDate, Number(modeHariKerja) || 14);
+
+    const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+    });
+
+    applyPdfKopLandscape(doc, kopConfig, kopLogos, unitSppg);
+
+    const actualStartStr = startDate || finalDateList[0]?.dateStr || '';
+    const actualEndStr = endDate || finalDateList[finalDateList.length - 1]?.dateStr || actualStartStr;
+    const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : `${finalDateList.length} Hari`);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(0, 0, 0);
+    doc.text('REKAP KEHADIRAN & BONUS PETUGAS PER PERIODE', 148.5, 36, { align: 'center' });
+
+    doc.setFontSize(9.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text((unitSppg?.nama || 'SPPG').toUpperCase(), 148.5, 41, { align: 'center' });
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 0, 0);
+    doc.text(
+        `Rentang: ${formatTanggalIndo(actualStartStr)} s.d. ${formatTanggalIndo(actualEndStr)} (${periodeNama})`,
+        148.5,
+        45.5,
+        { align: 'center' }
+    );
+
+    const dateHeaders = finalDateList.map(dt => {
+        if (dt.dateStr && dt.dateStr.length >= 10) {
+            return `${dt.dateStr.slice(8, 10)}/${dt.dateStr.slice(5, 7)}`;
+        }
+        return dt.dayNum || '';
+    });
+    const headRow1 = [
+        { content: 'No', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Nama Petugas', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Jabatan', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+        { content: 'Tanggal', colSpan: finalDateList.length, styles: { halign: 'center' } },
+        { content: 'Kehadiran', colSpan: 6, styles: { halign: 'center' } },
+        { content: 'Total Bonus', rowSpan: 2, styles: { valign: 'middle', halign: 'center' } },
+    ];
+    const headRow2 = [...dateHeaders, 'H', '½', 'I', 'S', 'TK', 'Total'];
+
+    let grandMandays = 0;
+    let grandBonus = 0;
+
+    const bodyRows = petugas.map((p, idx) => {
+        const personAtt = finalPresensiMap[p.id] || {};
+        const defaultRate = Number(p.bonus_harian_mitra) || 0;
+        let cH = 0, cH2 = 0, cI = 0, cS = 0, cTK = 0, totalBonus = 0;
+
+        const dayCells = finalDateList.map(dt => {
+            const st = personAtt[dt.dateStr] || '';
+            const snap = presensiDetailsMap?.[p.id]?.[dt.dateStr];
+            const dailyBonus = (snap && snap.bonus_harian_mitra !== undefined && snap.bonus_harian_mitra !== null)
+                ? Number(snap.bonus_harian_mitra)
+                : defaultRate;
+
+            if (st === 'H') { cH++; totalBonus += dailyBonus; return 'H'; }
+            if (st === 'H2' || st === '½') { cH2++; totalBonus += dailyBonus * 0.5; return '½'; }
+            if (st === 'I') { cI++; return 'I'; }
+            if (st === 'S') { cS++; return 'S'; }
+            if (st === 'TK') { cTK++; return 'TK'; }
+            if (st === 'L') { return 'L'; }
+            return '-';
+        });
+
+        const md = cH + (cH2 * 0.5);
+        const roundedBonus = Math.round(totalBonus);
+        grandMandays += md;
+        grandBonus += roundedBonus;
+
+        return [
+            String(idx + 1),
+            p.nama || '-',
+            p.jabatan || '-',
+            ...dayCells,
+            String(cH),
+            String(cH2),
+            String(cI),
+            String(cS),
+            String(cTK),
+            String(md),
+            formatRupiah(roundedBonus),
+        ];
+    });
+
+    const totalColSpan = 3 + finalDateList.length + 5;
+    const usableWidth = 269;
+    const statW = 6.5;
+    const mdW = 8.5;
+    const honorW = 24;
+    const noW = 7;
+    const dateColWidth = finalDateList.length > 20 ? 5.2 : (finalDateList.length > 10 ? 8.2 : 11);
+    const fixedSum = noW + (finalDateList.length * dateColWidth) + (statW * 5) + mdW + honorW;
+    const remainW = Math.max(46, usableWidth - fixedSum);
+    const namaW = Math.round(remainW * 0.58 * 10) / 10;
+    const jabW = Math.round((remainW - namaW) * 10) / 10;
+
+    const columnStyles = {
+        0: { halign: 'center', cellWidth: noW },
+        1: { cellWidth: namaW, fontStyle: 'bold' },
+        2: { cellWidth: jabW },
+    };
+    for (let i = 0; i < finalDateList.length; i++) {
+        columnStyles[3 + i] = { halign: 'center', cellWidth: dateColWidth };
+    }
+    const statStart = 3 + finalDateList.length;
+    columnStyles[statStart] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 1] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 2] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 3] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 4] = { halign: 'center', cellWidth: statW };
+    columnStyles[statStart + 5] = { halign: 'center', cellWidth: mdW, fontStyle: 'bold' };
+    columnStyles[statStart + 6] = { halign: 'right', cellWidth: honorW, fontStyle: 'bold' };
+
+    autoTable(doc, {
+        startY: 50,
+        margin: { left: 14, right: 14 },
+        tableWidth: usableWidth,
+        theme: 'grid',
+        showFoot: 'lastPage',
+        head: [headRow1, headRow2],
+        body: bodyRows,
+        foot: [[
+            { content: 'TOTAL KESELURUHAN', colSpan: totalColSpan, styles: { halign: 'right', fontStyle: 'bold' } },
+            { content: String(grandMandays), styles: { halign: 'center', fontStyle: 'bold' } },
+            { content: formatRupiah(grandBonus), styles: { halign: 'right', fontStyle: 'bold' } },
+        ]],
+        styles: {
+            fontSize: finalDateList.length > 20 ? 5.8 : 6.8,
+            cellPadding: 1.2,
+            fillColor: [255, 255, 255],
+            textColor: [15, 23, 42],
+            lineColor: [203, 213, 225],
+            lineWidth: 0.2,
+            valign: 'middle',
+        },
+        headStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', halign: 'center', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        footStyles: { fillColor: [255, 255, 255], textColor: [15, 23, 42], fontStyle: 'bold', lineColor: [203, 213, 225], lineWidth: 0.2 },
+        columnStyles,
+    });
+
+    const afterY = (doc.lastAutoTable?.finalY || 120) + 11;
+    applyPdfSignatureLandscape(doc, afterY, penandatangan, kopConfig, unitSppg);
+
+    const sheetNameStart = formatDateToSheetName(actualStartStr);
+    const sheetNameEnd = formatDateToSheetName(actualEndStr);
+    const filename = (finalDateList.length === 1 || sheetNameStart === sheetNameEnd)
+        ? `Rekap Kehadiran & Bonus Petugas Periode ${sheetNameStart}.pdf`
+        : `Rekap Kehadiran & Bonus Petugas Periode ${sheetNameStart} s.d. ${sheetNameEnd}.pdf`;
     doc.save(filename);
 }

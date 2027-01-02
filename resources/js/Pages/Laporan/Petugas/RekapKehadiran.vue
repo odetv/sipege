@@ -34,6 +34,8 @@ import {
 import { 
     downloadRekapAbsenGajiExcel, 
     downloadBukuTandaTerimaHarianExcel, 
+    downloadRekapHarianPdf,
+    downloadRekapPeriodePdf,
     downloadSlipGajiPdf,
     formatTanggalIndo 
 } from "@/Services/exportPetugasHelper";
@@ -953,22 +955,115 @@ const hadirPerTanggal = computed(() => {
     return map;
 });
 
-// ─── Modal Download Excel Dinamis (Buku TTD Harian / Rekap Matriks) ───────────
-const isExportModalOpen = ref(false);
+// ─── Export Langsung Rekap & Slip Gaji ─────────────────────────────────────────
 const isExportMenuOpen = ref(false);
 const isExporting = ref(false);
-const exportDocType = ref("ttd_harian"); // 'ttd_harian' (Buku TTD Harian per Sheet DD-MM-YYYY) vs 'rekap_matriks' (Matriks Periode)
 
-function openExportModal(docType = null) {
+async function executeDirectExport(docType, format = "excel") {
     isExportMenuOpen.value = false;
-    if (docType) {
-        exportDocType.value = docType;
-    }
-    isExportModalOpen.value = true;
-}
+    isExporting.value = true;
+    try {
+        let activePeriode = null;
+        if (selectedPeriodeId.value !== "all") {
+            activePeriode = props.periodes?.find((p) => String(p.id) === String(selectedPeriodeId.value)) || null;
+        }
 
-function closeExportModal() {
-    isExportModalOpen.value = false;
+        const exportDateList = dateColumns.value.map((dt) => ({
+            dateStr: dt.dateStr,
+            dayNum: dt.dayNum,
+            label: String(dt.index),
+        }));
+
+        const startStr = tanggalMulai.value;
+        const endStr = tanggalSelesai.value;
+        const days = exportDateList.length;
+
+        if (docType === "rekap_harian") {
+            if (format === "pdf") {
+                const ok = await downloadRekapHarianPdf({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                showToast("Rekap Harian PDF berhasil diekspor!");
+            } else {
+                const ok = await downloadBukuTandaTerimaHarianExcel({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                showToast("Rekap Harian Excel berhasil diekspor!");
+            }
+        } else if (docType === "slip_gaji") {
+            const ok = await downloadSlipGajiPdf({
+                petugas: filteredPetugas.value,
+                presensiMap: matrixPresensi.value,
+                presensiDetailsMap: presensiDetailsMap.value,
+                dateList: exportDateList,
+                startDate: startStr,
+                endDate: endStr,
+                unitSppg: props.unitSppg,
+                periode: activePeriode,
+                user: page.props.auth?.user,
+            });
+            if (ok === false) return;
+            showToast("Slip Gaji PDF berhasil diekspor!");
+        } else {
+            if (format === "pdf") {
+                const ok = await downloadRekapPeriodePdf({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    modeHariKerja: days,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                showToast("Rekap Periode PDF berhasil diekspor!");
+            } else {
+                const ok = await downloadRekapAbsenGajiExcel({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    modeHariKerja: days,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                showToast("Rekap Periode Excel berhasil diekspor!");
+            }
+        }
+    } catch (e) {
+        showToast("Gagal mengekspor file: " + (e?.message || e));
+    } finally {
+        isExporting.value = false;
+    }
 }
 
 async function downloadHariIniDirect() {
@@ -1069,25 +1164,45 @@ async function handleExecuteExport() {
         const startStr = tanggalMulai.value;
         const endStr = tanggalSelesai.value;
 
-        if (exportDocType.value === "ttd_harian") {
-            const ok = await downloadBukuTandaTerimaHarianExcel({
-                petugas: props.petugas,
-                presensiMap: matrixPresensi.value,
-                kehadiranMap: matrixPresensi.value,
-                presensiDetailsMap: presensiDetailsMap.value,
-                dateList: exportDateList,
-                startDate: startStr,
-                endDate: endStr,
-                unitSppg: props.unitSppg,
-                periode: activePeriode,
-                user: page.props.auth?.user,
-            });
-            if (ok === false) return;
-            const labelHasil = days === 1 
-                ? `Hari Ini (${formatTanggalIndo(startStr)})` 
-                : `${days} Hari (Pisah Sheet DD-MM-YYYY)`;
-            showToast(`Buku Tanda Terima Honor Harian (${labelHasil}) berhasil didownload!`);
-        } else if (exportDocType.value === "slip_gaji_pdf") {
+        if (exportDocType.value === "rekap_harian") {
+            if (exportFormat.value === "pdf") {
+                const ok = await downloadRekapHarianPdf({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                const labelHasil = days === 1
+                    ? `Hari Ini (${formatTanggalIndo(startStr)})`
+                    : `${days} Hari (Pisah Halaman per Tanggal)`;
+                showToast(`Rekap Harian PDF (${labelHasil}) berhasil diekspor!`);
+            } else {
+                const ok = await downloadBukuTandaTerimaHarianExcel({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                const labelHasil = days === 1
+                    ? `Hari Ini (${formatTanggalIndo(startStr)})`
+                    : `${days} Hari (Pisah Sheet DD-MM-YYYY)`;
+                showToast(`Rekap Harian Excel (${labelHasil}) berhasil diekspor!`);
+            }
+        } else if (exportDocType.value === "slip_gaji") {
             const ok = await downloadSlipGajiPdf({
                 petugas: filteredPetugas.value,
                 presensiMap: matrixPresensi.value,
@@ -1101,29 +1216,48 @@ async function handleExecuteExport() {
             });
             if (ok === false) return;
             const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
-            showToast(`Slip Gaji PDF (${labelHasil}) berhasil didownload!`);
+            showToast(`Slip Gaji PDF (${labelHasil}) berhasil diekspor!`);
         } else {
-            const ok = await downloadRekapAbsenGajiExcel({
-                petugas: props.petugas,
-                presensiMap: matrixPresensi.value,
-                kehadiranMap: matrixPresensi.value,
-                presensiDetailsMap: presensiDetailsMap.value,
-                dateList: exportDateList,
-                startDate: startStr,
-                endDate: endStr,
-                unitSppg: props.unitSppg,
-                periode: activePeriode,
-                modeHariKerja: days,
-                user: page.props.auth?.user,
-            });
-            if (ok === false) return;
-            const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
-            showToast(`File Excel Rekap Presensi & Gaji (${labelHasil}) berhasil didownload!`);
+            if (exportFormat.value === "pdf") {
+                const ok = await downloadRekapPeriodePdf({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    modeHariKerja: days,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
+                showToast(`Rekap Periode PDF (${labelHasil}) berhasil diekspor!`);
+            } else {
+                const ok = await downloadRekapAbsenGajiExcel({
+                    petugas: props.petugas,
+                    presensiMap: matrixPresensi.value,
+                    kehadiranMap: matrixPresensi.value,
+                    presensiDetailsMap: presensiDetailsMap.value,
+                    dateList: exportDateList,
+                    startDate: startStr,
+                    endDate: endStr,
+                    unitSppg: props.unitSppg,
+                    periode: activePeriode,
+                    modeHariKerja: days,
+                    user: page.props.auth?.user,
+                });
+                if (ok === false) return;
+                const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
+                showToast(`Rekap Periode Excel (${labelHasil}) berhasil diekspor!`);
+            }
         }
 
         closeExportModal();
     } catch (e) {
-        showToast("Gagal mengunduh file: " + (e?.message || e));
+        showToast("Gagal mengekspor file: " + (e?.message || e));
     } finally {
         isExporting.value = false;
     }
@@ -1162,9 +1296,9 @@ async function downloadSlipGajiDirect() {
         if (ok === false) return;
 
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
-        showToast(`Slip Gaji PDF (${labelHasil}) berhasil didownload!`);
+        showToast(`Slip Gaji PDF (${labelHasil}) berhasil diekspor!`);
     } catch (e) {
-        showToast("Gagal mengunduh Slip Gaji PDF: " + (e?.message || e));
+        showToast("Gagal mengekspor Slip Gaji PDF: " + (e?.message || e));
     } finally {
         isExporting.value = false;
     }
@@ -1194,9 +1328,9 @@ async function downloadSlipSinglePetugas(p) {
             user: page.props.auth?.user,
         });
         if (ok === false) return;
-        showToast(`Slip Gaji PDF untuk ${p.nama} berhasil didownload!`);
+        showToast(`Slip Gaji PDF untuk ${p.nama} berhasil diekspor!`);
     } catch (e) {
-        showToast("Gagal mengunduh Slip Gaji PDF: " + (e?.message || e));
+        showToast("Gagal mengekspor Slip Gaji PDF: " + (e?.message || e));
     }
 }
 
@@ -1358,25 +1492,17 @@ const filteredDailyLogs = computed(() => {
                         <span class="hidden md:inline">Daftar Petugas</span>
                     </Link>
 
-                    <!-- Tombol Download Excel Rekap & Gaji dengan Menu Cepat -->
-                    <div class="relative inline-flex items-stretch rounded-lg shadow-xs">
-                        <button
-                            type="button"
-                            @click="openExportModal('ttd_harian')"
-                            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-l-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-                            title="Download Buku Tanda Terima Honor Harian / Rekap Excel"
-                        >
-                            <FileSpreadsheet class="h-4 w-4" />
-                            <span class="hidden sm:inline">Download</span>
-                            <span class="sm:hidden">Excel</span>
-                        </button>
+                    <!-- Tombol Export Dropdown Langsung -->
+                    <div class="relative">
                         <button
                             type="button"
                             @click="isExportMenuOpen = !isExportMenuOpen"
-                            aria-label="Opsi pilihan unduh rekap presensi"
-                            class="inline-flex items-center px-1.5 sm:px-2 rounded-r-lg bg-emerald-700 hover:bg-emerald-800 text-white border-l border-emerald-500/60 text-xs transition-colors cursor-pointer"
-                            title="Opsi Pilihan Download"
+                            :disabled="isExporting"
+                            aria-label="Opsi export rekap kehadiran"
+                            class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
+                            <Download class="h-4 w-4" />
+                            <span>{{ isExporting ? 'Mengekspor...' : 'Export' }}</span>
                             <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-180': isExportMenuOpen }" />
                         </button>
 
@@ -1387,77 +1513,55 @@ const filteredDailyLogs = computed(() => {
                             @click="isExportMenuOpen = false"
                         ></div>
 
-                        <!-- Dropdown Menu Cepat -->
+                        <!-- Dropdown Menu Export Langsung -->
                         <div
                             v-if="isExportMenuOpen"
-                            class="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100 select-none"
+                            class="absolute right-0 top-full mt-1.5 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-white border border-slate-200 shadow-xl p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100 divide-y divide-slate-100 select-none"
                         >
-                            <div class="p-1">
-                                <!-- Opsi 1: Buku Tanda Terima Harian (Per Sheet DD-MM-YYYY) -->
-                                <button
-                                    type="button"
-                                    @click="openExportModal('ttd_harian')"
-                                    class="w-full text-left p-2 rounded-lg bg-teal-50/70 hover:bg-teal-100/80 text-teal-950 font-bold flex items-start gap-2.5 cursor-pointer transition-colors"
-                                >
-                                    <div class="p-1.5 rounded-md bg-teal-600 text-white mt-0.5 shrink-0 shadow-2xs">
-                                        <FileSpreadsheet class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <p class="text-xs font-bold leading-tight text-teal-900">Buku Tanda Terima Harian</p>
-                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-teal-200/80 text-teal-800">BARU</span>
-                                        </div>
-                                        <p class="text-[10px] text-teal-700 font-normal mt-0.5 leading-snug">Pisah per tgl (Sheet DD-MM-YYYY), total nominal, rekap hadir & TTD fisik</p>
-                                    </div>
-                                </button>
+                            <div class="py-1 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <CalendarCheck class="h-4 w-4 text-teal-600 shrink-0" />
+                                    <span>Rekap Harian</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click="executeDirectExport('rekap_harian', 'excel')"
+                                        class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        Excel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="executeDirectExport('rekap_harian', 'pdf')"
+                                        class="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        PDF
+                                    </button>
+                                </div>
+                            </div>
 
-                                <!-- Opsi 2: Tanda Terima Hari Ini (1 Sheet DD-MM-YYYY) Langsung -->
-                                <button
-                                    type="button"
-                                    @click="downloadTandaTerimaHarianDirect"
-                                    class="w-full text-left p-2 rounded-lg hover:bg-slate-100 text-slate-800 font-semibold flex items-start gap-2.5 cursor-pointer transition-colors mt-0.5"
-                                >
-                                    <div class="p-1.5 rounded-md bg-emerald-100 text-emerald-700 mt-0.5 shrink-0">
-                                        <CalendarCheck class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <p class="text-xs font-bold leading-tight text-slate-900">TTD Hari Ini (1 Sheet)</p>
-                                        <p class="text-[10px] text-slate-500 font-normal mt-0.5">Langsung download tgl {{ formatTanggalIndo(todayStr) }}</p>
-                                    </div>
-                                </button>
-
-                                <!-- Opsi 3: Rekap Presensi & Gaji Matriks Periode -->
-                                <button
-                                    type="button"
-                                    @click="openExportModal('rekap_matriks')"
-                                    class="w-full text-left p-2 rounded-lg hover:bg-slate-100 text-slate-800 font-semibold flex items-start gap-2.5 cursor-pointer transition-colors mt-0.5"
-                                >
-                                    <div class="p-1.5 rounded-md bg-slate-100 text-slate-700 mt-0.5 shrink-0">
-                                        <Layers class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <p class="text-xs font-bold leading-tight text-slate-900">Rekap Presensi & Gaji (Matriks)</p>
-                                        <p class="text-[10px] text-slate-500 font-normal mt-0.5">Matriks horizontal periode + ringkasan divisi</p>
-                                    </div>
-                                </button>
-
-                                <!-- Opsi 4: Slip Gaji (.pdf) Berdasarkan Filter Aktif -->
-                                <button
-                                    type="button"
-                                    @click="downloadSlipGajiDirect"
-                                    class="w-full text-left p-2 rounded-lg hover:bg-emerald-50/70 text-slate-800 font-semibold flex items-start gap-2.5 cursor-pointer transition-colors mt-0.5 border-t border-slate-100"
-                                >
-                                    <div class="p-1.5 rounded-md bg-emerald-100 text-emerald-800 mt-0.5 shrink-0">
-                                        <FileText class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <p class="text-xs font-bold leading-tight text-emerald-950">Download Slip Gaji (.pdf)</p>
-                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-900">PDF</span>
-                                        </div>
-                                        <p class="text-[10px] text-slate-500 font-normal mt-0.5">Slip cetak resmi per personil (rentang filter aktif)</p>
-                                    </div>
-                                </button>
+                            <div class="py-1.5 flex items-center justify-between gap-2 px-2">
+                                <div class="flex items-center gap-2 text-slate-800 font-semibold">
+                                    <Layers class="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span>Rekap Periode</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <button
+                                        type="button"
+                                        @click="executeDirectExport('rekap_periode', 'excel')"
+                                        class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        Excel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="executeDirectExport('rekap_periode', 'pdf')"
+                                        class="px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] transition-colors cursor-pointer"
+                                    >
+                                        PDF
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2360,235 +2464,6 @@ const filteredDailyLogs = computed(() => {
                 </div>
             </div>
 
-            <!-- MODAL DOWNLOAD EXCEL -->
-            <Teleport to="body">
-                <div
-                    v-if="isExportModalOpen"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="rekap-kehadiran-export-title"
-                    @keydown.esc="closeExportModal"
-                    @click.self="closeExportModal"
-                    class="fixed inset-0 z-[99999] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-2.5 sm:p-4"
-                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
-                >
-                    <div class="relative w-full max-w-xl max-h-[92dvh] flex flex-col rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
-                        <!-- Modal Header -->
-                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-700 text-white flex items-center justify-between gap-2 shrink-0">
-                            <div class="flex items-center gap-2.5">
-                                <div class="p-2 rounded-xl bg-emerald-800 border border-emerald-600">
-                                    <FileSpreadsheet class="h-5 w-5 text-emerald-200" />
-                                </div>
-                                <div>
-                                    <h3 id="rekap-kehadiran-export-title" class="text-sm font-bold leading-tight">
-                                        {{ exportDocType === 'ttd_harian' ? 'Download Buku Tanda Terima Honor Harian' : 'Download Rekapitulasi Presensi & Gaji' }}
-                                    </h3>
-                                    <p class="text-[11px] text-emerald-100">
-                                        {{ exportDocType === 'ttd_harian' ? 'File Excel khusus tanda terima per hari (1 sheet per tanggal DD-MM-YYYY)' : 'Format matriks horizontal periode & ringkasan per divisi' }}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                aria-label="Tutup modal download excel presensi"
-                                @click="closeExportModal"
-                                class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-emerald-800 transition-colors cursor-pointer"
-                            >
-                                <X class="h-4 w-4" />
-                            </button>
-                        </div>
-
-                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
-                            <!-- Pilihan Jenis Dokumen Excel -->
-                            <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                    Pilih Jenis Dokumen Excel
-                                </label>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <label
-                                        :class="[
-                                            'flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all',
-                                            exportDocType === 'ttd_harian'
-                                                ? 'border-teal-500 bg-teal-50/80 ring-2 ring-teal-500/20'
-                                                : 'border-slate-200 hover:bg-slate-50',
-                                        ]"
-                                    >
-                                        <input type="radio" value="ttd_harian" v-model="exportDocType" class="sr-only" />
-                                        <div class="p-1.5 rounded-lg mt-0.5 shrink-0" :class="exportDocType === 'ttd_harian' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'">
-                                            <FileSpreadsheet class="h-4 w-4" />
-                                        </div>
-                                        <div>
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="text-xs font-bold text-slate-900">Buku TTD Harian</span>
-                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-teal-200 text-teal-800">BARU</span>
-                                            </div>
-                                            <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                                                1 Sheet per Tanggal (DD-MM-YYYY), kolom TTD fisik, total nominal & rekapitulasi kehadiran.
-                                            </p>
-                                        </div>
-                                    </label>
-
-                                    <label
-                                        :class="[
-                                            'flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all',
-                                            exportDocType === 'rekap_matriks'
-                                                ? 'border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-500/20'
-                                                : 'border-slate-200 hover:bg-slate-50',
-                                        ]"
-                                    >
-                                        <input type="radio" value="rekap_matriks" v-model="exportDocType" class="sr-only" />
-                                        <div class="p-1.5 rounded-lg mt-0.5 shrink-0" :class="exportDocType === 'rekap_matriks' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'">
-                                            <Layers class="h-4 w-4" />
-                                        </div>
-                                        <div>
-                                            <span class="text-xs font-bold text-slate-900">Rekap Matriks Periode</span>
-                                            <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                                                Matriks horizontal tanggal 1 s.d N & ringkasan divisi (.xlsx).
-                                            </p>
-                                        </div>
-                                    </label>
-
-                                    <!-- Pilihan 3: Slip Gaji PDF -->
-                                    <label
-                                        :class="[
-                                            'flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all col-span-1 sm:col-span-2',
-                                            exportDocType === 'slip_gaji_pdf'
-                                                ? 'border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-500/20'
-                                                : 'border-slate-200 hover:bg-slate-50',
-                                        ]"
-                                    >
-                                        <input type="radio" value="slip_gaji_pdf" v-model="exportDocType" class="sr-only" />
-                                        <div class="p-1.5 rounded-lg mt-0.5 shrink-0" :class="exportDocType === 'slip_gaji_pdf' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600'">
-                                            <FileText class="h-4 w-4" />
-                                        </div>
-                                        <div class="min-w-0">
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="text-xs font-bold text-slate-900">Slip Gaji Petugas SPPG (.pdf)</span>
-                                                <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-900">PDF RESMI</span>
-                                            </div>
-                                            <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                                                Cetak slip gaji per personil (1 slip per lembar A4 portrait / 1 halaman per orang) memuat rincian mandays, hak honor BGN, iuran BPJS TK, dan kolom tanda tangan 3 pihak.
-                                            </p>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-
-                            <!-- Info Rentang Tanggal Filter Aktif (Sesuai Filter Tabel Halaman) -->
-                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                                <div class="flex items-center gap-2.5">
-                                    <div class="p-2 rounded-lg bg-teal-100 text-teal-700 shrink-0">
-                                        <Calendar class="h-4 w-4" />
-                                    </div>
-                                    <div>
-                                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Rentang Tanggal Dokumen (Sesuai Filter)</p>
-                                        <p class="font-bold text-slate-800 text-xs mt-0.5">
-                                            {{ formatTanggalIndo(tanggalMulai) }}
-                                            <span v-if="tanggalMulai !== tanggalSelesai"> s.d. {{ formatTanggalIndo(tanggalSelesai) }}</span>
-                                        </p>
-                                    </div>
-                                </div>
-                                <span class="px-2.5 py-1 rounded-full bg-teal-100/70 border border-teal-200 text-teal-800 font-bold text-[11px] shrink-0">
-                                    {{ dateColumns.length }} Hari Kerja
-                                </span>
-                            </div>
-
-                            <!-- Info Preview Dokumen Berdasarkan exportDocType -->
-                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-                                <div class="flex items-center justify-between text-slate-700 font-semibold border-b border-slate-200/80 pb-2">
-                                    <span>Unit SPPG:</span>
-                                    <span class="text-slate-900 font-bold">{{ unitSppg?.nama ?? 'Unit SPPG' }}</span>
-                                </div>
-
-                                <!-- Preview Khusus Slip Gaji PDF -->
-                                <div v-if="exportDocType === 'slip_gaji_pdf'" class="space-y-1.5 text-slate-700">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-medium">Format Dokumen:</span>
-                                        <span class="text-emerald-800 font-bold">PDF Resmi (1 Slip per Lembar A4 Portrait / 1 Halaman per Orang)</span>
-                                    </div>
-                                    <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-950 space-y-1">
-                                        <p class="font-bold flex items-center gap-1.5">
-                                            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                            <span>Rincian Setiap Lembar Slip:</span>
-                                        </p>
-                                        <ul class="list-disc list-inside space-y-0.5 pl-1 text-slate-700">
-                                            <li>Kop resmi SPPG (Logo BGN &amp; Logo Yayasan / Mitra)</li>
-                                            <li>Identitas personil (Nama, NIK, Jabatan, Bank/Rekening, Jam Kerja)</li>
-                                            <li>Rekapitulasi kehadiran (Hadir H, ½ Hari, Libur, Izin, Sakit, TK & Total Mandays)</li>
-                                            <li>Perhitungan honor mandays (Mandays x Gaji Pokok Harian BGN)</li>
-                                            <li>Iuran BPJS Ketenagakerjaan (JKK & JKM) & Total Diterima + Terbilang</li>
-                                            <li>Tanda tangan 3 pihak: Penerima, Pengawas Keuangan, dan Kepala SPPG</li>
-                                        </ul>
-                                    </div>
-                                </div>
-
-                                <!-- Preview Khusus Buku TTD Harian -->
-                                <div v-else-if="exportDocType === 'ttd_harian'" class="space-y-1.5 text-slate-700">
-                                    <div class="flex items-center justify-between">
-                                        <span class="font-medium">Struktur Lembar Excel:</span>
-                                        <span class="text-teal-800 font-bold">1 Sheet per Tanggal (DD-MM-YYYY)</span>
-                                    </div>
-                                    <div class="p-2.5 rounded-lg bg-teal-50/70 border border-teal-200 text-[11px] text-teal-900 space-y-1">
-                                        <p class="font-bold flex items-center gap-1.5">
-                                            <CheckCircle2 class="h-3.5 w-3.5 text-teal-600 shrink-0" />
-                                            <span>Format Setiap Sheet (Nama Sheet: DD-MM-YYYY):</span>
-                                        </p>
-                                        <ul class="list-disc list-inside space-y-0.5 pl-1 text-slate-700">
-                                            <li>Tabel personil + kolom tanda tangan fisik zig-zag (tinggi 28pt)</li>
-                                            <li>Total nominal harian (Gaji Pokok BGN, Iuran BPJS TK, Total Diterima)</li>
-                                            <li>Rekapitulasi kehadiran (jumlah Hadir, Hadir ½ Hari, Izin, Sakit, Alpa, Libur)</li>
-                                            <li>Pengesahan tanda tangan: Kepala SPPG & Pengawas Keuangan / Gizi</li>
-                                        </ul>
-                                    </div>
-                                </div>
-
-                                <!-- Preview Khusus Rekap Matriks Periode -->
-                                <div v-else class="space-y-1.5 text-slate-700">
-                                    <div class="flex items-center justify-between">
-                                        <span>Sheet 1:</span>
-                                        <span class="text-emerald-700 font-bold">Rekap Presensi & Gaji (Matriks & TTD Pengesahan)</span>
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span>Sheet 2:</span>
-                                        <span class="text-slate-800 font-bold">Ringkasan per Divisi (Executive Summary)</span>
-                                    </div>
-                                    <div class="flex items-center justify-between">
-                                        <span>Sheet 3:</span>
-                                        <span class="text-emerald-800 font-bold">Rincian Detail Harian (Log Presensi Lengkap)</span>
-                                    </div>
-                                    <div class="pt-1 text-[11px] text-emerald-800 font-medium flex items-center gap-1.5">
-                                        <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                        <span>Dilengkapi lembar pengesahan Kepala SPPG & Pengawas Keuangan/Gizi.</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Modal Actions -->
-                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
-                            <button
-                                type="button"
-                                @click="closeExportModal"
-                                class="w-full sm:w-auto px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer text-center"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                @click="handleExecuteExport"
-                                :disabled="isExporting"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                <component :is="exportDocType === 'slip_gaji_pdf' ? FileText : FileSpreadsheet" class="h-4 w-4 shrink-0" />
-                                <span class="truncate">
-                                    {{ isExporting ? 'Mengekspor File...' : (exportDocType === 'slip_gaji_pdf' ? 'Download Slip Gaji (.pdf)' : (exportDocType === 'ttd_harian' ? 'Download Buku TTD Harian (.xlsx)' : 'Download Rekap Presensi (.xlsx)')) }}
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </Teleport>
-
             <!-- MODAL DETAIL SLIP PRESENSI PETUGAS -->
             <Teleport to="body">
                 <div
@@ -2808,10 +2683,10 @@ const filteredDailyLogs = computed(() => {
                                 type="button"
                                 @click="downloadSlipSinglePetugas(detailPetugas)"
                                 class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
-                                title="Download Slip Gaji resmi dalam format PDF"
+                                title="Export Slip Gaji"
                             >
                                 <FileText class="h-3.5 w-3.5" />
-                                <span>Download Slip Gaji (.pdf)</span>
+                                <span>Export Slip Gaji</span>
                             </button>
                             <button
                                 type="button"

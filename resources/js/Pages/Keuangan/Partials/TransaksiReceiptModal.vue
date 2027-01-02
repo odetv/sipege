@@ -203,7 +203,7 @@ const fullSppgName = computed(() => {
 });
 
 function getNomorKuitansi(row, idx) {
-    return formatNomorDokumenKeuangan(row, "KUI", idx);
+    return formatNomorDokumenKeuangan(row, "KUI", idx, props.unitSppg);
 }
 
 function resolveSupplierForRow(row) {
